@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cpars-innovation/cpicli/internal/exitcode"
@@ -23,9 +24,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// SupportedProtocolVersions lists the MCP revisions this server speaks,
-// newest first.
-var SupportedProtocolVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
+// SupportedProtocolVersions lists the MCP revisions with initialize this
+// server speaks, newest first; ModernProtocolVersions are the stateless ones.
+var SupportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 // Tool is one MCP tool.
 type Tool struct {
@@ -80,6 +81,11 @@ type Server struct {
 
 	callsMu sync.Mutex
 	calls   map[string]context.CancelFunc
+
+	// legacy is set once a client sent initialize: only such a client is
+	// sent notifications/tools/list_changed (a modern client would need a
+	// subscription for it)
+	legacy atomic.Bool
 }
 
 // NewServer returns a server exposing tools.
@@ -98,6 +104,7 @@ type request struct {
 type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+	Data    any    `json:"data,omitempty"`
 }
 
 type response struct {
@@ -112,6 +119,7 @@ const (
 	codeInvalidRequest = -32600
 	codeMethodNotFound = -32601
 	codeInvalidParams  = -32602
+	codeInternalError  = -32603
 )
 
 // Serve reads requests from r and writes responses to w until r is closed or
@@ -209,8 +217,19 @@ func (s *Server) dispatch(ctx context.Context, line []byte, wg *sync.WaitGroup) 
 		return
 	}
 
+	if modern, rpcErr := modernRequest(req.Params); modern {
+		switch {
+		case rpcErr != nil && !isNotification:
+			s.reply(req.ID, nil, rpcErr)
+		case rpcErr == nil:
+			s.dispatchModern(ctx, req, isNotification, wg)
+		}
+		return
+	}
+
 	switch req.Method {
 	case "initialize":
+		s.legacy.Store(true)
 		s.reply(req.ID, s.initialize(req.Params), nil)
 	case "ping":
 		s.reply(req.ID, map[string]any{}, nil)
@@ -222,37 +241,51 @@ func (s *Server) dispatch(ctx context.Context, line []byte, wg *sync.WaitGroup) 
 		result, rpcErr := s.readResource(req.Params)
 		s.reply(req.ID, result, rpcErr)
 	case "tools/call":
-		// registered before the call starts, so that a cancellation that
-		// follows right after the request is not missed
-		callCtx, cancel := context.WithCancel(ctx)
-		s.callsMu.Lock()
-		s.calls[string(req.ID)] = cancel
-		s.callsMu.Unlock()
-		wg.Go(func() {
-			defer func() {
-				s.callsMu.Lock()
-				delete(s.calls, string(req.ID))
-				s.callsMu.Unlock()
-				cancel()
-			}()
-			result, rpcErr := s.callTool(callCtx, req.Params)
-			s.reply(req.ID, result, rpcErr)
-		})
+		s.startCall(ctx, req, wg, nil)
 	case "notifications/cancelled":
-		var p struct {
-			RequestID json.RawMessage `json:"requestId"`
-		}
-		if json.Unmarshal(req.Params, &p) == nil {
-			s.callsMu.Lock()
-			if cancel, ok := s.calls[string(p.RequestID)]; ok {
-				cancel()
-			}
-			s.callsMu.Unlock()
-		}
+		s.cancelCall(req.Params)
 	default:
 		if !isNotification { // notifications such as notifications/initialized need no answer
 			s.reply(req.ID, nil, &rpcError{Code: codeMethodNotFound, Message: "method not found: " + req.Method})
 		}
+	}
+}
+
+// startCall runs a tools/call concurrently; wrap, if set, adapts the result
+// (the modern protocol's resultType).
+func (s *Server) startCall(ctx context.Context, req request, wg *sync.WaitGroup, wrap func(any) any) {
+	// registered before the call starts, so that a cancellation that
+	// follows right after the request is not missed
+	callCtx, cancel := context.WithCancel(ctx)
+	s.callsMu.Lock()
+	s.calls[string(req.ID)] = cancel
+	s.callsMu.Unlock()
+	wg.Go(func() {
+		defer func() {
+			s.callsMu.Lock()
+			delete(s.calls, string(req.ID))
+			s.callsMu.Unlock()
+			cancel()
+		}()
+		result, rpcErr := s.callTool(callCtx, req.Params)
+		if rpcErr == nil && wrap != nil {
+			result = wrap(result)
+		}
+		s.reply(req.ID, result, rpcErr)
+	})
+}
+
+// cancelCall handles notifications/cancelled.
+func (s *Server) cancelCall(params json.RawMessage) {
+	var p struct {
+		RequestID json.RawMessage `json:"requestId"`
+	}
+	if json.Unmarshal(params, &p) == nil {
+		s.callsMu.Lock()
+		if cancel, ok := s.calls[string(p.RequestID)]; ok {
+			cancel()
+		}
+		s.callsMu.Unlock()
 	}
 }
 

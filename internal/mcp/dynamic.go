@@ -155,7 +155,12 @@ func (s *Server) listedTools() []Tool {
 }
 
 // offeredTools are the tools the server offers now.
-func (s *Server) offeredTools() []Tool {
+func (s *Server) offeredTools() []Tool { return s.offered(false) }
+
+// offered are the tools the server offers now; all: every tool in on-demand
+// mode, as for a client that loads tool schemas itself (without switching
+// the server).
+func (s *Server) offered(all bool) []Tool {
 	if s.dynamic == nil {
 		out := []Tool{}
 		for _, t := range s.tools {
@@ -167,7 +172,7 @@ func (s *Server) offeredTools() []Tool {
 	}
 	s.dynamic.mu.Lock()
 	defer s.dynamic.mu.Unlock()
-	if s.dynamic.all {
+	if s.dynamic.all || all {
 		out := []Tool{}
 		for _, t := range s.tools {
 			if t.Name != "list_toolsets" && t.Name != "enable_toolset" && !s.hidden(t) {
@@ -315,7 +320,9 @@ func (s *Server) enableToolsetTool() Tool {
 			}
 			if len(added) > 0 {
 				log.Info().Strs("toolsets", p.Toolsets).Msg("Toolsets enabled")
-				s.notify("notifications/tools/list_changed")
+				if s.legacy.Load() {
+					s.notify("notifications/tools/list_changed")
+				}
 			}
 			res := map[string]any{"enabled": p.Toolsets, "addedTools": added}
 			if text := addedToolsetInstructions(was, p.Toolsets); text != "" {

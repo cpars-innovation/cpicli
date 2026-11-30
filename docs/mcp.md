@@ -5,7 +5,8 @@ stdin/stdout so that AI agents can work with a CPI tenant: list content, upload 
 deploy it, read the runtime error, fix, repeat.
 
 - Transport: stdio, JSON-RPC 2.0, one message per line.
-  Protocol versions `2025-06-18`, `2025-03-26`, `2024-11-05`.
+  Protocol versions `2026-07-28` (stateless, with the Skills extension) and, with `initialize`, `2025-11-25`,
+  `2025-06-18`, `2025-03-26`, `2024-11-05`: see [Protocol versions](#protocol-versions).
 - stdout carries only protocol messages. Logs are JSON lines on stderr.
 - Tenant settings are the same as for the CLI (flags, `CPICTL_*` environment variables,
   `cpictl.yaml`), see [configuration.md](configuration.md). One server = one tenant.
@@ -533,6 +534,39 @@ Loop journals are listed as they exist under `--root` when `resources/list` is c
 inside `--root`: a loop URI must be a plain loop ID (no `/`, `..` or encoded separators) and is
 an invalid-params error otherwise. Unknown URIs are a JSON-RPC error (`-32002`, resource not
 found). There are no prompts (`prompts/list` is not implemented) and no resource subscriptions.
+
+### Protocol versions
+
+The server speaks both eras of MCP on the same stdio stream (a *dual-era* server in the spec's terms):
+
+- **`2026-07-28`** has no `initialize` and no session. Every request carries
+  `_meta["io.modelcontextprotocol/protocolVersion"]` and `_meta["io.modelcontextprotocol/clientCapabilities"]`;
+  the server answers each request on its own. `server/discover` returns the supported versions, the capabilities
+  and the instructions. An unknown version gets `-32022` with `data.supported`; a request without
+  `clientCapabilities` gets `-32602`. Results carry `resultType: "complete"`, lists and reads carry the caching
+  hints `ttlMs` and `cacheScope`, and an unknown resource is `-32602`.
+- **`2025-11-25` and older** start with `initialize`, as before. A request without the modern `_meta` is one of
+  these.
+
+Without a session the server cannot send `notifications/tools/list_changed` to a `2026-07-28` client. In the
+default on-demand mode such a client gets every tool from the start, with the instructions for all of them (as
+Claude Code does). With `--dynamic-toolsets` its tool list has `ttlMs: 0`: list the tools again after
+`enable_toolset`.
+
+#### Skills
+
+With `2026-07-28` the server offers the Skills extension (`io.modelcontextprotocol/skills` in
+`server/discover`): the embedded skills (`cpi-plan`, `cpi-build`, `cpi-test`, …) for agents that do not
+install the plugin.
+
+| Method | Result |
+|--------|--------|
+| `skills/list` | every skill: `uri` (`skill://<name>/SKILL.md`), `frontmatter` (the SKILL.md frontmatter as an object), `resources` (every file of the skill with `digest` `sha256:<hex>` and `size`) |
+| `skills/get` `{"uri"}` | one skill, as in the list; an unknown skill is `-32602` |
+| `resources/read` `{"uri": "skill://<name>/<file>"}` | a skill file, the bytes the digest is of |
+
+The served `SKILL.md` has no `allowed-tools` line: it names the tools as the Claude Code plugin sees them (as
+`cpictl skills install`). `resources/directory/read` is not offered; the manifest lists every file.
 
 ### Progress and cancellation
 

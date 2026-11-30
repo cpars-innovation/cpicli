@@ -162,12 +162,9 @@ func Install(agent, base string, user bool) (*InstallResult, error) {
 			return nil, err
 		}
 		for _, f := range s.Files {
-			data, err := fs.ReadFile(plugin.FS, path.Join("skills", s.Name, f))
+			data, err := Served(s.Name, f)
 			if err != nil {
 				return nil, err
-			}
-			if f == "SKILL.md" {
-				data = reAllowedTools.ReplaceAll(data, nil)
 			}
 			p := filepath.Join(target, filepath.FromSlash(f))
 			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -180,6 +177,25 @@ func Install(agent, base string, user bool) (*InstallResult, error) {
 		res.Skills = append(res.Skills, s.Name)
 	}
 	return res, nil
+}
+
+// Served returns a skill file as it is given to agents other than the
+// Claude Code plugin (skills install, the MCP Skills extension): SKILL.md
+// without its allowed-tools line, which names the tools as the plugin sees
+// them. Only the skill's own files are served.
+func Served(name, file string) ([]byte, error) {
+	s, ok := Find(name)
+	if !ok || !slices.Contains(s.Files, file) {
+		return nil, output.Usagef("skill %s has no file %q", name, file)
+	}
+	data, err := fs.ReadFile(plugin.FS, path.Join("skills", name, file))
+	if err != nil {
+		return nil, err
+	}
+	if file == "SKILL.md" {
+		data = reAllowedTools.ReplaceAll(data, nil)
+	}
+	return data, nil
 }
 
 // frontmatter reads the "key: value" lines between the leading "---" lines.

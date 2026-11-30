@@ -5,6 +5,14 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- MCP `2026-07-28`: the server now also speaks the stateless revision (no `initialize`, the protocol version and
+  client capabilities in each request's `_meta`, `server/discover`, `resultType`, caching hints, `-32022` for an
+  unknown version) next to `2025-11-25` and older with `initialize`, on the same stdio stream. With it comes the
+  Skills extension (`io.modelcontextprotocol/skills`): `skills/list`, `skills/get` and `skill://<name>/<file>`
+  resources serve the embedded cpi skills with digests to agents without the plugin. A `2026-07-28` client gets
+  every tool in the default on-demand mode, since it cannot be told that the tool list changed. See
+  [docs/mcp.md](docs/mcp.md#protocol-versions).
+
 - `configure pull --declared-only` also finds a propdef stored with a leading `/` (#92).
 - Release: `internal/cmd/deploy.go` and `internal/cmd/pending.go` (which tenant a deployment goes to) need the
   independent verification before a tag (#92).

@@ -104,6 +104,17 @@ func (s *Server) readResource(params json.RawMessage) (any, *rpcError) {
 			return nil, notFound
 		}
 		return contents(mimeType(cmp.Or(file, "SKILL.md")), text)
+	case strings.HasPrefix(p.URI, skillScheme):
+		// the Skills extension's files, the bytes its digests are of
+		name, file, ok := parseSkillURI(p.URI)
+		if !ok {
+			return nil, notFound
+		}
+		data, err := skills.Served(name, file)
+		if err != nil {
+			return nil, notFound
+		}
+		return contents(mimeType(file), string(data))
 	case strings.HasPrefix(p.URI, loopsResource):
 		id, err := url.PathUnescape(strings.TrimPrefix(p.URI, loopsResource))
 		if err != nil || !reLoopID.MatchString(id) || s.Root == "" {
