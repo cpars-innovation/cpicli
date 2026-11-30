@@ -5,6 +5,10 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+## 0.41.0
+
+Verified by the cpictl gateway's independent verifier before the tag.
+
 - MCP `2026-07-28`: the server now also speaks the stateless revision (no `initialize`, the protocol version and
   client capabilities in each request's `_meta`, `server/discover`, `resultType`, caching hints, `-32022` for an
   unknown version) next to `2025-11-25` and older with `initialize`, on the same stdio stream. With it comes the
