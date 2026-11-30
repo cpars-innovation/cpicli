@@ -50,13 +50,16 @@ const (
 // request without the modern protocol version (an older client, which uses
 // initialize); rpcErr is set for a modern request the server cannot serve.
 func modernRequest(params json.RawMessage) (modern bool, rpcErr *rpcError) {
-	var p struct {
-		Meta map[string]json.RawMessage `json:"_meta"`
-	}
-	if len(params) == 0 || json.Unmarshal(params, &p) != nil {
+	var obj map[string]json.RawMessage
+	if len(params) == 0 || json.Unmarshal(params, &obj) != nil {
 		return false, nil
 	}
-	raw, ok := p.Meta[metaProtocolVersion]
+	var meta map[string]json.RawMessage
+	if m, ok := obj["_meta"]; ok && json.Unmarshal(m, &meta) != nil {
+		// _meta is an object in every era (null: none)
+		return true, &rpcError{Code: codeInvalidParams, Message: "_meta must be an object"}
+	}
+	raw, ok := meta[metaProtocolVersion]
 	if !ok {
 		return false, nil
 	}
@@ -69,7 +72,7 @@ func modernRequest(params json.RawMessage) (modern bool, rpcErr *rpcError) {
 			Data: map[string]any{"supported": ModernProtocolVersions, "requested": version}}
 	}
 	var caps map[string]json.RawMessage
-	if c, ok := p.Meta[metaClientCapabilities]; !ok || json.Unmarshal(c, &caps) != nil || caps == nil {
+	if c, ok := meta[metaClientCapabilities]; !ok || json.Unmarshal(c, &caps) != nil || caps == nil {
 		return true, &rpcError{Code: codeInvalidParams, Message: "_meta " + metaClientCapabilities + " is required (an object)"}
 	}
 	return true, nil
@@ -146,14 +149,24 @@ func (s *Server) dispatchModern(ctx context.Context, req request, isNotification
 		}
 		s.reply(req.ID, s.complete(map[string]any{"skill": e}, ttlStatic, "public"), nil)
 	case "tools/call":
-		s.startCall(ctx, req, wg, func(v any) any {
+		var p struct {
+			Name string `json:"name"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		if s.modernAllTools() && (p.Name == "list_toolsets" || p.Name == "enable_toolset") {
+			// every tool is listed already; enabling a toolset would only
+			// change what an older client on this stream is listed
+			s.reply(req.ID, nil, &rpcError{Code: codeInvalidParams, Message: "unknown tool: " + p.Name + " (every tool is listed)"})
+			return
+		}
+		s.startCall(ctx, req, true, wg, func(v any) any {
 			if m, ok := v.(map[string]any); ok {
 				return s.complete(m, -1, "")
 			}
 			return v
 		})
 	case "notifications/cancelled":
-		s.cancelCall(req.Params)
+		s.cancelCall(req.Params, true)
 	default:
 		if !isNotification {
 			s.reply(req.ID, nil, &rpcError{Code: codeMethodNotFound, Message: "method not found: " + req.Method})

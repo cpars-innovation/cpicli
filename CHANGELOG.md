@@ -11,7 +11,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
   Skills extension (`io.modelcontextprotocol/skills`): `skills/list`, `skills/get` and `skill://<name>/<file>`
   resources serve the embedded cpi skills with digests to agents without the plugin. A `2026-07-28` client gets
   every tool in the default on-demand mode, since it cannot be told that the tool list changed. See
-  [docs/mcp.md](docs/mcp.md#protocol-versions).
+  [docs/mcp.md](docs/mcp.md#protocol-versions). A cancellation ends only a call of its own era, and a `_meta` that is
+  not an object is refused (#93).
 
 - `configure pull --declared-only` also finds a propdef stored with a leading `/` (#92).
 - Release: `internal/cmd/deploy.go` and `internal/cmd/pending.go` (which tenant a deployment goes to) need the

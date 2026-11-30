@@ -1,10 +1,13 @@
 package mcp
 
 import (
+	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -74,6 +77,14 @@ func TestModernRequestChecks(t *testing.T) {
 	assert.Contains(t, resp["2"].Error.Message, "clientCapabilities")
 	assert.Equal(t, codeInvalidParams, resp["3"].Error.Code)
 	assert.NotContains(t, resp, "", "a notification gets no answer, not even an error")
+	for i, meta := range []string{"5", "[]", `"x"`, "true"} {
+		id := 10 + i
+		r := session(t, cpitest.NewTenant(t, nil), t.TempDir(), fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/list","params":{"_meta":%s}}`, id, meta))[fmt.Sprint(id)]
+		require.NotNil(t, r.Error, "_meta %s", meta)
+		assert.Equal(t, codeInvalidParams, r.Error.Code, "_meta %s is not an object (cpicli#93)", meta)
+	}
+	r := session(t, cpitest.NewTenant(t, nil), t.TempDir(), `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":null}}`)["1"]
+	assert.Nil(t, r.Error, "_meta null: none, an older client")
 	assert.Equal(t, codeMethodNotFound, resp["4"].Error.Code, "ping is gone in 2026-07-28")
 	assert.Contains(t, string(resp["5"].Result), `"protocolVersion":"2025-11-25"`)
 	assert.Contains(t, string(resp["6"].Result), `"protocolVersion":"2025-11-25"`, "initialize is the older protocol: its newest version")
@@ -120,6 +131,74 @@ func TestModernOnDemandListsEveryTool(t *testing.T) {
 	assert.NotContains(t, all, "enable_toolset")
 	assert.Contains(t, string(resp["3"].Result), `"instructions":"core instructions"`)
 	assert.Less(t, len(listedNames(t, resp["4"])), len(all), "the older client still starts with the core tools")
+
+	// enable_toolset is not listed for the modern client, and it cannot
+	// widen the older client's list through it (cpicli#93)
+	resp = serve(t, srv,
+		modern(5, "tools/call", `"name":"enable_toolset","arguments":{"toolsets":["security"]}`),
+		modern(6, "tools/call", `"name":"list_toolsets","arguments":{}`),
+	)
+	for _, id := range []string{"5", "6"} {
+		require.NotNil(t, resp[id].Error, id)
+		assert.Equal(t, codeInvalidParams, resp[id].Error.Code, id)
+	}
+	resp = serve(t, srv, `{"jsonrpc":"2.0","id":7,"method":"tools/list"}`)
+	assert.NotContains(t, listedNames(t, resp["7"]), "list_keystore")
+}
+
+// What callTool enforces holds for a modern tools/call: the masked-value
+// refusal and the tools a filter removed (cpicli#93).
+func TestModernToolCallChecks(t *testing.T) {
+	mock := cpitest.NewTenant(t, nil)
+	srv := NewServer("cpicli", "test", Instructions, Tools(Config{Exe: mock.Executer(), Root: t.TempDir(), PollInterval: time.Millisecond, MaxChecks: 3}))
+	srv.Removed = map[string]string{"gone_tool": "the server is read-only"}
+	resp := serve(t, srv,
+		modern(1, "tools/call", fmt.Sprintf(`"name":"set_parameters","arguments":{"artifact_id":"A","parameters":{"Password":%q}}`, Masked)),
+		modern(2, "tools/call", `"name":"gone_tool","arguments":{}`),
+	)
+	res := toolResult(t, resp["1"])
+	assert.True(t, res.IsError)
+	assert.Contains(t, res.Content[0].Text, "masked")
+	res = toolResult(t, resp["2"])
+	assert.True(t, res.IsError)
+	assert.Contains(t, res.Content[0].Text, "the server is read-only")
+}
+
+// A cancellation names a request of its own era: a modern
+// notifications/cancelled does not end an older client's call with the
+// same ID (cpicli#93).
+func TestModernCancelStaysInItsEra(t *testing.T) {
+	mock := cpitest.NewTenant(t, nil)
+	srv := NewServer("cpicli", "test", Instructions, Tools(Config{Exe: mock.Executer(), Root: t.TempDir(), LogPollInterval: 5 * time.Millisecond}))
+	in, w := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(context.Background(), in, outW); _ = outW.Close() }()
+	lines := make(chan string, 16)
+	go func() {
+		sc := bufio.NewScanner(outR)
+		sc.Buffer(make([]byte, 1<<20), 1<<24)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+		close(lines)
+	}()
+	_, _ = io.WriteString(w, call(1, "list_message_logs", map[string]any{"artifact_id": "Nothing", "since": "2026-01-01T00:00:00Z", "wait_seconds": 600})+"\n")
+	_, _ = io.WriteString(w, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1,`+modernMeta+`}}`+"\n")
+	select {
+	case l := <-lines:
+		t.Fatalf("the modern cancellation ended the older client's call: %s", l)
+	case <-time.After(300 * time.Millisecond):
+	}
+	_, _ = io.WriteString(w, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}`+"\n")
+	select {
+	case l := <-lines:
+		assert.Contains(t, l, `"isError":true`)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the call's own cancellation did not stop it")
+	}
+	_ = w.Close()
+	require.NoError(t, <-done)
 }
 
 // With explicit dynamic toolsets a modern client is sent no
@@ -127,14 +206,17 @@ func TestModernOnDemandListsEveryTool(t *testing.T) {
 // cached, so listing again shows the enabled toolset.
 func TestModernDynamicToolsets(t *testing.T) {
 	srv := dynamicServer(t, ToolFilter{})
+	// tools/call runs concurrently: serve returns once enable_toolset has
+	// answered, and only then is the list read again (cpicli#93)
 	resp := serve(t, srv,
 		modern(1, "tools/list", ""),
 		modern(2, "tools/call", `"name":"enable_toolset","arguments":{"toolsets":["security"]}`),
-		modern(3, "tools/list", ""),
 	)
 	assert.NotContains(t, resp, "", "no notification without a subscription")
 	assert.Contains(t, string(resp["1"].Result), `"ttlMs":0`)
 	assert.NotContains(t, listedNames(t, resp["1"]), "list_keystore")
+	require.False(t, toolResult(t, resp["2"]).IsError)
+	resp = serve(t, srv, modern(3, "tools/list", ""))
 	assert.Contains(t, listedNames(t, resp["3"]), "list_keystore")
 }
 
@@ -181,6 +263,16 @@ func TestModernSkills(t *testing.T) {
 		modern(3, "resources/read", `"uri":"skill://cpi-build/../cpi-test/SKILL.md"`),
 		modern(4, "resources/read", `"uri":"skill://cpi-build/../../go.mod"`),
 		modern(5, "skills/get", `"uri":"skill://cpi-build/sap-adapters.md"`),
+		// encoded, backslash, absolute, case and dot variants (cpicli#93)
+		modern(20, "resources/read", `"uri":"skill://cpi-build/%2e%2e/cpi-test/SKILL.md"`),
+		modern(21, "resources/read", `"uri":"skill://cpi-build/..%2fcpi-test%2fSKILL.md"`),
+		modern(22, "resources/read", `"uri":"skill://cpi-build/..\\cpi-test\\SKILL.md"`),
+		modern(23, "resources/read", `"uri":"skill://cpi-build//etc/passwd"`),
+		modern(24, "resources/read", `"uri":"skill://cpi-build/skill.md"`),
+		modern(25, "resources/read", `"uri":"SKILL://cpi-build/SKILL.md"`),
+		modern(26, "resources/read", `"uri":"skill://cpi-build/./SKILL.md"`),
+		modern(27, "resources/read", `"uri":"skill://../plugin/embed.go"`),
+		modern(28, "resources/read", `"uri":"skill://cpi-build/../../../internal/skills/skills.go"`),
 		`{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"skill://nope/SKILL.md"}}`,
 		modern(7, "resources/list", ""),
 	)
@@ -200,7 +292,7 @@ func TestModernSkills(t *testing.T) {
 		assert.NotContains(t, read.Contents[0].Text, "allowed-tools:", f.URI)
 	}
 	assert.Contains(t, string(resp["1"].Result), `"uri":"skill://cpi-build/SKILL.md"`)
-	for _, id := range []string{"2", "3", "4", "5"} {
+	for _, id := range []string{"2", "3", "4", "5", "20", "21", "22", "23", "24", "25", "26", "27", "28"} {
 		require.NotNil(t, resp[id].Error, id)
 		assert.Equal(t, codeInvalidParams, resp[id].Error.Code, id)
 	}

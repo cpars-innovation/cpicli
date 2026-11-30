@@ -241,9 +241,9 @@ func (s *Server) dispatch(ctx context.Context, line []byte, wg *sync.WaitGroup) 
 		result, rpcErr := s.readResource(req.Params)
 		s.reply(req.ID, result, rpcErr)
 	case "tools/call":
-		s.startCall(ctx, req, wg, nil)
+		s.startCall(ctx, req, false, wg, nil)
 	case "notifications/cancelled":
-		s.cancelCall(req.Params)
+		s.cancelCall(req.Params, false)
 	default:
 		if !isNotification { // notifications such as notifications/initialized need no answer
 			s.reply(req.ID, nil, &rpcError{Code: codeMethodNotFound, Message: "method not found: " + req.Method})
@@ -251,19 +251,29 @@ func (s *Server) dispatch(ctx context.Context, line []byte, wg *sync.WaitGroup) 
 	}
 }
 
+// callKey keys a running call by its era and ID: a cancellation of one
+// era's request never ends the other era's call with the same ID.
+func callKey(id json.RawMessage, modern bool) string {
+	if modern {
+		return "m:" + string(id)
+	}
+	return "l:" + string(id)
+}
+
 // startCall runs a tools/call concurrently; wrap, if set, adapts the result
 // (the modern protocol's resultType).
-func (s *Server) startCall(ctx context.Context, req request, wg *sync.WaitGroup, wrap func(any) any) {
+func (s *Server) startCall(ctx context.Context, req request, modern bool, wg *sync.WaitGroup, wrap func(any) any) {
 	// registered before the call starts, so that a cancellation that
 	// follows right after the request is not missed
+	key := callKey(req.ID, modern)
 	callCtx, cancel := context.WithCancel(ctx)
 	s.callsMu.Lock()
-	s.calls[string(req.ID)] = cancel
+	s.calls[key] = cancel
 	s.callsMu.Unlock()
 	wg.Go(func() {
 		defer func() {
 			s.callsMu.Lock()
-			delete(s.calls, string(req.ID))
+			delete(s.calls, key)
 			s.callsMu.Unlock()
 			cancel()
 		}()
@@ -276,13 +286,13 @@ func (s *Server) startCall(ctx context.Context, req request, wg *sync.WaitGroup,
 }
 
 // cancelCall handles notifications/cancelled.
-func (s *Server) cancelCall(params json.RawMessage) {
+func (s *Server) cancelCall(params json.RawMessage, modern bool) {
 	var p struct {
 		RequestID json.RawMessage `json:"requestId"`
 	}
 	if json.Unmarshal(params, &p) == nil {
 		s.callsMu.Lock()
-		if cancel, ok := s.calls[string(p.RequestID)]; ok {
+		if cancel, ok := s.calls[callKey(p.RequestID, modern)]; ok {
 			cancel()
 		}
 		s.callsMu.Unlock()
