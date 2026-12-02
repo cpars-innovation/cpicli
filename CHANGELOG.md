@@ -5,6 +5,10 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+## 0.42.0
+
+Verified by the cpictl gateway's independent verifier before the tag.
+
 - Credential descriptions: `credentials apply` reads a description as text or from the vault
   (`description: {env: CPI_DESC_…}`; only `CPI_DESC_*` variables that no secret of the file reads, never a file or a
   YAML alias, so a secret can never become a description, #94). Left out, an update keeps the description the tenant has,
