@@ -91,13 +91,17 @@ userCredentials:
   - name: CRM_User
     user: svc_crm
     password: {env: CPI_SECRET_USER_CRM_USER}
-    description: {env: CPI_DESC_USER_CRM_USER}            # or {file: …}: kept in the vault
+    description: {env: CPI_DESC_USER_CRM_USER}            # kept in the vault
 ```
 
 - **Left out**, an update keeps the description the tenant has: a sync does not wipe one written in the Web UI.
   `description: ""` clears it.
-- **From the vault:** a missing variable or file stops the run before anything is written, as for a secret.
-  Surrounding whitespace is removed.
+- **From the vault:** only from a `CPI_DESC_*` variable that no secret of the file reads, never from a file, an
+  alias or a secret's variable: CPI shows the description to everyone who sees the credential, and cpictl returns it
+  unmasked (`credentials list`, `list_credentials`, `backup create`). A missing variable stops the run before
+  anything is written; set but empty clears the description. Surrounding whitespace is removed.
+- A description must be text: `description:` with nothing, a number or `true` is refused (quote it).
+- The update writes the whole credential: a description changed in the Web UI while the sync runs is overwritten.
 - **Azure Key Vault has no description field.** Keep it as a **tag** of the secret (`description`; up to 15
   tags per secret, 512 characters per value), and read it with `--query tags.description` (see the example
   below). An empty or missing tag clears the description: the vault is the source. AWS Secrets Manager has a

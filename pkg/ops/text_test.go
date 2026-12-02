@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -19,7 +20,7 @@ import (
 // UI; "" clears it.
 func TestCredentialDescription(t *testing.T) {
 	t.Setenv("CPICTL_TEST_SECRET", secret)
-	t.Setenv("CPICTL_TEST_DESC", "  ERP technical user (from the vault)\n")
+	t.Setenv("CPI_DESC_TEST", "  ERP technical user (from the vault)\n")
 	mock := cpitest.NewTenant(t, nil)
 	spec := func(d *Text) UserCredentialSpec {
 		return UserCredentialSpec{Name: "ERP", User: "svc", Description: d, Password: SecretSource{Env: "CPICTL_TEST_SECRET"}}
@@ -36,7 +37,7 @@ func TestCredentialDescription(t *testing.T) {
 	assert.Equal(t, "set by hand", desc(), "no description given: the tenant's stays")
 	assert.Equal(t, secret, mock.Credentials["UserCredentials"]["ERP"]["Password"])
 
-	_, err = DeployCredential(mock.Executer(), spec(&Text{Env: "CPICTL_TEST_DESC"}), false)
+	_, err = DeployCredential(mock.Executer(), spec(&Text{Env: "CPI_DESC_TEST"}), false)
 	require.NoError(t, err)
 	assert.Equal(t, "ERP technical user (from the vault)", desc())
 
@@ -55,48 +56,103 @@ func TestCredentialDescription(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "", mock.Credentials["SecureParameters"]["K"]["Description"])
 	_, err = DeployCredential(mock.Executer(), OAuth2CredentialSpec{Name: "G", TokenServiceURL: "https://idp/token", ClientID: "c",
-		ClientSecret: SecretSource{Env: "CPICTL_TEST_SECRET"}, Description: &Text{Env: "CPICTL_TEST_DESC"}}, false)
+		ClientSecret: SecretSource{Env: "CPICTL_TEST_SECRET"}, Description: &Text{Env: "CPI_DESC_TEST"}}, false)
 	require.NoError(t, err)
 	assert.Equal(t, "ERP technical user (from the vault)", mock.Credentials["OAuth2ClientCredentials"]["G"]["Description"])
 }
 
 func TestCredentialsFileDescription(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "d.txt"), []byte("from a file\n"), 0o600))
 	file := filepath.Join(dir, "credentials.yml")
 	write := func(s string) { require.NoError(t, os.WriteFile(file, []byte(s), 0o600)) }
 
 	write(`userCredentials:
-  - {name: A, user: a, password: {env: X}, description: inline text}
+  - {name: A, user: a, password: {env: X}, description: "  inline text  "}
   - {name: B, user: b, password: {env: X}, description: {env: CPI_DESC_B}}
   - {name: C, user: c, password: {env: X}}
-oauth2Credentials:
-  - {name: G, tokenServiceUrl: "https://idp/t", clientId: c, clientSecret: {env: X}, description: {file: d.txt}}
 secureParameters:
   - {name: S, value: {env: X}, description: ""}
 `)
 	f, err := LoadCredentialsFile(file)
 	require.NoError(t, err)
-	assert.Equal(t, &Text{Value: "inline text"}, f.UserCredentials[0].Description)
+	got, err := f.UserCredentials[0].Description.Resolve("x")
+	require.NoError(t, err)
+	assert.Equal(t, "inline text", got, "trimmed like a description from the vault")
 	assert.Equal(t, &Text{Env: "CPI_DESC_B"}, f.UserCredentials[1].Description)
 	assert.Nil(t, f.UserCredentials[2].Description)
-	got, err := f.OAuth2Credentials[0].Description.Resolve("x")
-	require.NoError(t, err)
-	assert.Equal(t, "from a file", got, "relative to the credentials file")
 	assert.Equal(t, &Text{}, f.SecureParameters[0].Description, `"" is given (clears), not left out`)
 
 	for _, bad := range []string{
-		`{env: A, file: b}`, `{vault: a}`, `{}`, `[a]`,
+		`{env: CPI_DESC_A, file: b}`, `{vault: a}`, `{}`, `[a]`, `42`, `true`, `1.5`,
+		`{file: d.txt}`, // no files: a path can name a secret's file (cpicli#94)
 	} {
 		write("userCredentials:\n  - {name: A, user: a, password: {env: X}, description: " + bad + "}\n")
 		_, err := LoadCredentialsFile(file)
 		assert.Error(t, err, bad)
 	}
+	write("userCredentials:\n  - name: A\n    user: a\n    password: {env: X}\n    description:\n")
+	_, err = LoadCredentialsFile(file)
+	assert.ErrorContains(t, err, "description has no value", "an empty key is not read as: keep the tenant's")
 
 	// written back as it was given (backup create)
-	out, err := yaml.Marshal(map[string]*Text{"a": TextOf("x"), "b": {Env: "E"}})
+	out, err := yaml.Marshal(map[string]*Text{"a": TextOf("x"), "b": {Env: "CPI_DESC_B"}})
 	require.NoError(t, err)
-	assert.Equal(t, "a: x\nb:\n    env: E\n", string(out))
+	assert.Equal(t, "a: x\nb:\n    env: CPI_DESC_B\n", string(out))
+}
+
+// A description source can never name a secret (cpicli#94): the tenant
+// shows the description to everyone and cpictl returns it unmasked. Only
+// CPI_DESC_* variables, none that a secret of the file reads (also through
+// a YAML alias), and no anchors or aliases in a description.
+func TestCredentialDescriptionNeverASecret(t *testing.T) {
+	t.Setenv("CPI_SECRET_USER_ERP", secret)
+	t.Setenv("CPI_DESC_SHARED", secret)
+	dir := t.TempDir()
+	file := filepath.Join(dir, "credentials.yml")
+	for name, doc := range map[string]string{
+		"the secret's variable": `userCredentials:
+  - {name: A, user: a, password: {env: CPI_SECRET_USER_ERP}, description: {env: CPI_SECRET_USER_ERP}}`,
+		"any other variable": `userCredentials:
+  - {name: A, user: a, password: {env: X}, description: {env: CPICTL_OAUTH_CLIENTSECRET}}`,
+		"a variable a secret reads": `userCredentials:
+  - {name: A, user: a, password: {env: CPI_DESC_SHARED}, description: {env: CPI_DESC_SHARED}}`,
+		"a secret elsewhere in the file": `userCredentials:
+  - {name: A, user: a, password: {env: X}, description: {env: CPI_DESC_SHARED}}
+keyPairs:
+  - {alias: k, pkcs12: {env: CPI_DESC_SHARED}}`,
+		"an alias of the secret": `userCredentials:
+  - {name: A, user: a, password: &p {env: CPI_DESC_SHARED}, description: *p}`,
+		"an anchor reused by the secret": `userCredentials:
+  - {name: A, user: a, password: *d, description: &d {env: CPI_DESC_SHARED}}`,
+		"a secret given by alias": `x: &s {env: CPI_DESC_SHARED}
+userCredentials:
+  - {name: A, user: a, password: *s, description: {env: CPI_DESC_SHARED}}`,
+	} {
+		require.NoError(t, os.WriteFile(file, []byte(doc+"\n"), 0o600))
+		_, err := LoadCredentialsFile(file)
+		require.Error(t, err, name)
+		assert.Equal(t, exitcode.Usage, output.ExitCode(err), name)
+		assert.NotContains(t, err.Error(), secret, name)
+	}
+	// set directly (not from a file): still only CPI_DESC_*
+	_, err := (&Text{Env: "CPI_SECRET_USER_ERP"}).Resolve("x")
+	assert.Error(t, err)
+
+	// and a CPI_DESC_* variable of its own is fine
+	t.Setenv("CPI_DESC_OWN", "ERP technical user")
+	require.NoError(t, os.WriteFile(file, []byte(`userCredentials:
+  - {name: A, user: a, password: {env: CPI_SECRET_USER_ERP}, description: {env: CPI_DESC_OWN}}
+`), 0o600))
+	f, err := LoadCredentialsFile(file)
+	require.NoError(t, err)
+	mock := cpitest.NewTenant(t, nil)
+	_, err = DeployCredential(mock.Executer(), f.UserCredentials[0], false)
+	require.NoError(t, err)
+	list, err := ListCredentials(mock.Executer(), "")
+	require.NoError(t, err)
+	out, _ := json.Marshal(list)
+	assert.Contains(t, string(out), "ERP technical user")
+	assert.NotContains(t, string(out), secret)
 }
 
 // An update that leaves the description out writes nothing when the

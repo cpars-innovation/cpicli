@@ -258,6 +258,9 @@ func LoadCredentialsFile(path string) (*CredentialsFile, error) {
 	if err != nil {
 		return nil, output.Usagef("%v", err)
 	}
+	if err := checkDescriptions(data); err != nil {
+		return nil, output.Usagef("invalid credentials file %s: %v", path, err)
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	var f CredentialsFile
@@ -270,21 +273,11 @@ func LoadCredentialsFile(path string) (*CredentialsFile, error) {
 			s.File = filepath.Join(base, s.File)
 		}
 	}
-	fixText := func(t *Text) {
-		if t != nil && t.File != "" && !filepath.IsAbs(t.File) {
-			t.File = filepath.Join(base, t.File)
-		}
-	}
 	for i := range f.UserCredentials {
 		fix(&f.UserCredentials[i].Password)
-		fixText(f.UserCredentials[i].Description)
 	}
 	for i := range f.OAuth2Credentials {
 		fix(&f.OAuth2Credentials[i].ClientSecret)
-		fixText(f.OAuth2Credentials[i].Description)
-	}
-	for i := range f.SecureParameters {
-		fixText(f.SecureParameters[i].Description)
 	}
 	for i := range f.SecureParameters {
 		fix(&f.SecureParameters[i].Value)
