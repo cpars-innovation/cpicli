@@ -72,8 +72,8 @@ func (s SecretSource) Resolve(what string) (string, error) {
 // UserCredentialSpec describes a user credential to deploy.
 type UserCredentialSpec struct {
 	Name        string       `yaml:"name"`
-	Kind        string       `yaml:"kind,omitempty"` // default (default), successfactors, openconnectors
-	Description string       `yaml:"description,omitempty"`
+	Kind        string       `yaml:"kind,omitempty"`        // default (default), successfactors, openconnectors
+	Description *Text        `yaml:"description,omitempty"` // nil: the tenant's stays
 	User        string       `yaml:"user"`
 	CompanyID   string       `yaml:"companyId,omitempty"`
 	Password    SecretSource `yaml:"password"`
@@ -82,7 +82,7 @@ type UserCredentialSpec struct {
 // OAuth2CredentialSpec describes an OAuth2 client credential to deploy.
 type OAuth2CredentialSpec struct {
 	Name                 string       `yaml:"name"`
-	Description          string       `yaml:"description,omitempty"`
+	Description          *Text        `yaml:"description,omitempty"` // nil: the tenant's stays
 	TokenServiceURL      string       `yaml:"tokenServiceUrl"`
 	ClientID             string       `yaml:"clientId"`
 	ClientSecret         SecretSource `yaml:"clientSecret"`
@@ -97,7 +97,7 @@ type OAuth2CredentialSpec struct {
 // Foundry; verified on a Cloud Foundry tenant).
 type SecureParameterSpec struct {
 	Name        string       `yaml:"name"`
-	Description string       `yaml:"description,omitempty"`
+	Description *Text        `yaml:"description,omitempty"` // nil: the tenant's stays
 	Value       SecretSource `yaml:"value"`
 }
 
@@ -138,7 +138,8 @@ func credentialBody(kind string, spec any) (string, map[string]any, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		return s.Name, map[string]any{"Kind": s.Kind, "Description": s.Description, "User": s.User, "Password": password, "CompanyId": s.CompanyID}, nil
+		body := map[string]any{"Kind": s.Kind, "User": s.User, "Password": password, "CompanyId": s.CompanyID}
+		return s.Name, body, describe(body, s.Description, "user credential "+s.Name)
 	case OAuth2CredentialSpec:
 		if s.Name == "" || s.TokenServiceURL == "" || s.ClientID == "" {
 			return "", nil, output.Usagef("OAuth2 credential: name, tokenServiceUrl and clientId are required")
@@ -159,9 +160,10 @@ func credentialBody(kind string, spec any) (string, map[string]any, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		return s.Name, map[string]any{"Description": s.Description, "TokenServiceUrl": s.TokenServiceURL, "ClientId": s.ClientID,
+		body := map[string]any{"TokenServiceUrl": s.TokenServiceURL, "ClientId": s.ClientID,
 			"ClientSecret": secret, "ClientAuthentication": s.ClientAuthentication, "Scope": s.Scope,
-			"ScopeContentType": s.ScopeContentType, "Resource": s.Resource, "Audience": s.Audience}, nil
+			"ScopeContentType": s.ScopeContentType, "Resource": s.Resource, "Audience": s.Audience}
+		return s.Name, body, describe(body, s.Description, "OAuth2 credential "+s.Name)
 	case SecureParameterSpec:
 		if s.Name == "" {
 			return "", nil, output.Usagef("secure parameter: name is required")
@@ -170,9 +172,25 @@ func credentialBody(kind string, spec any) (string, map[string]any, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		return s.Name, map[string]any{"Description": s.Description, "SecureParam": value}, nil
+		body := map[string]any{"SecureParam": value}
+		return s.Name, body, describe(body, s.Description, "secure parameter "+s.Name)
 	}
 	return "", nil, fmt.Errorf("unsupported credential spec %T", spec)
+}
+
+// describe sets the description of a credential body. Without one the key
+// is left out, and an update keeps the description the tenant has (one set
+// in the Web UI is not wiped by a vault sync).
+func describe(body map[string]any, d *Text, what string) error {
+	if d == nil {
+		return nil
+	}
+	text, err := d.Resolve(what + " description")
+	if err != nil {
+		return err
+	}
+	body["Description"] = text
+	return nil
 }
 
 // DeployCredential creates or updates one credential. spec is a
@@ -252,11 +270,21 @@ func LoadCredentialsFile(path string) (*CredentialsFile, error) {
 			s.File = filepath.Join(base, s.File)
 		}
 	}
+	fixText := func(t *Text) {
+		if t != nil && t.File != "" && !filepath.IsAbs(t.File) {
+			t.File = filepath.Join(base, t.File)
+		}
+	}
 	for i := range f.UserCredentials {
 		fix(&f.UserCredentials[i].Password)
+		fixText(f.UserCredentials[i].Description)
 	}
 	for i := range f.OAuth2Credentials {
 		fix(&f.OAuth2Credentials[i].ClientSecret)
+		fixText(f.OAuth2Credentials[i].Description)
+	}
+	for i := range f.SecureParameters {
+		fixText(f.SecureParameters[i].Description)
 	}
 	for i := range f.SecureParameters {
 		fix(&f.SecureParameters[i].Value)

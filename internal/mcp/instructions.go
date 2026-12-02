@@ -114,7 +114,7 @@ list_access_policies, list_audit_logs (who changed what; status missing_role = n
 retry). Certificates: generate_key_pair (the tenant creates the key) -> get_csr -> the user has
 it signed -> upload_certificate_chain. create_access_policy / add_artifact_reference restrict
 artifacts to a role. Secrets and private keys never pass through this server: when a flow needs a
-new credential, key pair, SSH key or PGP key, add its entry (name, metadata, {env: CPI_SECRET_...})
+new credential, key pair, SSH key or PGP key, add its entry (name, metadata, description, {env: CPI_SECRET_...})
 to the project's credentials.yml and ask the user to put the value into the vault; the vault
 pipeline writes it with cpictl credentials apply (docs/vault.md). The delete tools (delete_keystore_entry,
 delete_access_policy, delete_artifact_reference, delete_alternative_partner,

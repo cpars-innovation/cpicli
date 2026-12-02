@@ -77,6 +77,34 @@ to `sshKeys`.
   line can be masked in CI logs; masking works line by line.
 - A `{file: …}` source may be binary (`.p12`) or text, relative to `credentials.yml`.
 
+### Descriptions
+
+User credentials, OAuth2 credentials and secure parameters have a description in CPI (shown in the Web UI's
+*Security Material*). Give it in `credentials.yml` as text, or from the vault like the secret:
+
+```yaml
+userCredentials:
+  - name: ERP_User
+    user: svc_erp
+    password: {env: CPI_SECRET_USER_ERP_USER}
+    description: ERP technical user for order intake      # text: not secret, fine in Git
+  - name: CRM_User
+    user: svc_crm
+    password: {env: CPI_SECRET_USER_CRM_USER}
+    description: {env: CPI_DESC_USER_CRM_USER}            # or {file: …}: kept in the vault
+```
+
+- **Left out**, an update keeps the description the tenant has: a sync does not wipe one written in the Web UI.
+  `description: ""` clears it.
+- **From the vault:** a missing variable or file stops the run before anything is written, as for a secret.
+  Surrounding whitespace is removed.
+- **Azure Key Vault has no description field.** Keep it as a **tag** of the secret (`description`; up to 15
+  tags per secret, 512 characters per value), and read it with `--query tags.description` (see the example
+  below). An empty or missing tag clears the description: the vault is the source. AWS Secrets Manager has a
+  `Description` of its own (`--query Description`); HashiCorp Vault KV v2 keeps it in the secret's
+  `custom_metadata`; Google Secret Manager in `annotations`.
+- `backup create` writes each credential's current description as text.
+
 ## What cpictl guarantees
 
 - **Not as a command-line value:** a secret is never accepted as a flag value, so it stays out of shell history
@@ -176,6 +204,12 @@ jobs:
             value=$(az keyvault secret show --vault-name cpi-prod --name "${var//_/-}" --query value -o tsv) || continue
             echo "::add-mask::$value"
             export "$var=$value"
+          done
+          # descriptions: the "description" tag of the same secret (not secret, not masked)
+          for var in $(grep -o 'CPI_DESC_[A-Z0-9_]*' security/credentials.yml | sort -u); do
+            secret=$(echo "${var/CPI_DESC_/CPI_SECRET_}" | tr _ -)
+            desc=$(az keyvault secret show --vault-name cpi-prod --name "$secret" --query tags.description -o tsv) || exit 1
+            export "$var=$desc"
           done
           cpictl credentials apply --file security/credentials.yml --output json
 ```

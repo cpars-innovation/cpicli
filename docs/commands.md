@@ -1020,7 +1020,7 @@ Create or update an OAuth2 client credential
       --audience string             Audience
       --client-auth string          Client authentication: body or header (default "body")
       --client-id string            Client ID
-      --description string          Description
+      --description string          Description shown in the Web UI (left out: an existing credential keeps its description; "": clear it)
       --dry-run                     Check the input without writing
       --name string                 Credential name
       --resource string             Resource
@@ -1047,7 +1047,7 @@ Create or update a secure parameter
 **Flags:**
 
 ```
-      --description string   Description
+      --description string   Description shown in the Web UI (left out: an existing credential keeps its description; "": clear it)
       --dry-run              Check the input without writing
       --name string          Parameter name
       --value-env string     Read the value from this environment variable
@@ -1065,7 +1065,7 @@ Create or update a user credential
 
 ```
       --company-id string      Company ID (SuccessFactors)
-      --description string     Description
+      --description string     Description shown in the Web UI (left out: an existing credential keeps its description; "": clear it)
       --dry-run                Check the input without writing
       --kind string            default, successfactors or openconnectors (default "default")
       --name string            Credential name (as referenced in the iFlow)

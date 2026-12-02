@@ -30,7 +30,8 @@ printf '%s' "$API_KEY" | cpictl credentials set-secure-param --name ApiKey --val
 cpictl credentials delete --kind user --name ERP_User --confirm
 ```
 
-`set-*` create the credential or update it if it exists (`action`: `CREATED` / `UPDATED`);
+`set-*` create the credential or update it if it exists (`action`: `CREATED` / `UPDATED`). Without
+`--description` an update keeps the credential's description; `--description ""` clears it.
 `--dry-run` validates the input and resolves the secret without writing.
 
 ### Declarative: credentials apply

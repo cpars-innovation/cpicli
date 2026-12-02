@@ -5,6 +5,12 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Credential descriptions: `credentials apply` reads a description as text or from the vault like the secret
+  (`description: {env: CPI_DESC_…}` or `{file: …}`). Left out, an update keeps the description the tenant has,
+  for `apply` and `credentials set-*` alike: a vault sync no longer wipes a description written in the Web UI
+  (before, every update set it to empty). Azure Key Vault keeps it as a `description` tag of the secret
+  ([docs/vault.md](docs/vault.md#descriptions)).
+
 ## 0.41.0
 
 Verified by the cpictl gateway's independent verifier before the tag.

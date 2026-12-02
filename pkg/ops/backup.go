@@ -554,7 +554,7 @@ func (b *backupBuilder) security() {
 		for _, c := range users {
 			env := secretEnv("user", c.Name)
 			b.idx.Credentials = append(b.idx.Credentials, BackupCredential{Kind: "user", Name: c.Name, User: c.User, SecretEnv: env})
-			file.UserCredentials = append(file.UserCredentials, UserCredentialSpec{Name: c.Name, Kind: c.Kind, Description: c.Description,
+			file.UserCredentials = append(file.UserCredentials, UserCredentialSpec{Name: c.Name, Kind: c.Kind, Description: TextOf(c.Description),
 				User: c.User, CompanyID: c.CompanyID, Password: SecretSource{Env: env}})
 		}
 	}
@@ -562,7 +562,7 @@ func (b *backupBuilder) security() {
 		for _, c := range oauth {
 			env := secretEnv("oauth2", c.Name)
 			b.idx.Credentials = append(b.idx.Credentials, BackupCredential{Kind: "oauth2", Name: c.Name, ClientID: c.ClientID, TokenURL: c.TokenServiceURL, SecretEnv: env})
-			file.OAuth2Credentials = append(file.OAuth2Credentials, OAuth2CredentialSpec{Name: c.Name, Description: c.Description,
+			file.OAuth2Credentials = append(file.OAuth2Credentials, OAuth2CredentialSpec{Name: c.Name, Description: TextOf(c.Description),
 				TokenServiceURL: c.TokenServiceURL, ClientID: c.ClientID, ClientSecret: SecretSource{Env: env},
 				ClientAuthentication: c.ClientAuthentication, Scope: c.Scope, Resource: c.Resource, Audience: c.Audience})
 		}
@@ -571,7 +571,7 @@ func (b *backupBuilder) security() {
 		for _, c := range secure {
 			env := secretEnv("secure", c.Name)
 			b.idx.Credentials = append(b.idx.Credentials, BackupCredential{Kind: "secure-param", Name: c.Name, SecretEnv: env})
-			file.SecureParameters = append(file.SecureParameters, SecureParameterSpec{Name: c.Name, Description: c.Description, Value: SecretSource{Env: env}})
+			file.SecureParameters = append(file.SecureParameters, SecureParameterSpec{Name: c.Name, Description: TextOf(c.Description), Value: SecretSource{Env: env}})
 		}
 	}
 	// key pairs and PGP secret keys: their private keys never leave the

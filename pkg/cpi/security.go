@@ -174,38 +174,60 @@ func collection(kind string) (string, error) {
 
 // CredentialExists reports whether a credential of the given kind exists.
 func (s *Security) CredentialExists(kind, name string) (bool, error) {
+	exists, _, err := s.credential(kind, name)
+	return exists, err
+}
+
+// credential reports whether a credential exists, and its description.
+func (s *Security) credential(kind, name string) (bool, string, error) {
 	coll, err := collection(kind)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	urlPath := fmt.Sprintf("/api/v1/%s(%s)", coll, keyLiteral(name))
 	resp, err := s.exe.Exec(http.MethodGet, urlPath, http.NoBody, map[string]string{"Accept": "application/json"})
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	if resp.StatusCode == http.StatusNotFound { // the expected answer for a new credential: no warning
 		_, _ = s.exe.ReadRespBody(resp)
-		return false, nil
+		return false, "", nil
 	}
 	if resp.StatusCode != http.StatusOK {
 		_, err = s.exe.LogError(resp, "Get "+coll)
-		return false, err
+		return false, "", err
 	}
-	_, _ = s.exe.ReadRespBody(resp)
-	return true, nil
+	body, err := s.exe.ReadRespBody(resp)
+	if err != nil {
+		return false, "", err
+	}
+	// only the description is read; the entity never carries the secret
+	var data struct {
+		D struct {
+			Description string
+		} `json:"d"`
+	}
+	if err := json.Unmarshal(body, &data); err != nil {
+		return false, "", fmt.Errorf("get %s: unexpected answer: %w", coll, err)
+	}
+	return true, data.D.Description, nil
 }
 
 // UpsertCredential creates (POST) or updates (PUT) a credential. body holds
 // the OData properties of the -create/-update entity (including the secret).
-// It returns true if the credential was created.
+// Without a Description an update keeps the tenant's (PUT replaces the
+// entity). It returns true if the credential was created.
 func (s *Security) UpsertCredential(kind, name string, body map[string]any) (bool, error) {
 	coll, err := collection(kind)
 	if err != nil {
 		return false, err
 	}
-	exists, err := s.CredentialExists(kind, name)
+	exists, description, err := s.credential(kind, name)
 	if err != nil {
 		return false, err
+	}
+	if _, ok := body["Description"]; !ok {
+		body["Description"] = description
 	}
 	body["Name"] = name
 	payload, err := json.Marshal(body)

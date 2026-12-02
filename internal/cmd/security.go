@@ -87,7 +87,7 @@ Listing never returns secrets.`,
 		Example:      `  ERP_PASSWORD=... cpictl credentials set-user --name ERP_User --user svc_erp --password-env ERP_PASSWORD`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := ops.DeployCredential(tenantExecuter(cmd), ops.UserCredentialSpec{
-				Name: config.GetString(cmd, "name"), Kind: config.GetString(cmd, "kind"), Description: config.GetString(cmd, "description"),
+				Name: config.GetString(cmd, "name"), Kind: config.GetString(cmd, "kind"), Description: descriptionFlag(cmd),
 				User: config.GetString(cmd, "user"), CompanyID: config.GetString(cmd, "company-id"), Password: secretSource(cmd, "password"),
 			}, config.GetBool(cmd, "dry-run"))
 			return credentialOutcome(cmd, res, err)
@@ -97,7 +97,7 @@ Listing never returns secrets.`,
 	setUser.Flags().String("user", "", "User name")
 	setUser.Flags().String("kind", "default", "default, successfactors or openconnectors")
 	setUser.Flags().String("company-id", "", "Company ID (SuccessFactors)")
-	setUser.Flags().String("description", "", "Description")
+	setUser.Flags().String("description", "", descriptionUsage)
 	setUser.Flags().Bool("dry-run", false, "Check the input without writing")
 	addSecretFlags(setUser, "password", "password")
 
@@ -108,7 +108,7 @@ Listing never returns secrets.`,
 		Example:      `  cpictl credentials set-oauth2 --name Graph --token-url https://login/token --client-id app --secret-file ./graph.secret`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := ops.DeployCredential(tenantExecuter(cmd), ops.OAuth2CredentialSpec{
-				Name: config.GetString(cmd, "name"), Description: config.GetString(cmd, "description"),
+				Name: config.GetString(cmd, "name"), Description: descriptionFlag(cmd),
 				TokenServiceURL: config.GetString(cmd, "token-url"), ClientID: config.GetString(cmd, "client-id"),
 				ClientSecret: secretSource(cmd, "secret"), ClientAuthentication: config.GetString(cmd, "client-auth"),
 				Scope: config.GetString(cmd, "scope"), ScopeContentType: config.GetString(cmd, "scope-content-type"),
@@ -125,7 +125,7 @@ Listing never returns secrets.`,
 	setOAuth2.Flags().String("scope-content-type", "urlencoded", "urlencoded or json")
 	setOAuth2.Flags().String("resource", "", "Resource")
 	setOAuth2.Flags().String("audience", "", "Audience")
-	setOAuth2.Flags().String("description", "", "Description")
+	setOAuth2.Flags().String("description", "", descriptionUsage)
 	setOAuth2.Flags().Bool("dry-run", false, "Check the input without writing")
 	addSecretFlags(setOAuth2, "secret", "client secret")
 
@@ -135,13 +135,13 @@ Listing never returns secrets.`,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := ops.DeployCredential(tenantExecuter(cmd), ops.SecureParameterSpec{
-				Name: config.GetString(cmd, "name"), Description: config.GetString(cmd, "description"), Value: secretSource(cmd, "value"),
+				Name: config.GetString(cmd, "name"), Description: descriptionFlag(cmd), Value: secretSource(cmd, "value"),
 			}, config.GetBool(cmd, "dry-run"))
 			return credentialOutcome(cmd, res, err)
 		},
 	}
 	setParam.Flags().String("name", "", "Parameter name")
-	setParam.Flags().String("description", "", "Description")
+	setParam.Flags().String("description", "", descriptionUsage)
 	setParam.Flags().Bool("dry-run", false, "Check the input without writing")
 	addSecretFlags(setParam, "value", "value")
 
@@ -337,4 +337,15 @@ func parseDays(v string) (time.Duration, error) {
 		return 24 * d, err
 	}
 	return time.ParseDuration(v)
+}
+
+const descriptionUsage = "Description shown in the Web UI (left out: an existing credential keeps its description; \"\": clear it)"
+
+// descriptionFlag is the --description given, or nil: an update keeps the
+// tenant's description.
+func descriptionFlag(cmd *cobra.Command) *ops.Text {
+	if !cmd.Flags().Changed("description") {
+		return nil
+	}
+	return ops.TextOf(config.GetString(cmd, "description"))
 }
