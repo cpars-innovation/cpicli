@@ -178,39 +178,47 @@ func (s *Security) CredentialExists(kind, name string) (bool, error) {
 	return exists, err
 }
 
-// credential reports whether a credential exists, and its description.
-func (s *Security) credential(kind, name string) (bool, string, error) {
+// credential reports whether a credential exists, and its description (nil:
+// the tenant's answer has none, not even null, or cannot be read; the
+// credential exists all the same).
+func (s *Security) credential(kind, name string) (bool, *string, error) {
 	coll, err := collection(kind)
 	if err != nil {
-		return false, "", err
+		return false, nil, err
 	}
 	urlPath := fmt.Sprintf("/api/v1/%s(%s)", coll, keyLiteral(name))
 	resp, err := s.exe.Exec(http.MethodGet, urlPath, http.NoBody, map[string]string{"Accept": "application/json"})
 	if err != nil {
-		return false, "", err
+		return false, nil, err
 	}
 	if resp.StatusCode == http.StatusNotFound { // the expected answer for a new credential: no warning
 		_, _ = s.exe.ReadRespBody(resp)
-		return false, "", nil
+		return false, nil, nil
 	}
 	if resp.StatusCode != http.StatusOK {
 		_, err = s.exe.LogError(resp, "Get "+coll)
-		return false, "", err
+		return false, nil, err
 	}
 	body, err := s.exe.ReadRespBody(resp)
 	if err != nil {
-		return false, "", err
+		return false, nil, err
 	}
 	// only the description is read; the entity never carries the secret
 	var data struct {
-		D struct {
-			Description string
-		} `json:"d"`
+		D map[string]json.RawMessage `json:"d"`
 	}
-	if err := json.Unmarshal(body, &data); err != nil {
-		return false, "", fmt.Errorf("get %s: unexpected answer: %w", coll, err)
+	if json.Unmarshal(body, &data) != nil {
+		return true, nil, nil
 	}
-	return true, data.D.Description, nil
+	raw, ok := data.D["Description"]
+	if !ok {
+		return true, nil, nil
+	}
+	var description string
+	if string(raw) != "null" && json.Unmarshal(raw, &description) != nil {
+		return true, nil, nil
+	}
+	return true, &description, nil
 }
 
 // UpsertCredential creates (POST) or updates (PUT) a credential. body holds
@@ -226,8 +234,15 @@ func (s *Security) UpsertCredential(kind, name string, body map[string]any) (boo
 	if err != nil {
 		return false, err
 	}
-	if _, ok := body["Description"]; !ok {
-		body["Description"] = description
+	if _, ok := body["Description"]; !ok && exists {
+		if description == nil {
+			// a PUT replaces the entity: rather than wipe a description
+			// that could not be read, nothing is written
+			return false, fmt.Errorf("%s %s: the tenant's answer has no description to keep; give one (\"\" clears it)", coll, name)
+		}
+		body["Description"] = *description
+	} else if !ok {
+		body["Description"] = "" // a new credential has one, empty
 	}
 	body["Name"] = name
 	payload, err := json.Marshal(body)

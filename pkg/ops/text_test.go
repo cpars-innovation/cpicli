@@ -98,3 +98,43 @@ secureParameters:
 	require.NoError(t, err)
 	assert.Equal(t, "a: x\nb:\n    env: E\n", string(out))
 }
+
+// An update that leaves the description out writes nothing when the
+// tenant's answer has no description to keep (a PUT replaces the entity,
+// it would wipe it); with one given it goes ahead.
+func TestCredentialDescriptionUnreadable(t *testing.T) {
+	t.Setenv("CPICTL_TEST_SECRET", secret)
+	mock := cpitest.NewTenant(t, nil)
+	mock.Credentials = map[string]map[string]map[string]any{"UserCredentials": {"ERP": {"Name": "ERP", "User": "svc", "Kind": "default"}}}
+	spec := UserCredentialSpec{Name: "ERP", User: "svc", Password: SecretSource{Env: "CPICTL_TEST_SECRET"}}
+	_, err := DeployCredential(mock.Executer(), spec, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no description to keep")
+	assert.Zero(t, mock.Count("PUT /api/v1/UserCredentials('ERP')"))
+	assert.NotContains(t, err.Error(), secret)
+
+	spec.Description = TextOf("given")
+	_, err = DeployCredential(mock.Executer(), spec, false)
+	require.NoError(t, err)
+	assert.Equal(t, "given", mock.Credentials["UserCredentials"]["ERP"]["Description"])
+
+	// null is an empty description: kept as empty
+	mock.Credentials["UserCredentials"]["ERP"]["Description"] = nil
+	spec.Description = nil
+	_, err = DeployCredential(mock.Executer(), spec, false)
+	require.NoError(t, err)
+	assert.Equal(t, "", mock.Credentials["UserCredentials"]["ERP"]["Description"])
+}
+
+// A Description that is not text in the tenant's answer counts as unread:
+// the update stops, the credential still exists (delete works).
+func TestCredentialDescriptionNotText(t *testing.T) {
+	t.Setenv("CPICTL_TEST_SECRET", secret)
+	mock := cpitest.NewTenant(t, nil)
+	mock.Credentials = map[string]map[string]map[string]any{"UserCredentials": {"ERP": {"Name": "ERP", "User": "svc", "Description": 42}}}
+	_, err := DeployCredential(mock.Executer(), UserCredentialSpec{Name: "ERP", User: "svc", Password: SecretSource{Env: "CPICTL_TEST_SECRET"}}, false)
+	assert.ErrorContains(t, err, "no description to keep")
+	res, err := DeleteCredential(mock.Executer(), "user", "ERP")
+	require.NoError(t, err)
+	assert.Equal(t, "DELETED", res.Action)
+}
