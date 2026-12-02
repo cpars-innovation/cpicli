@@ -115,11 +115,19 @@ func checkDescriptions(data []byte) error {
 					descs = append(descs, desc{line: k.Line})
 				case k.Value == "description" && v.Kind == yaml.MappingNode:
 					for j := 0; j+1 < len(v.Content); j += 2 {
-						descs = append(descs, desc{env: v.Content[j+1].Value, line: v.Content[j+1].Line})
+						e := v.Content[j+1]
+						descs = append(descs, desc{env: e.Value, line: e.Line, alias: e.Kind == yaml.AliasNode || e.Anchor != ""})
 					}
 					continue
-				case k.Value == "env" && v.Kind == yaml.ScalarNode:
-					secretEnv[v.Value] = true
+				case k.Value == "env":
+					// a scalar alias names the variable too (cpicli#94)
+					e := v
+					if e.Kind == yaml.AliasNode && e.Alias != nil {
+						e = e.Alias
+					}
+					if e.Kind == yaml.ScalarNode {
+						secretEnv[e.Value] = true
+					}
 				}
 				walk(v)
 			}

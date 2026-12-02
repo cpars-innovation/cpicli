@@ -27,7 +27,7 @@ Only the latest release gets security fixes. Pin a release; update when an advis
    - masking: `pkg/mask`, `pkg/secretscan`, `internal/cmd/redact.go`
    - `internal/auth`, `internal/mcp`
    - credential handling: `internal/cmd/root.go`, `internal/cmd/service_details.go`, `internal/cmd/profile*.go`,
-     `pkg/ops/security*.go`, `pkg/ops/keymaterial.go`, `pkg/ops/text.go` (credential descriptions), `pkg/ops/backup.go`,
+     `pkg/ops/security*.go`, `pkg/ops/keymaterial.go`, `pkg/ops/text.go` (credential descriptions), `pkg/ops/backup.go`, `pkg/ops/backuprestore.go`,
      `pkg/cpi/security.go`, `internal/cmd/security.go`
    - which tenant a deployment goes to: `internal/cmd/deploy.go`, `internal/cmd/pending.go`
    - `pkg/testrun/refpath.go`

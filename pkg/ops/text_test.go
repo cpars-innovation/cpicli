@@ -127,6 +127,10 @@ keyPairs:
 		"a secret given by alias": `x: &s {env: CPI_DESC_SHARED}
 userCredentials:
   - {name: A, user: a, password: *s, description: {env: CPI_DESC_SHARED}}`,
+		"a secret's variable given by a scalar alias": `userCredentials:
+  - {name: A, user: &v CPI_DESC_SHARED, password: {env: *v}, description: {env: CPI_DESC_SHARED}}`,
+		"a description variable given by a scalar alias": `userCredentials:
+  - {name: A, user: &v CPI_DESC_SHARED, password: {env: X}, description: {env: *v}}`,
 	} {
 		require.NoError(t, os.WriteFile(file, []byte(doc+"\n"), 0o600))
 		_, err := LoadCredentialsFile(file)
@@ -134,6 +138,17 @@ userCredentials:
 		assert.Equal(t, exitcode.Usage, output.ExitCode(err), name)
 		assert.NotContains(t, err.Error(), secret, name)
 	}
+	// anchors and aliases in a description are refused as such
+	for _, doc := range []string{
+		"userCredentials:\n  - {name: A, user: a, password: &p {env: X}, description: *p}\n",
+		"userCredentials:\n  - {name: A, user: a, password: {env: X}, description: &d {env: CPI_DESC_OWN}}\n",
+		"userCredentials:\n  - {name: A, user: &v CPI_DESC_OWN, password: {env: X}, description: {env: *v}}\n",
+	} {
+		require.NoError(t, os.WriteFile(file, []byte(doc), 0o600))
+		_, err := LoadCredentialsFile(file)
+		assert.ErrorContains(t, err, "anchor or alias", doc)
+	}
+
 	// set directly (not from a file): still only CPI_DESC_*
 	_, err := (&Text{Env: "CPI_SECRET_USER_ERP"}).Resolve("x")
 	assert.Error(t, err)
