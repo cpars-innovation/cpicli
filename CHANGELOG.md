@@ -10,11 +10,15 @@ All notable changes to cpictl. Coming from FlashPipe? See
 Verified by the cpictl gateway's independent verifier before the tag.
 
 - Credential descriptions: `credentials apply` reads a description as text or from the vault
-  (`description: {env: CPI_DESC_…}`; only `CPI_DESC_*` variables that no secret of the file reads, never a file or a
-  YAML alias, so a secret can never become a description, #94). Left out, an update keeps the description the tenant has,
+  (`description: {env: CPI_DESC_…}`). A description is read only from a `CPI_DESC_*` variable, never from a file or
+  another variable, and a description with a YAML anchor or alias is refused; a variable that a secret of the file also
+  reads is refused too (#94). A description must be text: an empty `description:`, a number or a bool is refused.
+  Left out, an update keeps the description the tenant has,
   for `apply` and `credentials set-*` alike: a vault sync no longer wipes a description written in the Web UI
   (before, every update set it to empty). Azure Key Vault keeps it as a `description` tag of the secret
   ([docs/vault.md](docs/vault.md#descriptions)).
+- Release: `pkg/ops/text.go`, `pkg/ops/backup.go`, `pkg/ops/backuprestore.go`, `pkg/cpi/security.go` and
+  `internal/cmd/security.go` need the independent verification before a tag.
 
 ## 0.41.0
 
