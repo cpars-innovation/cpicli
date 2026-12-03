@@ -129,6 +129,15 @@ userCredentials:
   - {name: A, user: a, password: *s, description: {env: CPI_DESC_SHARED}}`,
 		"a secret's variable given by a scalar alias": `userCredentials:
   - {name: A, user: &v CPI_DESC_SHARED, password: {env: *v}, description: {env: CPI_DESC_SHARED}}`,
+		"an aliased mapping key": `userCredentials:
+  - {name: A, user: &k env, password: {*k : CPI_DESC_SHARED}, description: {env: CPI_DESC_SHARED}}`,
+		"a merge key": `base: &b {password: {env: CPI_DESC_SHARED}}
+userCredentials:
+  - {<<: *b, name: A, user: a, description: {env: CPI_DESC_SHARED}}`,
+		"an SSH passphrase": `userCredentials:
+  - {name: A, user: a, password: {env: X}, description: {env: CPI_DESC_SHARED}}
+sshKeys:
+  - {alias: s, privateKey: {env: Y}, passphrase: {env: CPI_DESC_SHARED}}`,
 		"a description variable given by a scalar alias": `userCredentials:
   - {name: A, user: &v CPI_DESC_SHARED, password: {env: X}, description: {env: *v}}`,
 	} {

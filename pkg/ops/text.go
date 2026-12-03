@@ -2,6 +2,7 @@ package ops
 
 import (
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -78,57 +79,45 @@ func (t *Text) Resolve(what string) (string, error) {
 }
 
 // checkDescriptions refuses, in a credentials file, a description that is
-// empty ("description:" with nothing: give text, or "" to clear) and a
-// description variable that a secret of the file also reads.
+// empty ("description:" with nothing: give text, or "" to clear) or carries
+// a YAML anchor or alias. Which variables secrets read is checked on the
+// decoded file (checkSharedSources), not here.
 func checkDescriptions(data []byte) error {
 	var root yaml.Node
 	if err := yaml.Unmarshal(data, &root); err != nil {
 		return nil // the strict decode reports it
 	}
-	secretEnv := map[string]bool{}
-	type desc struct {
-		env   string
-		line  int
-		alias bool
-	}
-	var descs []desc
-	var walk func(n *yaml.Node)
+	var found error
 	seen := map[*yaml.Node]bool{}
+	var walk func(n *yaml.Node)
 	walk = func(n *yaml.Node) {
-		if n == nil || seen[n] {
+		if n == nil || seen[n] || found != nil {
 			return
 		}
 		seen[n] = true
 		if n.Kind == yaml.AliasNode {
-			walk(n.Alias) // a secret given by an alias still counts
+			walk(n.Alias)
 			return
 		}
 		if n.Kind == yaml.MappingNode {
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				k, v := n.Content[i], n.Content[i+1]
-				switch {
-				case k.Value == "description" && (v.Kind == yaml.AliasNode || v.Anchor != ""):
-					// an alias could reuse a secret's source
-					descs = append(descs, desc{line: k.Line, alias: true})
-					continue
-				case k.Value == "description" && v.Kind == yaml.ScalarNode && v.ShortTag() == "!!null":
-					descs = append(descs, desc{line: k.Line})
-				case k.Value == "description" && v.Kind == yaml.MappingNode:
-					for j := 0; j+1 < len(v.Content); j += 2 {
-						e := v.Content[j+1]
-						descs = append(descs, desc{env: e.Value, line: e.Line, alias: e.Kind == yaml.AliasNode || e.Anchor != ""})
+				if k.Value == "description" {
+					switch {
+					case v.Kind == yaml.AliasNode || v.Anchor != "":
+						found = output.Usagef("line %d: a description takes no YAML anchor or alias", k.Line)
+					case v.Kind == yaml.ScalarNode && v.ShortTag() == "!!null":
+						found = output.Usagef("line %d: description has no value: give text, or \"\" to clear it", k.Line)
+					case v.Kind == yaml.MappingNode:
+						for _, c := range v.Content {
+							if c.Kind == yaml.AliasNode || c.Anchor != "" {
+								found = output.Usagef("line %d: a description takes no YAML anchor or alias", c.Line)
+							}
+						}
 					}
 					continue
-				case k.Value == "env":
-					// a scalar alias names the variable too (cpicli#94)
-					e := v
-					if e.Kind == yaml.AliasNode && e.Alias != nil {
-						e = e.Alias
-					}
-					if e.Kind == yaml.ScalarNode {
-						secretEnv[e.Value] = true
-					}
 				}
+				walk(k)
 				walk(v)
 			}
 			return
@@ -138,15 +127,56 @@ func checkDescriptions(data []byte) error {
 		}
 	}
 	walk(&root)
+	return found
+}
+
+var (
+	secretSourceType = reflect.TypeOf(SecretSource{})
+	textType         = reflect.TypeOf(Text{})
+)
+
+// checkSharedSources refuses a description variable that a secret of the
+// file also reads. It runs on the decoded file, so it sees exactly what
+// will be read, however the YAML spells it (aliases, merge keys, aliased
+// keys: cpicli#94), and every secret field of every section, also of
+// sections added later.
+func checkSharedSources(f *CredentialsFile) error {
+	secretEnv := map[string]bool{}
+	var descs []*Text
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Pointer:
+			if !v.IsNil() {
+				walk(v.Elem())
+			}
+		case reflect.Slice:
+			for i := 0; i < v.Len(); i++ {
+				walk(v.Index(i))
+			}
+		case reflect.Struct:
+			switch v.Type() {
+			case secretSourceType:
+				if env := v.Interface().(SecretSource).Env; env != "" {
+					secretEnv[env] = true
+				}
+				return
+			case textType:
+				t := v.Interface().(Text)
+				descs = append(descs, &t)
+				return
+			}
+			for i := 0; i < v.NumField(); i++ {
+				if v.Type().Field(i).IsExported() {
+					walk(v.Field(i))
+				}
+			}
+		}
+	}
+	walk(reflect.ValueOf(f))
 	for _, d := range descs {
-		if d.alias {
-			return output.Usagef("line %d: a description takes no YAML anchor or alias", d.line)
-		}
-		if d.env == "" {
-			return output.Usagef("line %d: description has no value: give text, or \"\" to clear it", d.line)
-		}
-		if secretEnv[d.env] {
-			return output.Usagef("line %d: description reads %s, which a secret of the file reads too", d.line, d.env)
+		if d.Env != "" && secretEnv[d.Env] {
+			return output.Usagef("a description reads %s, which a secret of the file reads too", d.Env)
 		}
 	}
 	return nil

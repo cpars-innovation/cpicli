@@ -267,6 +267,9 @@ func LoadCredentialsFile(path string) (*CredentialsFile, error) {
 	if err := dec.Decode(&f); err != nil && err != io.EOF {
 		return nil, output.Usagef("invalid credentials file %s: %v (secrets must be given as {env: VAR} or {file: path})", path, err)
 	}
+	if err := checkSharedSources(&f); err != nil {
+		return nil, output.Usagef("invalid credentials file %s: %v", path, err)
+	}
 	base := filepath.Dir(path)
 	fix := func(s *SecretSource) {
 		if s.File != "" && !filepath.IsAbs(s.File) {
