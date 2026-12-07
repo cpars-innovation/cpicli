@@ -158,7 +158,7 @@ func checkSharedSources(f *CredentialsFile) error {
 			switch v.Type() {
 			case secretSourceType:
 				if env := v.Interface().(SecretSource).Env; env != "" {
-					secretEnv[env] = true
+					secretEnv[strings.ToUpper(env)] = true // Windows reads variables in any case
 				}
 				return
 			case textType:
@@ -175,7 +175,7 @@ func checkSharedSources(f *CredentialsFile) error {
 	}
 	walk(reflect.ValueOf(f))
 	for _, d := range descs {
-		if d.Env != "" && secretEnv[d.Env] {
+		if d.Env != "" && secretEnv[strings.ToUpper(d.Env)] {
 			return output.Usagef("a description reads %s, which a secret of the file reads too", d.Env)
 		}
 	}

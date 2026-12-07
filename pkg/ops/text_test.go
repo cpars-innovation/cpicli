@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/cpars-innovation/cpicli/internal/cpitest"
@@ -116,6 +117,14 @@ func TestCredentialDescriptionNeverASecret(t *testing.T) {
   - {name: A, user: a, password: {env: X}, description: {env: CPICTL_OAUTH_CLIENTSECRET}}`,
 		"a variable a secret reads": `userCredentials:
   - {name: A, user: a, password: {env: CPI_DESC_SHARED}, description: {env: CPI_DESC_SHARED}}`,
+		"a case variant of the variable (Windows reads it)": `userCredentials:
+  - {name: A, user: a, password: {env: cpi_desc_shared}, description: {env: CPI_DESC_SHARED}}
+keyPairs:
+  - {alias: k, pkcs12: {env: Y}, password: {env: Cpi_Desc_Shared}}`,
+		"a case variant in another section": `userCredentials:
+  - {name: A, user: a, password: {env: X}, description: {env: CPI_DESC_SHARED}}
+keyPairs:
+  - {alias: k, pkcs12: {env: Y}, password: {env: Cpi_Desc_Shared}}`,
 		"a secret elsewhere in the file": `userCredentials:
   - {name: A, user: a, password: {env: X}, description: {env: CPI_DESC_SHARED}}
 keyPairs:
@@ -217,4 +226,37 @@ func TestCredentialDescriptionNotText(t *testing.T) {
 	res, err := DeleteCredential(mock.Executer(), "user", "ERP")
 	require.NoError(t, err)
 	assert.Equal(t, "DELETED", res.Action)
+}
+
+// checkSharedSources walks pointers, slices and structs only: a secret in a
+// map or an interface field of the credentials file would go unchecked, so
+// the file may hold none (cpicli#96).
+func TestCredentialsFileHasNoUncheckedFields(t *testing.T) {
+	seen := map[reflect.Type]bool{}
+	var walk func(path string, typ reflect.Type)
+	walk = func(path string, typ reflect.Type) {
+		switch typ.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Array:
+			walk(path+"[]", typ.Elem())
+		case reflect.Map, reflect.Interface, reflect.Func, reflect.Chan, reflect.UnsafePointer:
+			t.Errorf("%s is a %s: checkSharedSources does not look inside it", path, typ.Kind())
+		case reflect.Struct:
+			if seen[typ] || typ == secretSourceType || typ == textType {
+				return
+			}
+			seen[typ] = true
+			for i := 0; i < typ.NumField(); i++ {
+				f := typ.Field(i)
+				if !f.IsExported() {
+					if f.Tag.Get("yaml") != "" && f.Tag.Get("yaml") != "-" {
+						t.Errorf("%s.%s is decoded but not exported: checkSharedSources does not look inside it", path, f.Name)
+					}
+					continue
+				}
+				walk(path+"."+f.Name, f.Type)
+			}
+		}
+	}
+	walk("CredentialsFile", reflect.TypeOf(CredentialsFile{}))
+	assert.True(t, seen[reflect.TypeOf(CredentialsFile{})])
 }

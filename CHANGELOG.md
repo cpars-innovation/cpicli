@@ -5,6 +5,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Credential descriptions: a description variable is compared with the secrets' variables ignoring case, as Windows
+  reads them (`cpi_desc_x` for a secret next to `CPI_DESC_X` for a description is refused, #96).
 - Gateway scope: `POST <Type>DesigntimeArtifactSaveAsVersion` is allowed with `upload` on the artifact named by `Id`, so a
   release whose only change is the version label no longer fails under a scope (#95). Only as cpictl sends it: POST,
   no body, exactly `Id` and `SaveAsVersion`; a missing or repeated `Id`, another parameter or a body is refused.
