@@ -106,6 +106,9 @@
               "designtime": {
                 "type": "string"
               },
+              "designtimeBefore": {
+                "type": "string"
+              },
               "error": {
                 "type": "string"
               },

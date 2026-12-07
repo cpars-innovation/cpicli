@@ -638,14 +638,15 @@ var (
 	reKey = `'((?:[^']|'')*)'`
 	// the designtime types the guard knows (designtimeTypes): another type
 	// is an unknown URL
-	reTypes    = `(Integration|ValueMapping|MessageMapping|ScriptCollection)`
-	rePackage  = regexp.MustCompile(`^IntegrationPackages\(` + reKey + `\)(?:/` + reTypes + `DesigntimeArtifacts)?$`)
-	reArtifact = regexp.MustCompile(`^` + reTypes + `DesigntimeArtifacts\(Id=` + reKey + `,Version=` + reKey + `\)(/.*)?$`)
-	reRuntime  = regexp.MustCompile(`^IntegrationRuntimeArtifacts\(` + reKey + `\)(/.*)?$`)
-	reMessage  = regexp.MustCompile(`^MessageProcessingLogs\(` + reKey + `\)(/.*)?$`)
-	reChild    = regexp.MustCompile(`^(MessageProcessingLogAttachments|MessageStoreEntries|MessageProcessingLogRuns|MessageProcessingLogRunSteps|TraceMessages)\(` + `([^)]*)` + `\)(/.*)?$`)
-	rePDParam  = regexp.MustCompile(`^(String|Binary)Parameters\(Pid=` + reKey + `,Id=` + reKey + `\)(/.*)?$`)
-	rePartner  = regexp.MustCompile(`^Partners\(` + reKey + `\)(/.*)?$`)
+	reTypes         = `(Integration|ValueMapping|MessageMapping|ScriptCollection)`
+	rePackage       = regexp.MustCompile(`^IntegrationPackages\(` + reKey + `\)(?:/` + reTypes + `DesigntimeArtifacts)?$`)
+	reArtifact      = regexp.MustCompile(`^` + reTypes + `DesigntimeArtifacts\(Id=` + reKey + `,Version=` + reKey + `\)(/.*)?$`)
+	reSaveAsVersion = regexp.MustCompile(`^` + reTypes + `DesigntimeArtifactSaveAsVersion$`)
+	reRuntime       = regexp.MustCompile(`^IntegrationRuntimeArtifacts\(` + reKey + `\)(/.*)?$`)
+	reMessage       = regexp.MustCompile(`^MessageProcessingLogs\(` + reKey + `\)(/.*)?$`)
+	reChild         = regexp.MustCompile(`^(MessageProcessingLogAttachments|MessageStoreEntries|MessageProcessingLogRuns|MessageProcessingLogRunSteps|TraceMessages)\(` + `([^)]*)` + `\)(/.*)?$`)
+	rePDParam       = regexp.MustCompile(`^(String|Binary)Parameters\(Pid=` + reKey + `,Id=` + reKey + `\)(/.*)?$`)
+	rePartner       = regexp.MustCompile(`^Partners\(` + reKey + `\)(/.*)?$`)
 )
 
 // key decodes an OData key literal taken from an escaped path.
@@ -947,6 +948,22 @@ func (g *Guard) classifyAPIPath(r *httpclnt.GuardRequest, p string, q url.Values
 	case p == "ValidateIntegrationDesigntimeArtifact" || p == "ExecuteIntegrationDesigntimeArtifactsGuidelines":
 		return art(queryParam(q, "Id"), ActionRead), nil
 	case p == "UpsertValMaps":
+		return art(queryParam(q, "Id"), ActionUpload), nil
+	case reSaveAsVersion.MatchString(p):
+		// the version label of an artifact: the same need as changing it
+		// (PUT …DesigntimeArtifacts(Id=…,Version='active')), cpicli#95; only
+		// as cpictl sends it: POST, no body, Id and SaveAsVersion only
+		if m != http.MethodPost || len(bytes.TrimSpace(r.Body)) != 0 {
+			return decision{}, g.refuse(&Refusal{Reason: m + " /api/v1/" + p + " is accepted under a scope only as a POST without a body"})
+		}
+		for k := range q {
+			if k != "Id" && k != "SaveAsVersion" {
+				return decision{}, g.refuse(&Refusal{Reason: "query parameter " + k + " of " + p + " is not accepted under a scope"})
+			}
+		}
+		if v := queryParam(q, "SaveAsVersion"); !ValidID(v) {
+			return decision{}, g.refuse(&Refusal{Reason: "the artifact version is not accepted under a scope"})
+		}
 		return art(queryParam(q, "Id"), ActionUpload), nil
 
 	case p == "IntegrationRuntimeArtifacts":

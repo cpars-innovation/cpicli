@@ -128,3 +128,41 @@ func TestScopeConfigureBatch(t *testing.T) {
 	assert.Equal(t, exitcode.Scope, r.code, r.stdout)
 	assert.Equal(t, 1, mock.Count("POST /api/v1/$batch"), "no batch sent out of scope")
 }
+
+// A release whose only change is the version label sets it through
+// SaveAsVersion, which a scope with upload on the flow allows (cpicli#95).
+func TestScopeOrchestratorSetsVersionLabel(t *testing.T) {
+	// A1: the tenant's content (1.0.5), only Bundle-Version 1.0.6 differs
+	sameContent := func(repo string) {
+		dir := filepath.Join(repo, "Pkg", "A1", "src", "main", "resources", "script")
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "s.groovy"), []byte("v1"), 0o644))
+	}
+	mock, repo, cfg := draftRepo(t)
+	sameContent(repo)
+	t.Cleanup(func() { httpclnt.SetGuard(nil) })
+	scoped := []string{"--artifact-filter", "A1", "--scope-packages", "Pkg", "--scope-actions", "read,download,upload,deploy,configure"}
+
+	res, _ := orchestrateJSON(t, mock, repo, cfg, exitcode.OK, append([]string{"--plan"}, scoped...)...)
+	plan := map[string]PlanItem{}
+	for _, it := range res.Plan {
+		plan[it.Artifact] = it
+	}
+	assert.Equal(t, "unchanged", plan["A1"].Upload)
+	assert.Equal(t, "1.0.5", plan["A1"].DesigntimeBefore)
+	assert.Equal(t, "1.0.6", plan["A1"].Designtime)
+	assert.True(t, plan["A1"].Deploy, plan["A1"].Reason)
+
+	res, r := orchestrateJSON(t, mock, repo, cfg, exitcode.OK, scoped...)
+	assert.NotContains(t, r.stderr, "not available under a scope")
+	assert.Equal(t, []string{"1.0.6"}, mock.Artifacts["A1"].SavedVersions)
+	assert.Equal(t, "1.0.6", statusOf(res, "A1").Designtime)
+
+	// without upload the label is not set, and the run says why
+	mock, repo, cfg = draftRepo(t)
+	sameContent(repo)
+	_, r = orchestrateJSON(t, mock, repo, cfg, exitcode.Scope,
+		"--artifact-filter", "A1", "--scope-packages", "Pkg", "--scope-actions", "read,download,deploy,configure")
+	assert.Contains(t, r.stderr, "upload of artifact A1 is not granted")
+	assert.Empty(t, mock.Artifacts["A1"].SavedVersions)
+}

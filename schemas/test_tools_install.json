@@ -180,6 +180,9 @@
         "version": {
           "type": "string"
         },
+        "versionBefore": {
+          "type": "string"
+        },
         "versionReason": {
           "type": "string"
         },

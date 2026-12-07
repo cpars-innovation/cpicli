@@ -5,6 +5,12 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Gateway scope: `POST <Type>DesigntimeArtifactSaveAsVersion` is allowed with `upload` on the artifact named by `Id`, so a
+  release whose only change is the version label no longer fails under a scope (#95). Only as cpictl sends it: POST,
+  no body, exactly `Id` and `SaveAsVersion`; a missing or repeated `Id`, another parameter or a body is refused.
+- `orchestrator --plan` shows a version label change also when the content is unchanged (`designtimeBefore` in the
+  plan item; the text plan and the summary show `1.0.4 -> 1.0.5`).
+
 ## 0.42.0
 
 Verified by the cpictl gateway's independent verifier before the tag.

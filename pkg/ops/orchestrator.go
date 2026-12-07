@@ -296,13 +296,16 @@ type PlanItem struct {
 	Upload   string `json:"upload,omitempty"`
 	Compared string `json:"compared,omitempty"`
 	// Designtime is the designtime version after the upload.
-	Designtime    string `json:"designtime,omitempty"`
-	VersionRule   string `json:"versionRule,omitempty"`
-	Running       string `json:"running,omitempty"`
-	RuntimeStatus string `json:"runtimeStatus,omitempty"`
-	Deploy        bool   `json:"deploy"`
-	Reason        string `json:"reason,omitempty"`
-	Error         string `json:"error,omitempty"`
+	Designtime string `json:"designtime,omitempty"`
+	// DesigntimeBefore is the designtime version before, set when the
+	// upload changes the version label (also with unchanged content).
+	DesigntimeBefore string `json:"designtimeBefore,omitempty"`
+	VersionRule      string `json:"versionRule,omitempty"`
+	Running          string `json:"running,omitempty"`
+	RuntimeStatus    string `json:"runtimeStatus,omitempty"`
+	Deploy           bool   `json:"deploy"`
+	Reason           string `json:"reason,omitempty"`
+	Error            string `json:"error,omitempty"`
 }
 
 type planCollector struct {
@@ -854,6 +857,7 @@ func (orc *Orchestrator) uploadOneArtifact(pkg *models.Package, artifact *models
 				it.Package, it.Type = finalPackageID, artifactType
 				it.Upload = map[string]string{"CREATED": "create", "UPDATED": "update", "UNCHANGED": "unchanged"}[outcome.Action]
 				it.Compared, it.Designtime, it.VersionRule = outcome.Compared, outcome.Version, outcome.VersionRule
+				it.DesigntimeBefore = outcome.VersionBefore
 				if err != nil {
 					it.Upload, it.Error = "fails", err.Error()
 				}

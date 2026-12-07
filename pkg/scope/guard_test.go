@@ -1592,3 +1592,33 @@ func TestGuardPDOrderbyAndSelect(t *testing.T) {
 		assert.NoError(t, g.Before(req("GET", "/api/v1/StringParameters?$inlinecount=allpages&$top=1000&$skip=0&"+q, "")), q)
 	}
 }
+
+// SaveAsVersion sets the version label: allowed with upload on the artifact,
+// only as cpictl sends it (cpicli#95).
+func TestGuardSaveAsVersion(t *testing.T) {
+	const sv = "/api/v1/IntegrationDesigntimeArtifactSaveAsVersion"
+	g := testGuard(t, sdRW)
+	assert.NoError(t, g.Before(req("POST", sv+"?Id='SD_A'&SaveAsVersion='1.0.5'", "")))
+	assert.NoError(t, g.Before(req("POST", "/api/v1/ValueMappingDesigntimeArtifactSaveAsVersion?Id='SD_A'&SaveAsVersion='1.0.5'", "")))
+	r := refused(t, g.Before(req("POST", sv+"?Id='FI_B'&SaveAsVersion='1.0.5'", "")))
+	assert.Equal(t, "scope: upload of artifact FI_B is not granted", r.Error(), "another team's flow: no package named")
+
+	noUpload := testGuard(t, `{"version":1,"packages":["SD_*"],"actions":["read","deploy"]}`)
+	refused(t, noUpload.Before(req("POST", sv+"?Id='SD_A'&SaveAsVersion='1.0.5'", "")))
+
+	for _, bad := range []*httpclnt.GuardRequest{
+		req("POST", sv+"?SaveAsVersion='1.0.5'", ""),                        // no Id
+		req("POST", sv+"?Id='SD_A'&Id='FI_B'&SaveAsVersion='1.0.5'", ""),    // two Ids
+		req("POST", sv+"?Id='SD_A'&ID='FI_B'&SaveAsVersion='1.0.5'", ""),    // two Ids, other case
+		req("POST", sv+"?Id='SD_A'", ""),                                    // no version
+		req("POST", sv+"?Id='SD_A'&SaveAsVersion='1.0.5/../x'", ""),         // not a version
+		req("POST", sv+"?Id='SD_A'&SaveAsVersion='1.0.5'&Other='x'", ""),    // unknown parameter
+		req("POST", sv+"?Id='SD_A'&SaveAsVersion='1.0.5'", `{"Id":"FI_B"}`), // a body
+		req("GET", sv+"?Id='SD_A'&SaveAsVersion='1.0.5'", ""),
+		req("PUT", sv+"?Id='SD_A'&SaveAsVersion='1.0.5'", ""),
+		req("POST", "/api/v1/FooDesigntimeArtifactSaveAsVersion?Id='SD_A'&SaveAsVersion='1.0.5'", ""),
+		req("POST", sv+"?Id='"+ToolingPrefix+"X'&SaveAsVersion='1.0.5'", ""), // the test tooling
+	} {
+		refused(t, g.Before(bad))
+	}
+}

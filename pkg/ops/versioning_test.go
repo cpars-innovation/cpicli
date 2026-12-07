@@ -13,6 +13,7 @@ import (
 	"github.com/cpars-innovation/cpicli/pkg/versioning"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 // versionedTenant has OrderIntake on the tenant (designtime and runtime
@@ -215,4 +216,37 @@ func TestVersioningManifestEdgeCases(t *testing.T) {
 		assert.Contains(t, res[0].Error, "is not the repository's Bundle-Version 1.0.16")
 		assert.Equal(t, 0, mock.Count("POST /api/v1/DeployIntegrationDesigntimeArtifact"))
 	})
+}
+
+// A plan shows a version label change also when the content is unchanged
+// (cpicli#95: the release then needs SaveAsVersion, which a gateway scope
+// must allow).
+func TestPlanShowsVersionLabelChange(t *testing.T) {
+	mock, _ := versionedTenant(t, "1.0.4", "1.0.4", "1.0.4", "v1")
+	repo := t.TempDir()
+	dir := filepath.Join(repo, "Orders", "OrderIntake")
+	writeIFlow(t, dir, "v1")
+	require.NoError(t, manifest.SetVersion(dir, "1.0.5"))
+	var cfg DeployConfig
+	require.NoError(t, yaml.Unmarshal([]byte(`packages:
+  - integrationSuiteId: Orders
+    packageDir: Orders
+    artifacts:
+      - {artifactId: OrderIntake, artifactDir: OrderIntake, type: IntegrationFlow}
+`), &cfg))
+	plan, err := PlanOrchestration(context.Background(), mock.Executer(), repo, &cfg, OrchestratorOptions{Versioning: versioning.Manifest})
+	require.NoError(t, err)
+	require.Len(t, plan, 1)
+	assert.Equal(t, "unchanged", plan[0].Upload)
+	assert.Equal(t, "1.0.4", plan[0].DesigntimeBefore)
+	assert.Equal(t, "1.0.5", plan[0].Designtime)
+	assert.True(t, plan[0].Deploy, plan[0].Reason)
+	assert.Empty(t, mock.Artifacts["OrderIntake"].SavedVersions, "a plan writes nothing")
+
+	// the same version: no label change
+	require.NoError(t, manifest.SetVersion(dir, "1.0.4"))
+	plan, err = PlanOrchestration(context.Background(), mock.Executer(), repo, &cfg, OrchestratorOptions{Versioning: versioning.Manifest})
+	require.NoError(t, err)
+	require.Len(t, plan, 1)
+	assert.Empty(t, plan[0].DesigntimeBefore)
 }

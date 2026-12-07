@@ -328,6 +328,9 @@ type UploadOutcome struct {
 	VersionReason string `json:"versionReason,omitempty"`
 	// VersionSet is true when the designtime version was set (SaveAsVersion).
 	VersionSet bool `json:"versionSet,omitempty"`
+	// VersionBefore is the designtime version before, set when the version
+	// label changes (or would, in a plan).
+	VersionBefore string `json:"versionBefore,omitempty"`
 	// VersionRule is the rule that chose the version: manifest, bump, keep,
 	// tenant (no mode) or guard (refused).
 	VersionRule string `json:"versionRule,omitempty"`
@@ -424,7 +427,12 @@ func (s *Synchroniser) UploadArtifact(artifactId, artifactName, artifactType, pa
 		if s.DryRun {
 			outcome.Action, outcome.DryRun = map[bool]string{true: "UPDATED", false: "UNCHANGED"}[changesFound], true
 			outcome.Version, outcome.VersionRule, outcome.VersionReason = s.plannedVersion(artifactId, repoVersion, designtimeBefore, changesFound)
-			log.Info().Msgf("[PLAN] %v: %v (version %v)", artifactId, map[bool]string{true: "would be updated", false: "unchanged"}[changesFound], orNone(outcome.Version))
+			label := ""
+			if outcome.Version != "" && outcome.Version != designtimeBefore {
+				outcome.VersionBefore = designtimeBefore
+				label = ", version label " + orNone(designtimeBefore) + " -> " + outcome.Version
+			}
+			log.Info().Msgf("[PLAN] %v: %v (version %v%s)", artifactId, map[bool]string{true: "would be updated", false: "unchanged"}[changesFound], orNone(outcome.Version), label)
 			return outcome, nil
 		}
 		if changesFound {
@@ -521,7 +529,7 @@ func (s *Synchroniser) applyVersioning(artifactType, artifactId, repoVersion, de
 				return fmt.Errorf("versioning %s: %v was saved as version %v but the tenant reports %v%s", s.Versioning, artifactId, version, got,
 					map[bool]string{true: " (the tenant may not allow a version below the current one)", false: ""}[lower])
 			}
-			outcome.VersionSet = true
+			outcome.VersionSet, outcome.VersionBefore = true, current
 		}
 		outcome.Version, outcome.VersionReason = version, reason
 		return nil

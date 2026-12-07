@@ -92,7 +92,7 @@ deny:
 |--------|--------|
 | `read` | lists, status, parameters, message logs without payloads |
 | `download` | content: artifact files, resources, attachments, message store payloads, traces |
-| `upload` | create and update artifacts and packages, value mapping pairs |
+| `upload` | create and update artifacts and packages, value mapping pairs, set an artifact's version label (`SaveAsVersion`) |
 | `deploy` | deploy and undeploy |
 | `configure` | externalised parameters |
 | `test` | send test messages, test runs (the test tooling `CPICTL_Test_Harness`, `_Stub` and `_XSLT` may be read and called, never changed) |

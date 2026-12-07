@@ -493,6 +493,9 @@ func logPlan(items []PlanItem) error {
 			deploys++
 		}
 		what := cmp.Or(it.Upload, "-")
+		if it.DesigntimeBefore != "" {
+			what += ", version " + it.DesigntimeBefore + " -> " + it.Designtime
+		}
 		dep := "no deploy"
 		if it.Deploy {
 			dep = "DEPLOY"

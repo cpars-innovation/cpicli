@@ -110,14 +110,18 @@ func deploymentsTable(results []ops.Result) string {
 func planTable(items []PlanItem) string {
 	rows := make([][]string, 0, len(items))
 	for _, it := range items {
-		if it.Upload == "unchanged" && !it.Deploy && it.Error == "" {
+		if it.Upload == "unchanged" && it.DesigntimeBefore == "" && !it.Deploy && it.Error == "" {
 			continue // nothing happens
 		}
 		deploy := "no"
 		if it.Deploy {
 			deploy = "yes"
 		}
-		rows = append(rows, []string{it.Artifact, it.Upload, deploy, it.Designtime, it.Running, it.Reason, it.Error})
+		designtime := it.Designtime
+		if it.DesigntimeBefore != "" {
+			designtime = it.DesigntimeBefore + " → " + it.Designtime
+		}
+		rows = append(rows, []string{it.Artifact, it.Upload, deploy, designtime, it.Running, it.Reason, it.Error})
 	}
 	out := mdTable([]string{"Artifact", "Upload", "Deploy", "Designtime", "Running", "Reason", "Error"}, rows)
 	if skipped := len(items) - len(rows); skipped > 0 {
