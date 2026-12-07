@@ -150,7 +150,7 @@ func checkSharedSources(f *CredentialsFile) error {
 			if !v.IsNil() {
 				walk(v.Elem())
 			}
-		case reflect.Slice:
+		case reflect.Slice, reflect.Array:
 			for i := 0; i < v.Len(); i++ {
 				walk(v.Index(i))
 			}

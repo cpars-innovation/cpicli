@@ -5,6 +5,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Credential descriptions: the shared-variable check also walks array fields of the credentials file (none today, #96).
+
 ## 0.43.0
 
 Verified by the cpictl gateway's independent verifier before the tag.
