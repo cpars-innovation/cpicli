@@ -5,6 +5,10 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+## 0.43.0
+
+Verified by the cpictl gateway's independent verifier before the tag.
+
 - Credential descriptions: a description variable is compared with the secrets' variables ignoring case, as Windows
   reads them (`cpi_desc_x` for a secret next to `CPI_DESC_X` for a description is refused, #96).
 - Gateway scope: `POST <Type>DesigntimeArtifactSaveAsVersion` is allowed with `upload` on the artifact named by `Id`, so a
