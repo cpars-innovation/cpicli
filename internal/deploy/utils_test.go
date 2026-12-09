@@ -507,7 +507,7 @@ func TestUpdateManifestBundleNameKeepsAttributes(t *testing.T) {
 	assert.NotContains(t, s, "he next line", "continuation of the old name removed")
 	assert.Contains(t, s, "Bundle-Version: 1.0.16\r\n", "the version is shared by all variants")
 	assert.Contains(t, s, "SAP-BundleType: IntegrationFlow\r\n")
-	for _, line := range strings.Split(s, "\r\n") {
+	for line := range strings.SplitSeq(s, "\r\n") {
 		assert.LessOrEqual(t, len(line), 72, line)
 	}
 	assert.NotContains(t, strings.ReplaceAll(s, "\r\n", ""), "\n", "line endings kept")

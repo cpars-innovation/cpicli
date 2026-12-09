@@ -337,8 +337,8 @@ func Run(ctx context.Context, exe *httpclnt.HTTPExecuter, newExe ops.EndpointExe
 			} else {
 				r.runGroup(ctx, cases, g, res.Cases)
 			}
-			for i := len(changes) - 1; i >= 0; i-- {
-				if ch := changes[i]; ch.restore != nil {
+			for _, ch := range slices.Backward(changes) {
+				if ch.restore != nil {
 					ch.restore(ctx, ch)
 				}
 			}

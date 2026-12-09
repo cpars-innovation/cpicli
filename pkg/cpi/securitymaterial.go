@@ -193,8 +193,8 @@ func (s *Security) HistoryKeystoreEntries() ([]HistoryKeystoreEntry, error) {
 	}
 	out := make([]HistoryKeystoreEntry, 0, len(rows))
 	for _, r := range rows {
-		e := HistoryKeystoreEntry{KeystoreEntry: KeystoreEntry{Alias: r.Alias, HexAlias: r.Hexalias, Type: r.Type, Owner: r.Owner, KeyType: r.KeyType,
-			KeySize: r.KeySize, SubjectDN: r.SubjectDN, IssuerDN: r.IssuerDN, SerialNumber: r.SerialNumber},
+		e := HistoryKeystoreEntry{Alias: r.Alias, HexAlias: r.Hexalias, Type: r.Type, Owner: r.Owner, KeyType: r.KeyType,
+			KeySize: r.KeySize, SubjectDN: r.SubjectDN, IssuerDN: r.IssuerDN, SerialNumber: r.SerialNumber,
 			OriginalAlias: r.OriginalAlias, ActivatedBy: r.ActivatedBy, DeactivatedBy: r.DeactivatedBy, ActivationSequenceNumber: r.ActivationSequenceNumber}
 		e.ValidNotBefore, _ = ParseODataTime(r.ValidNotBefore)
 		e.ValidNotAfter, _ = ParseODataTime(r.ValidNotAfter)
@@ -416,7 +416,7 @@ func (s *Security) AccessPoliciesWithReferences() ([]AccessPolicyDetail, error) 
 	}
 	out := make([]AccessPolicyDetail, 0, len(rows))
 	for _, r := range rows {
-		p := AccessPolicyDetail{AccessPolicy: AccessPolicy{ID: fmt.Sprint(r.Id), RoleName: r.RoleName, Description: r.Description}, ArtifactReferences: []ArtifactReference{}}
+		p := AccessPolicyDetail{ID: fmt.Sprint(r.Id), RoleName: r.RoleName, Description: r.Description, ArtifactReferences: []ArtifactReference{}}
 		if r.ArtifactReferences != nil {
 			for _, a := range r.ArtifactReferences.Results {
 				p.ArtifactReferences = append(p.ArtifactReferences, a.ref())

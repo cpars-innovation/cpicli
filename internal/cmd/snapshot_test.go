@@ -101,11 +101,11 @@ func TestSnapshotIncrementalAndParallel(t *testing.T) {
 // download slots.
 func TestSnapshotParallelArtifacts(t *testing.T) {
 	arts := map[string]*cpitest.Artifact{}
-	for i := 0; i < 24; i++ { // one large package
+	for i := range 24 { // one large package
 		id := fmt.Sprintf("Big%02d", i)
 		arts[id] = &cpitest.Artifact{Type: "Integration", DesignVersion: "1.0.0", Package: "Big", Name: id, Zip: flowZip(t, id, "v1")}
 	}
-	for i := 0; i < 4; i++ { // a few small ones
+	for i := range 4 { // a few small ones
 		id := fmt.Sprintf("Small%d", i)
 		arts[id] = &cpitest.Artifact{Type: "Integration", DesignVersion: "1.0.0", Package: fmt.Sprintf("S%d", i), Name: id, Zip: flowZip(t, id, "v1")}
 	}

@@ -107,9 +107,7 @@ func BuildVersionMatrix(ctx context.Context, tiers []MatrixTier, o MatrixOptions
 	var wg sync.WaitGroup
 	for i, t := range tiers {
 		m.Tiers = append(m.Tiers, t.Name)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			d := tierData{arts: map[string]*cpi.ArtifactDetails{}, pkgOf: map[string]string{}, runtime: map[string]cpi.RuntimeArtifact{}}
 			d.err = func() error {
 				ip := cpi.NewIntegrationPackage(t.Exe)
@@ -141,7 +139,7 @@ func BuildVersionMatrix(ctx context.Context, tiers []MatrixTier, o MatrixOptions
 				return nil
 			}()
 			data[i] = d
-		}()
+		})
 	}
 	wg.Wait()
 	var errs []error

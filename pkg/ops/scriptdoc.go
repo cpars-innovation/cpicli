@@ -181,7 +181,7 @@ func SummaryOf(doc string) string { return summaryOf(doc) }
 // it).
 func summaryOf(doc string) string {
 	var parts []string
-	for _, l := range strings.Split(doc, "\n") {
+	for l := range strings.SplitSeq(doc, "\n") {
 		if l == "" || strings.HasPrefix(l, "@") {
 			if len(parts) > 0 {
 				break
@@ -205,7 +205,7 @@ func (f ScriptFunction) Documented() bool { return f.Summary != "" }
 func tagsOf(doc string) map[string][]string {
 	var tags map[string][]string
 	var name string
-	for _, l := range strings.Split(doc, "\n") {
+	for l := range strings.SplitSeq(doc, "\n") {
 		switch {
 		case strings.HasPrefix(l, "@"):
 			n, v, _ := strings.Cut(l[1:], " ")
@@ -233,7 +233,7 @@ func (d ScriptDoc) Keywords() []string {
 	var out []string
 	add := func(tags map[string][]string) {
 		for _, v := range tags["keywords"] {
-			for _, k := range strings.Split(v, ",") {
+			for k := range strings.SplitSeq(v, ",") {
 				if k = strings.TrimSpace(k); k != "" && !slices.Contains(out, k) {
 					out = append(out, k)
 				}

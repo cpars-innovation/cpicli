@@ -18,8 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func str(s string) *string { return &s }
-
 // The fixtures of the local runner run online: one flow per script and
 // function, deployed, called, deleted. The mock plays the scripts.
 func TestRunCasesOnline(t *testing.T) {
@@ -40,7 +38,7 @@ func TestRunCasesOnline(t *testing.T) {
 			return cpitest.ScriptRunResult{Error: "java.lang.IllegalStateException: OrderNo missing@ line 9 in Headers.groovy"}
 		}
 		return cpitest.ScriptRunResult{Body: "<Order><No>" + no + "</No></Order>",
-			Headers: map[string]*string{"OrderNo": str(no)}, Properties: map[string]*string{"x": str(no)}}
+			Headers: map[string]*string{"OrderNo": new(no)}, Properties: map[string]*string{"x": new(no)}}
 	}
 	project := filepath.Join("testdata", "cases")
 	cases, err := testrun.LoadScriptCases(filepath.Join(project, ".cpi", "tests"), testrun.Filter{})

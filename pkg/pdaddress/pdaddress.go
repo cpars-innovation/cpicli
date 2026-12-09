@@ -151,7 +151,7 @@ func canonicalEntry(name string) bool {
 	if name == "" || strings.ContainsAny(name, "\\\x00") || strings.HasPrefix(name, "/") {
 		return false
 	}
-	for _, seg := range strings.Split(strings.TrimSuffix(name, "/"), "/") {
+	for seg := range strings.SplitSeq(strings.TrimSuffix(name, "/"), "/") {
 		if seg == "" || seg == "." || seg == ".." {
 			return false
 		}

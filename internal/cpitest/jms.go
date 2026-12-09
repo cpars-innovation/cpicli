@@ -231,8 +231,8 @@ func (m *Tenant) customHeaderSearch(w http.ResponseWriter, r *http.Request) {
 	expand := q.Get("$expand") == "Log"
 	rows := []map[string]any{}
 	seen := map[string]bool{}
-	for j := len(m.MessageLogSteps) - 1; j >= 0; j-- { // latest state of each message
-		for _, l := range m.MessageLogSteps[j] {
+	for _, v := range slices.Backward(m.MessageLogSteps) { // latest state of each message
+		for _, l := range v {
 			if seen[l.Guid] {
 				continue
 			}

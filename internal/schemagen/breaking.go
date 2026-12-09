@@ -49,7 +49,7 @@ type comparer struct {
 }
 
 func resolve(root, s map[string]any) map[string]any {
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		ref, ok := s["$ref"].(string)
 		if !ok {
 			return s

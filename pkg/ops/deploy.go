@@ -774,7 +774,7 @@ func errorInfoSuffix(ctx context.Context, tenant Tenant, id string, wait time.Du
 	// the tenant's text has one issue per line ("... outlined below ...\n
 	// Source element is not assigned\nTarget element is not assigned")
 	var lines []string
-	for _, l := range strings.Split(msg, "\n") {
+	for l := range strings.SplitSeq(msg, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
 			lines = append(lines, l)
 		}

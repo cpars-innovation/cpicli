@@ -658,7 +658,7 @@ func childKey(raw string) string {
 	if !strings.Contains(k, "=") {
 		return strings.Trim(k, "'")
 	}
-	for _, part := range strings.Split(k, ",") {
+	for part := range strings.SplitSeq(k, ",") {
 		if name, v, ok := strings.Cut(part, "="); ok && strings.TrimSpace(name) == "RunId" {
 			return strings.Trim(strings.TrimSpace(v), "'")
 		}
@@ -1538,7 +1538,7 @@ func rawEndpoint(u string) endpointPath {
 		if p.wild && strings.HasSuffix(strings.TrimSuffix(dec, "*"), "/") && clean != "/" {
 			clean += "/"
 		}
-		for _, raw := range strings.Split(strings.TrimPrefix(clean, "/"), "/") {
+		for raw := range strings.SplitSeq(strings.TrimPrefix(clean, "/"), "/") {
 			name, params, _ := strings.Cut(raw, ";")
 			// decoded as a whole, its parameters prove nothing either
 			p.segs = append(p.segs, endpointSeg{name: name, params: params, encoded: strings.Contains(rest, "%")})
@@ -1629,7 +1629,7 @@ func paramsDiffer(entry, url string) bool {
 	}
 	split := func(s string) [][2]string {
 		var out [][2]string
-		for _, p := range strings.Split(s, ";") {
+		for p := range strings.SplitSeq(s, ";") {
 			k, v, _ := strings.Cut(p, "=")
 			out = append(out, [2]string{k, v})
 		}
@@ -1756,8 +1756,8 @@ func (g *Guard) runsAsRead(ctx context.Context, flow string) (string, time.Time)
 // executer writes the port, the tenant's entry points do not.
 func withoutDefaultPort(u string) string {
 	for _, d := range []struct{ scheme, port string }{{"https://", ":443"}, {"http://", ":80"}} {
-		if strings.HasPrefix(u, d.scheme) {
-			host, rest, _ := strings.Cut(strings.TrimPrefix(u, d.scheme), "/")
+		if after, ok := strings.CutPrefix(u, d.scheme); ok {
+			host, rest, _ := strings.Cut(after, "/")
 			host = strings.TrimSuffix(host, d.port)
 			if rest != "" || strings.HasSuffix(u, "/") {
 				return d.scheme + host + "/" + rest

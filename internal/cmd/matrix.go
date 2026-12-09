@@ -95,18 +95,20 @@ downloads.`,
 }
 
 func logMatrix(m *ops.VersionMatrix, withGit bool) {
-	header := fmt.Sprintf("%-40s", "artifact")
+	var header strings.Builder
+	fmt.Fprintf(&header, "%-40s", "artifact")
 	if withGit {
-		header += fmt.Sprintf(" %-12s", "git")
+		fmt.Fprintf(&header, " %-12s", "git")
 	}
 	for _, t := range m.Tiers {
-		header += fmt.Sprintf(" %-22s", t)
+		fmt.Fprintf(&header, " %-22s", t)
 	}
-	log.Info().Msg(header + " behind")
+	log.Info().Msg(header.String() + " behind")
 	for _, r := range m.Rows {
-		line := fmt.Sprintf("%-40s", r.Package+"/"+r.Artifact)
+		var line strings.Builder
+		fmt.Fprintf(&line, "%-40s", r.Package+"/"+r.Artifact)
 		if withGit {
-			line += fmt.Sprintf(" %-12s", orDash(r.Git))
+			fmt.Fprintf(&line, " %-12s", orDash(r.Git))
 		}
 		for _, t := range m.Tiers {
 			c, ok := r.Tiers[t]
@@ -123,13 +125,13 @@ func logMatrix(m *ops.VersionMatrix, withGit bool) {
 					cell += fmt.Sprintf(" (run %s %s)", c.Running, c.Status)
 				}
 			}
-			line += fmt.Sprintf(" %-22s", cell)
+			fmt.Fprintf(&line, " %-22s", cell)
 		}
 		ev := log.Info()
 		if r.Differs {
 			ev = log.Warn()
 		}
-		ev.Msg(line + " " + strings.Join(r.Behind, ","))
+		ev.Msg(line.String() + " " + strings.Join(r.Behind, ","))
 	}
 }
 

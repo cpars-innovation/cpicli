@@ -280,14 +280,14 @@ func (c *Content) ServiceEndpoints(artifactID string) ([]ServiceEndpoint, error)
 func (c *Content) RuntimeArtifacts(statuses []string) ([]RuntimeArtifact, error) {
 	urlPath := "/api/v1/IntegrationRuntimeArtifacts"
 	if len(statuses) > 0 {
-		filter := ""
+		var filter strings.Builder
 		for i, s := range statuses {
 			if i > 0 {
-				filter += " or "
+				filter.WriteString(" or ")
 			}
-			filter += "Status eq " + odataString(s)
+			filter.WriteString("Status eq " + odataString(s))
 		}
-		urlPath += "?$filter=" + queryEscape(filter)
+		urlPath += "?$filter=" + queryEscape(filter.String())
 	}
 	var rows []struct {
 		Id, Version, Name, Type, DeployedBy, DeployedOn, Status string

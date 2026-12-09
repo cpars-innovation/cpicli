@@ -373,7 +373,7 @@ func JSONPath(doc []byte, p string) (value any, found bool, err error) {
 	if p == "" || p == "." {
 		return v, true, nil
 	}
-	for _, seg := range strings.Split(p, ".") {
+	for seg := range strings.SplitSeq(p, ".") {
 		switch n := v.(type) {
 		case map[string]any:
 			if v, found = n[seg]; !found {

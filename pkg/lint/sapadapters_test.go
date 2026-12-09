@@ -3,6 +3,7 @@ package lint
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -22,9 +23,7 @@ func odataQuery(extra map[string]string) map[string]string {
 		"address":       "{{Northwind_URL}}", "operation": "Query(GET)", "resourcePath": "Products",
 		"queryOptions": "$select=ProductID,ProductName", "customQueryOptions": "", "odatapagesize": "200", "pagination": "",
 		"contentType": "application/atom+xml", "enableBatchProcessing": ""}
-	for k, v := range extra {
-		p[k] = v
-	}
+	maps.Copy(p, extra)
 	return p
 }
 

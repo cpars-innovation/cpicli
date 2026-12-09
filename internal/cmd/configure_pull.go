@@ -106,9 +106,7 @@ func runConfigurePull(cmd *cobra.Command, outputDir string, packageIDs []string)
 	errs := make([]error, len(packageIDs))
 	var wg sync.WaitGroup
 	for i, packageID := range packageIDs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			var artifacts []*cpi.ArtifactDetails
 			var err error
 			call(func() { artifacts, err = packages.GetArtifactsData(packageID, "Integration") })
@@ -122,9 +120,7 @@ func runConfigurePull(cmd *cobra.Command, outputDir string, packageIDs []string)
 			var mu sync.Mutex
 			var awg sync.WaitGroup
 			for _, a := range artifacts {
-				awg.Add(1)
-				go func() {
-					defer awg.Done()
+				awg.Go(func() {
 					var p *cpi.ParametersData
 					var err error
 					call(func() { p, err = configuration.Get(a.Id, "active") })
@@ -148,7 +144,7 @@ func runConfigurePull(cmd *cobra.Command, outputDir string, packageIDs []string)
 					mu.Lock()
 					params[a.Id], paramErrs[a.Id], declared[a.Id] = p, err, names
 					mu.Unlock()
-				}()
+				})
 			}
 			awg.Wait()
 			cfg, left, err := pulledConfigureConfig(packageID, artifacts, func(id, _ string) (*cpi.ParametersData, error) {
@@ -165,7 +161,7 @@ func runConfigurePull(cmd *cobra.Command, outputDir string, packageIDs []string)
 			}
 			outputs[i] = pulledFile{filepath.Join(outputDir, packageID+".yml"), data}
 			leftOut[i] = left
-		}()
+		})
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {

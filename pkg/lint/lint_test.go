@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"github.com/cpars-innovation/cpicli/pkg/iflow"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -121,9 +122,7 @@ func (f tFlow) model() string {
 			tag = "exclusiveGateway"
 			p = map[string]string{"cmdVariantUri": "ctype::FlowstepVariant/cname::ExclusiveGateway/version::1.1.2", "componentVersion": "1.1"}
 		}
-		for k, v := range s.props {
-			p[k] = v
-		}
+		maps.Copy(p, s.props)
 		els.WriteString(fmt.Sprintf(`<bpmn2:%s id="%s" name="%s">%s%s</bpmn2:%s>`, tag, s.id, s.name, props(p), ref(s.id), tag))
 		shapes.WriteString(fmt.Sprintf(`<bpmndi:BPMNShape bpmnElement="%s" id="BPMNShape_%s"/>`, s.id, s.id))
 	}
@@ -198,7 +197,7 @@ func lintRepo(t *testing.T) string {
 		return tStep{id: id, name: name, kind: "modifier", props: map[string]string{"headerTable": `<row><cell id='Name'>X</cell></row>`}}
 	}
 	lookup := "def map = [\n"
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		lookup += fmt.Sprintf("  \"K%d\": \"V%d\",\n", i, i)
 	}
 	lookup += "]\n"

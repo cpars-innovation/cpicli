@@ -117,7 +117,7 @@ func (k *serviceKey) isRuntimeKey() bool {
 	if err != nil {
 		return false
 	}
-	for _, label := range strings.Split(u.Hostname(), ".") {
+	for label := range strings.SplitSeq(u.Hostname(), ".") {
 		if strings.HasSuffix(label, "-rt") {
 			return true
 		}

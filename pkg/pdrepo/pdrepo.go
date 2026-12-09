@@ -251,12 +251,11 @@ func (pd *Repo) ReadBinaryFiles(pid string) ([]BinaryFile, error) {
 
 		log.Debug().Msgf("Loaded binary parameter %s/%s (%s, %d bytes)", pid, paramID, contentType, len(data))
 
-		params = append(params, BinaryFile{BinaryParameter: cpi.BinaryParameter{
+		params = append(params, BinaryFile{
 			Pid:         pid,
 			ID:          paramID,
 			Value:       encoded,
-			ContentType: contentType,
-		}, File: filePath, FromMetadata: fromMetadata})
+			ContentType: contentType, File: filePath, FromMetadata: fromMetadata})
 	}
 
 	return params, nil

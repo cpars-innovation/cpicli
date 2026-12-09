@@ -87,13 +87,11 @@ func Doctor(ctx context.Context, exe *httpclnt.HTTPExecuter) *DoctorResult {
 	}
 	var wg sync.WaitGroup
 	for i := 1; i < len(apiProbes); i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if ctx.Err() == nil {
 				res.Checks[i], _ = probe(exe, apiProbes[i])
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	res.OK = res.Checks[0].Status == CheckOK

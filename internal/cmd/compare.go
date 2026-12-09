@@ -207,16 +207,16 @@ func logCompare(res *ops.CompareResult, all bool) {
 		if it.Status != ops.CompareSame {
 			ev = log.Warn()
 		}
-		extra := ""
+		var extra strings.Builder
 		for _, side := range []*ops.CompareSideInfo{it.A, it.B} {
 			if side != nil && side.Draft {
-				extra += " [draft]"
+				extra.WriteString(" [draft]")
 			}
 		}
 		if it.B != nil && it.B.ModifiedBy != "" {
-			extra += " changed by " + it.B.ModifiedBy
+			extra.WriteString(" changed by " + it.B.ModifiedBy)
 		}
-		ev.Str("status", it.Status).Msgf("%-17s %s/%s%s%s", it.Status, it.Package, it.Artifact, versions, extra)
+		ev.Str("status", it.Status).Msgf("%-17s %s/%s%s%s", it.Status, it.Package, it.Artifact, versions, extra.String())
 		for _, f := range it.Files {
 			log.Info().Msgf("    %-8s %s", f.Change, f.Path)
 			if f.ModelError != "" {
@@ -232,7 +232,7 @@ func logCompare(res *ops.CompareResult, all bool) {
 				}
 			}
 			if f.Diff != "" {
-				for _, line := range strings.Split(strings.TrimSuffix(f.Diff, "\n"), "\n") {
+				for line := range strings.SplitSeq(strings.TrimSuffix(f.Diff, "\n"), "\n") {
 					log.Info().Msg("      " + line)
 				}
 			}

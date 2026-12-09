@@ -485,7 +485,7 @@ func headerLists(ad *iflow.Element) map[string][]string {
 		if !strings.Contains(lk, "header") || strings.Contains(lk, "response") || !reHeaderList.MatchString(v) {
 			continue
 		}
-		for _, e := range strings.Split(v, "|") {
+		for e := range strings.SplitSeq(v, "|") {
 			out[k] = append(out[k], strings.TrimSpace(e))
 		}
 	}
@@ -551,7 +551,7 @@ func ruleSecretHeaderInbound(lc *lintContext, a *lintArtifact) []Finding {
 		if m.Collaboration == nil {
 			continue
 		}
-		for _, e := range strings.Split(m.Collaboration.Props["allowedHeaderList"], "|") {
+		for e := range strings.SplitSeq(m.Collaboration.Props["allowedHeaderList"], "|") {
 			e = strings.TrimSpace(e)
 			if e == "" || e == "*" {
 				continue

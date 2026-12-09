@@ -1059,8 +1059,8 @@ func (m *Masker) xml(s string, st Stats) string {
 			}
 			switch {
 			case t.closing:
-				for i := len(stack) - 1; i >= 0; i-- {
-					if stack[i] == name {
+				for i, open := range slices.Backward(stack) {
+					if open == name {
 						stack = stack[:i]
 						break
 					}

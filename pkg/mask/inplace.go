@@ -2,6 +2,7 @@ package mask
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -69,12 +70,7 @@ func (m *Masker) inPlace(s string, st Stats) string {
 }
 
 func (m *Masker) has(detector string) bool {
-	for _, d := range m.detectors {
-		if d == detector {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(m.detectors, detector)
 }
 
 func leadingSpace(s string) string { return s[:len(s)-len(strings.TrimLeft(s, " \t"))] }

@@ -147,7 +147,7 @@ func modelRequest(p string) ([]mSeg, bool) {
 		return nil, false
 	}
 	var out []mSeg
-	for _, raw := range strings.Split(p[1:], "/") {
+	for raw := range strings.SplitSeq(p[1:], "/") {
 		name, params, _ := strings.Cut(raw, ";")
 		n, err1 := url.PathUnescape(name)
 		ps, err2 := url.PathUnescape(params)
@@ -281,14 +281,14 @@ func (p mPath) matches(req []mSeg) (spec int, certain, ok bool) {
 // distinct canonical integer values, and no other spelling of that key.
 func paramsMaySatisfy(entry, req string) bool {
 	canon := regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
-	for _, ep := range strings.Split(entry, ";") {
+	for ep := range strings.SplitSeq(entry, ";") {
 		k, ev, ok := strings.Cut(ep, "=")
 		if !ok || k == "" || !canon.MatchString(ev) {
 			continue
 		}
 		var vals []string
 		other := false
-		for _, rp := range strings.Split(req, ";") {
+		for rp := range strings.SplitSeq(req, ";") {
 			rk, rv, _ := strings.Cut(rp, "=")
 			if rk == k {
 				vals = append(vals, rv)

@@ -103,16 +103,13 @@ func ExitCode(err error) int {
 	if errors.As(err, &coder) {
 		return coder.ExitCode()
 	}
-	var usageErr *UsageError
-	if errors.As(err, &usageErr) {
+	if _, ok := errors.AsType[*UsageError](err); ok {
 		return exitcode.Usage
 	}
-	var partialErr *PartialError
-	if errors.As(err, &partialErr) {
+	if _, ok := errors.AsType[*PartialError](err); ok {
 		return exitcode.Partial
 	}
-	var failedErr *FailedError
-	if errors.As(err, &failedErr) {
+	if _, ok := errors.AsType[*FailedError](err); ok {
 		return exitcode.DeployFailed
 	}
 	return TransportExitCode(err, exitcode.Error)

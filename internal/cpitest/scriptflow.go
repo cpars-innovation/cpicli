@@ -3,6 +3,7 @@ package cpitest
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -40,12 +41,8 @@ func (m *Tenant) handleScriptFlow(w http.ResponseWriter, r *http.Request, in *In
 	if spec := r.Header.Get(testtools.ScriptCaseHeader); spec != "" {
 		var c struct{ Headers, Properties map[string]string }
 		if err := json.Unmarshal([]byte(spec), &c); err == nil {
-			for k, v := range c.Headers {
-				run.Headers[k] = v
-			}
-			for k, v := range c.Properties {
-				run.Properties[k] = v
-			}
+			maps.Copy(run.Headers, c.Headers)
+			maps.Copy(run.Properties, c.Properties)
 		}
 	}
 	res := ScriptRunResult{Error: "the mock tenant does not run scripts (cpitest.Tenant.ScriptRunner is not set)"}

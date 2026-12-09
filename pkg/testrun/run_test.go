@@ -310,11 +310,11 @@ func TestRunStubCalls(t *testing.T) {
 	cases := []Case{
 		{Flow: "Orders_In", Name: "stub-ok", Request: Request{Body: "<Order/>"}, Expect: Expect{StubCalls: []StubMatcher{
 			{Rule: "erp", Method: "post", PathContains: "orders", BodyContains: StringList{"<OrderNo>1</OrderNo>"}, Header: map[string]string{"content-type": "application/xml"}},
-			{PathContains: "finance", Count: intp(1)},
-			{Rule: "erp", PathContains: "old", Count: intp(0)},
+			{PathContains: "finance", Count: new(1)},
+			{Rule: "erp", PathContains: "old", Count: new(0)},
 		}}},
 		{Flow: "Orders_In", Name: "stub-missing", Request: Request{Body: "<Order/>"}, Expect: Expect{StubCalls: []StubMatcher{{Rule: "crm"}}}},
-		{Flow: "Orders_In", Name: "stub-twice", Request: Request{Body: "<Order/>"}, Expect: Expect{StubCalls: []StubMatcher{{Rule: "erp", Count: intp(2)}}}},
+		{Flow: "Orders_In", Name: "stub-twice", Request: Request{Body: "<Order/>"}, Expect: Expect{StubCalls: []StubMatcher{{Rule: "erp", Count: new(2)}}}},
 		{Flow: "Orders_In", Name: "plain-1", Request: Request{Body: "<Order/>"}},
 		{Flow: "Orders_In", Name: "plain-2", Request: Request{Body: "<Order/>"}},
 	}
@@ -348,8 +348,6 @@ func TestRunStubCalls(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, res.Cases[0].Failures[0].Message, "stub not deployed")
 }
-
-func intp(i int) *int { return &i }
 
 // Cases run in parallel up to Parallel.
 func TestRunParallel(t *testing.T) {

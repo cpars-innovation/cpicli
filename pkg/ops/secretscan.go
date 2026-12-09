@@ -116,7 +116,7 @@ func scanBinary(data []byte, entry string, depth int) []binaryHit {
 		return scanBinary(b, entry, depth+1)
 	case "binary":
 		if derPrivateKey(data) {
-			out = append(out, binaryHit{Hit: secretscan.Hit{Kind: secretscan.KindPrivateKey, Reason: "a private key (DER)", Fingerprint: secretscan.Fingerprint(string(data))}, entry: entry})
+			out = append(out, binaryHit{Kind: secretscan.KindPrivateKey, Reason: "a private key (DER)", Fingerprint: secretscan.Fingerprint(string(data)), entry: entry})
 		}
 	case "crt":
 		// certificates are public

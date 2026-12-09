@@ -13,7 +13,7 @@ func TestNoSSHWithoutSSHKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, dep := range strings.Fields(string(out)) {
+	for dep := range strings.FieldsSeq(string(out)) {
 		if strings.HasPrefix(dep, "golang.org/x/crypto/ssh") {
 			t.Errorf("pkg/mocktenant depends on %s", dep)
 		}

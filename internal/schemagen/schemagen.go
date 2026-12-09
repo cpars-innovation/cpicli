@@ -18,6 +18,7 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -110,9 +111,7 @@ func Generate(moduleDir string, root *cobra.Command, schemaVersion int) (Files, 
 			"description":     "The result field of the --output json envelope (envelope.json) of cpictl " + path + ".",
 			"x-schemaVersion": schemaVersion,
 		}
-		for k, v := range result {
-			doc[k] = v
-		}
+		maps.Copy(doc, result)
 		if len(g.defs) > 0 {
 			doc["$defs"] = g.defs
 		}
@@ -321,8 +320,8 @@ func analyze(moduleDir string) (*analysis, error) {
 				if obj, ok := a.info.Defs[n.Name].(*types.Func); ok {
 					a.byFunc[obj] = fn
 					sig := obj.Type().(*types.Signature)
-					for i := 0; i < sig.Params().Len(); i++ {
-						fn.params = append(fn.params, sig.Params().At(i))
+					for v := range sig.Params().Variables() {
+						fn.params = append(fn.params, v)
 					}
 				}
 				stack = append(stack, fn)
@@ -476,8 +475,8 @@ func (g *gen) typ(a *analysis, t types.Type) Schema {
 func marshaler(n *types.Named) bool {
 	for _, t := range []types.Type{n, types.NewPointer(n)} {
 		ms := types.NewMethodSet(t)
-		for i := 0; i < ms.Len(); i++ {
-			if ms.At(i).Obj().Name() == "MarshalJSON" {
+		for method := range ms.Methods() {
+			if method.Obj().Name() == "MarshalJSON" {
 				return true
 			}
 		}

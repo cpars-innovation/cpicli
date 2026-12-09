@@ -547,7 +547,7 @@ func FuzzGuardPaths(f *testing.F) {
 		}
 		raw, _, _ := strings.Cut(p, "?")
 		var dec []string
-		for _, seg := range strings.Split(raw, "/") {
+		for seg := range strings.SplitSeq(raw, "/") {
 			d, err := url.PathUnescape(seg)
 			if err != nil {
 				t.Fatalf("allowed with a bad escape: %q", p)
@@ -1023,8 +1023,7 @@ func TestGuardArtifactMapRebuilds(t *testing.T) {
 	lists.Store(0)
 	var wg sync.WaitGroup
 	for range 20 {
-		wg.Add(1)
-		go func() { defer wg.Done(); assert.NoError(t, g.Before(deploy)) }()
+		wg.Go(func() { ; assert.NoError(t, g.Before(deploy)) })
 	}
 	wg.Wait()
 	assert.EqualValues(t, 1, lists.Load())
@@ -1087,11 +1086,9 @@ func TestGuardRefreshesOnceAndSurvivesAPanic(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for range 20 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			assert.NoError(t, g.Before(&httpclnt.GuardRequest{Ctx: context.Background(), Method: "POST", Base: "https://rt:443", Path: "/http/sd"}))
-		}()
+		})
 	}
 	wg.Wait()
 	assert.EqualValues(t, 1, lists.Load())

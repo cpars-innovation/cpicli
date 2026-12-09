@@ -389,9 +389,7 @@ func (r *run) snapshotPackage(details *cpi.PackageSingleData, packageId, workDir
 	var failed []string
 	for _, artifact := range artifacts {
 		r.slots <- struct{}{}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer func() { <-r.slots }()
 			err := r.ctx.Err()
 			if err == nil {
@@ -402,7 +400,7 @@ func (r *run) snapshotPackage(details *cpi.PackageSingleData, packageId, workDir
 				failed = append(failed, fmt.Sprintf("%s: %v", artifact.Id, err))
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if len(failed) > 0 {

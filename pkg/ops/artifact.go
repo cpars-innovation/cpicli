@@ -118,8 +118,7 @@ func explainUploadError(exe *httpclnt.HTTPExecuter, artifactID string, err error
 		return err
 	}
 	var notes []string
-	var he *httpclnt.HTTPError
-	if errors.As(err, &he) {
+	if he, ok := errors.AsType[*httpclnt.HTTPError](err); ok {
 		if msg := tenantErrorText(he.Body); msg != "" {
 			notes = append(notes, "the tenant says: "+msg)
 		}

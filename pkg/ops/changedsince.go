@@ -86,9 +86,7 @@ func DesigntimeChangedSince(ctx context.Context, exe *httpclnt.HTTPExecuter, o C
 	sem := make(chan struct{}, parallel)
 	var wg sync.WaitGroup
 	for i, id := range pkgs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			select {
 			case sem <- struct{}{}:
 			case <-ctx.Done():
@@ -97,7 +95,7 @@ func DesigntimeChangedSince(ctx context.Context, exe *httpclnt.HTTPExecuter, o C
 			}
 			defer func() { <-sem }()
 			arts[i], errs[i] = ip.GetAllArtifacts(id)
-		}()
+		})
 	}
 	wg.Wait()
 	if err := ctx.Err(); err != nil {

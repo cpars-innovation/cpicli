@@ -3,6 +3,7 @@ package iflow
 import (
 	"fmt"
 	valuemask "github.com/cpars-innovation/cpicli/pkg/mask"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -291,9 +292,7 @@ func collaborationValues(el *Element) map[string]string {
 
 func copyProps(props map[string]string) map[string]string {
 	out := make(map[string]string, len(props)+4)
-	for k, v := range props {
-		out[k] = v
-	}
+	maps.Copy(out, props)
 	return out
 }
 

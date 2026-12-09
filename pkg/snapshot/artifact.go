@@ -425,7 +425,7 @@ func numericVersion(v string) bool {
 	if v == "" {
 		return false
 	}
-	for _, seg := range strings.Split(v, ".") {
+	for seg := range strings.SplitSeq(v, ".") {
 		if seg == "" || strings.Trim(seg, "0123456789") != "" {
 			return false
 		}

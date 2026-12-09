@@ -3,6 +3,7 @@ package cpitest
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"time"
@@ -67,12 +68,8 @@ func (m *Tenant) runXSLT(h http.Header, body []byte) ([]byte, string) {
 		if err := json.Unmarshal([]byte(raw), &p); err != nil {
 			return nil, "groovy.json.JsonException: " + err.Error()
 		}
-		for k, v := range p.Headers {
-			params[k] = v
-		}
-		for k, v := range p.Properties {
-			params[k] = v
-		}
+		maps.Copy(params, p.Headers)
+		maps.Copy(params, p.Properties)
 	}
 	out, err := m.XSLT(bin.Content, body, params)
 	if err != nil {

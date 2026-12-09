@@ -379,16 +379,14 @@ func prefetchConfigDiffs(exe *httpclnt.HTTPExecuter, cfg *models.ConfigureConfig
 			}
 			artifactID := cfg.DeploymentPrefix + artifact.ID
 			artifact := artifact
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				slots <- struct{}{}
 				defer func() { <-slots }()
 				diff, err := ops.DiffArtifactConfig(exe, packageID, artifactID, artifact.Version, artifact.Parameters)
 				mu.Lock()
 				out[artifactID] = diffResult{diff, err}
 				mu.Unlock()
-			}()
+			})
 		}
 	}
 	wg.Wait()

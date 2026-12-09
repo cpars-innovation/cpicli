@@ -354,8 +354,7 @@ var reYAMLLine = regexp.MustCompile(`^(?:yaml: )?line (\d+): (.*)$`)
 // fileError rewrites YAML errors as file:line: message, one per line.
 func fileError(file string, err error) error {
 	var lines []string
-	var te *yaml.TypeError
-	if errors.As(err, &te) {
+	if te, ok := errors.AsType[*yaml.TypeError](err); ok {
 		lines = te.Errors
 	} else {
 		lines = []string{err.Error()}

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -107,12 +108,12 @@ func Parse(data []byte) (*Model, error) {
 	var containers []string
 	owner := func() map[string]string {
 		// property -> extensionElements -> owner
-		for i := len(stack) - 1; i >= 0; i-- {
-			if stack[i].el != nil {
-				return stack[i].el.Props
+		for _, s := range slices.Backward(stack) {
+			if s.el != nil {
+				return s.el.Props
 			}
-			if stack[i].flow != nil {
-				return stack[i].flow.Props
+			if s.flow != nil {
+				return s.flow.Props
 			}
 		}
 		return nil
@@ -203,8 +204,8 @@ func Parse(data []byte) (*Model, error) {
 					props[f.props["key"]] = f.props["value"]
 				}
 			case "incoming", "outgoing":
-				for i := len(stack) - 1; i >= 0; i-- {
-					if el := stack[i].el; el != nil {
+				for _, s := range slices.Backward(stack) {
+					if el := s.el; el != nil {
 						if f.tag == "incoming" {
 							el.Incoming = append(el.Incoming, strings.TrimSpace(text))
 						} else {
@@ -214,8 +215,8 @@ func Parse(data []byte) (*Model, error) {
 					}
 				}
 			case "conditionExpression":
-				for i := len(stack) - 1; i >= 0; i-- {
-					if fl := stack[i].flow; fl != nil {
+				for _, s := range slices.Backward(stack) {
+					if fl := s.flow; fl != nil {
 						fl.Condition = strings.TrimSpace(text)
 						break
 					}
@@ -241,12 +242,7 @@ func Parse(data []byte) (*Model, error) {
 }
 
 func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, s)
 }
 
 // Flow returns a sequence flow by ID.

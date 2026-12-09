@@ -245,8 +245,7 @@ func TestCredentialsFileHasNoUncheckedFields(t *testing.T) {
 				return
 			}
 			seen[typ] = true
-			for i := 0; i < typ.NumField(); i++ {
-				f := typ.Field(i)
+			for f := range typ.Fields() {
 				if !f.IsExported() {
 					if f.Tag.Get("yaml") != "" && f.Tag.Get("yaml") != "-" {
 						t.Errorf("%s.%s is decoded but not exported: checkSharedSources does not look inside it", path, f.Name)
@@ -257,6 +256,6 @@ func TestCredentialsFileHasNoUncheckedFields(t *testing.T) {
 			}
 		}
 	}
-	walk("CredentialsFile", reflect.TypeOf(CredentialsFile{}))
-	assert.True(t, seen[reflect.TypeOf(CredentialsFile{})])
+	walk("CredentialsFile", reflect.TypeFor[CredentialsFile]())
+	assert.True(t, seen[reflect.TypeFor[CredentialsFile]()])
 }

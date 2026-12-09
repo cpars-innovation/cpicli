@@ -131,8 +131,8 @@ func checkDescriptions(data []byte) error {
 }
 
 var (
-	secretSourceType = reflect.TypeOf(SecretSource{})
-	textType         = reflect.TypeOf(Text{})
+	secretSourceType = reflect.TypeFor[SecretSource]()
+	textType         = reflect.TypeFor[Text]()
 )
 
 // checkSharedSources refuses a description variable that a secret of the

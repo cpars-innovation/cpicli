@@ -216,10 +216,10 @@ func TestOrchestratorParallelUploads(t *testing.T) {
 	var cfg strings.Builder
 	cfg.WriteString("packages:\n")
 	repo := t.TempDir()
-	for p := 0; p < 4; p++ {
+	for p := range 4 {
 		pkg := fmt.Sprintf("P%d", p)
 		fmt.Fprintf(&cfg, "  - integrationSuiteId: %s\n    packageDir: %s\n    artifacts:\n", pkg, pkg)
-		for i := 0; i < 4; i++ {
+		for i := range 4 {
 			id := fmt.Sprintf("%s_F%d", pkg, i)
 			arts[id] = &cpitest.Artifact{Type: "Integration", DesignVersion: "1.0.0", Package: pkg, Name: id, Zip: namedFlowZip(t, id, "v1")}
 			fmt.Fprintf(&cfg, "      - {artifactId: %s, artifactDir: %s, type: IntegrationFlow}\n", id, id)

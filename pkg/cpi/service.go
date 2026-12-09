@@ -122,8 +122,8 @@ func ParseGateway(value string) (scheme string, host string, port int, path stri
 	rest := strings.TrimSpace(value)
 	prefix := ""
 	for _, p := range []string{"https://", "http://"} {
-		if strings.HasPrefix(rest, p) {
-			prefix, rest = p, strings.TrimPrefix(rest, p)
+		if after, ok := strings.CutPrefix(rest, p); ok {
+			prefix, rest = p, after
 		}
 	}
 	hostPart, path, _ := strings.Cut(rest, "/")

@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"strings"
 	"time"
 
 	"github.com/cpars-innovation/cpicli/internal/output"
@@ -69,12 +70,12 @@ func ListRuntimes(exe *httpclnt.HTTPExecuter, artifacts bool, only string) ([]Ru
 }
 
 func locationIDs(locs []cpi.RuntimeLocation) string {
-	s := ""
+	var s strings.Builder
 	for i, l := range locs {
 		if i > 0 {
-			s += ", "
+			s.WriteString(", ")
 		}
-		s += l.ID
+		s.WriteString(l.ID)
 	}
-	return s
+	return s.String()
 }

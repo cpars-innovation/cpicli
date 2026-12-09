@@ -7,8 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func strp(s string) *string { return &s }
-
 func TestCheckScript(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "F/scripts/s.groovy/expected.json", `{"order": {"no": "4711"}}`)
@@ -17,19 +15,19 @@ func TestCheckScript(t *testing.T) {
 			BodyEqualsFile: "expected.json",
 			BodyContains:   []string{"4711"},
 			BodyJSON:       map[string]any{"order.no": "4711"},
-			Headers:        map[string]*string{"orderno": strp("4711"), "Temp": nil},
-			Properties:     map[string]*string{"Checked": strp("true")},
+			Headers:        map[string]*string{"orderno": new("4711"), "Temp": nil},
+			Properties:     map[string]*string{"Checked": new("true")},
 			Log:            map[string]string{"OrderNo": "4711"},
 			MaxDuration:    "1s",
 		}}
-	o := ScriptOutcome{Body: strp(`{ "order":{"no":"4711"} }`), Headers: map[string]*string{"OrderNo": strp("4711"), "Temp": nil},
-		Properties: map[string]*string{"Checked": strp("true")}, DurationMs: 12}
+	o := ScriptOutcome{Body: new(`{ "order":{"no":"4711"} }`), Headers: map[string]*string{"OrderNo": new("4711"), "Temp": nil},
+		Properties: map[string]*string{"Checked": new("true")}, DurationMs: 12}
 	o.Log.CustomHeaders = map[string][]string{"OrderNo": {"4711"}}
 	assert.Empty(t, CheckScript(c, o), "headers are case-insensitive, null counts as absent, JSON compares structurally")
 	assert.Equal(t, StatusPassed, ScriptCaseResult(c, o).Status)
 
-	o.Properties = map[string]*string{"checked": strp("true")} // properties are case-sensitive
-	o.Headers["Temp"] = strp("x")
+	o.Properties = map[string]*string{"checked": new("true")} // properties are case-sensitive
+	o.Headers["Temp"] = new("x")
 	o.DurationMs = 1500
 	failures := CheckScript(c, o)
 	var exps []string

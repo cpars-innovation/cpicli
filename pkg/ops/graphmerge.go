@@ -52,10 +52,12 @@ func LoadGraphs(local string, extras []string) (*Graph, error) {
 	}
 	// the loaded graphs are cached and shared: merge into a new one, and
 	// reuse it while none of them changed
-	key := strings.Join(names, "\x00")
+	var b strings.Builder
+	b.WriteString(strings.Join(names, "\x00"))
 	for _, g := range parts {
-		key += fmt.Sprintf("|%p", g) // LoadGraph returns a new graph when its file changed
+		fmt.Fprintf(&b, "|%p", g) // LoadGraph returns a new graph when its file changed
 	}
+	key := b.String()
 	mergedGraphs.Lock()
 	defer mergedGraphs.Unlock()
 	if mergedGraphs.key == key {

@@ -606,7 +606,7 @@ func changedArtifactDirs(ctx context.Context, dir, since string) (map[string]boo
 		return nil, err
 	}
 	out := map[string]bool{}
-	for _, line := range strings.Split(diff+"\n"+untracked, "\n") {
+	for line := range strings.SplitSeq(diff+"\n"+untracked, "\n") {
 		if line = strings.TrimSpace(line); line == "" {
 			continue
 		}

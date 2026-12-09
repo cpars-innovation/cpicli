@@ -18,7 +18,7 @@ func sentWith(status int, response string, log *ops.MessageLogDetail) *observati
 func logOf(status, errText string, headers map[string]string) *ops.MessageLogDetail {
 	start := time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)
 	end := start.Add(2 * time.Second)
-	l := &ops.MessageLogDetail{MessageLog: ops.MessageLog{MessageGuid: "G1", Status: status, ErrorText: errText, LogStart: &start, LogEnd: &end}}
+	l := &ops.MessageLogDetail{MessageGuid: "G1", Status: status, ErrorText: errText, LogStart: &start, LogEnd: &end}
 	for k, v := range headers {
 		l.CustomHeaderProperties = append(l.CustomHeaderProperties, cpi.NameValue{Name: k, Value: v})
 	}
@@ -71,13 +71,13 @@ func TestExpectations(t *testing.T) {
 		"response_json wrong":          {Expect{ResponseJSON: map[string]any{"order.no": "4712", "order.paid": false}}, sentWith(200, jsonResp, nil), []string{"response_json[order.no]", "response_json[order.paid]"}},
 		"response_json missing":        {Expect{ResponseJSON: map[string]any{"order.items.7.qty": 1, "order.no.x": 1}}, sentWith(200, jsonResp, nil), []string{"response_json[order.items.7.qty]", "response_json[order.no.x]"}},
 		"response_json not json":       {Expect{ResponseJSON: map[string]any{"a": 1}}, sentWith(200, xmlResp, nil), []string{"response_json[a]"}},
-		"response_headers": {Expect{ResponseHeaders: map[string]*string{"x-rehearsal": strPtr("v1"), "X-Debug": nil}},
+		"response_headers": {Expect{ResponseHeaders: map[string]*string{"x-rehearsal": new("v1"), "X-Debug": nil}},
 			func() *observation {
 				o := sentWith(200, "", nil)
 				o.sent.ResponseHeaders = map[string]string{"X-Rehearsal": "v1"}
 				return o
 			}(), nil},
-		"response_headers wrong": {Expect{ResponseHeaders: map[string]*string{"X-Rehearsal": strPtr("v2"), "X-Missing": strPtr("1"), "X-Debug": nil}},
+		"response_headers wrong": {Expect{ResponseHeaders: map[string]*string{"X-Rehearsal": new("v2"), "X-Missing": new("1"), "X-Debug": nil}},
 			func() *observation {
 				o := sentWith(200, "", nil)
 				o.sent.ResponseHeaders = map[string]string{"X-Rehearsal": "v1", "X-Debug": "on"}
@@ -119,7 +119,7 @@ func TestStubMatchers(t *testing.T) {
 		{Rule: "erp", Method: "POST", Path: "erp/orders/4711", Body: `{"no":"4711"}`, Headers: map[string]string{"X-Order": "4711"}},
 		{Rule: "erp", Method: "GET", Path: "erp/orders"},
 	}
-	assert.Empty(t, checkStubs([]StubMatcher{{Rule: "erp", Count: intp(2)}, {Method: "post", PathContains: "/4711", BodyContains: StringList{`"no"`}, Header: map[string]string{"x-order": "4711"}}, {Rule: "crm", Count: intp(0)}}, calls, nil))
+	assert.Empty(t, checkStubs([]StubMatcher{{Rule: "erp", Count: new(2)}, {Method: "post", PathContains: "/4711", BodyContains: StringList{`"no"`}, Header: map[string]string{"x-order": "4711"}}, {Rule: "crm", Count: new(0)}}, calls, nil))
 	fs := checkStubs([]StubMatcher{{Rule: "erp"}, {Header: map[string]string{"X-Order": "1"}}}, calls, nil)
 	require.Len(t, fs, 2)
 	assert.Equal(t, "stub_calls[0]", fs[0].Expectation)
@@ -146,5 +146,3 @@ func TestXPathAndJSONPath(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, `{"a":1}`, scalar(got))
 }
-
-func strPtr(s string) *string { return &s }

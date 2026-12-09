@@ -22,7 +22,7 @@ func Allow(t *testing.T, dir string, allowed ...string) {
 	if err != nil {
 		t.Fatalf("go list: %v", err)
 	}
-	for _, dep := range strings.Fields(string(out)) {
+	for dep := range strings.FieldsSeq(string(out)) {
 		if !covered(dep, allowed) {
 			t.Errorf("new dependency %s: review it, then add it to this package's allowlist", dep)
 		}

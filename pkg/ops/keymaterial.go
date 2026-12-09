@@ -181,7 +181,7 @@ func (m *resolvedKeyMaterial) deploy(exe *httpclnt.HTTPExecuter, dryRun bool) (*
 		} else {
 			// SSH keys are import-only on a real tenant: no update option,
 			// an existing entry is replaced by delete and create
-			req := cpi.SSHKeyRequest{KeyPairRequest: cpi.KeyPairRequest{Alias: alias, KeyType: "RSA", CommonName: m.commonName},
+			req := cpi.SSHKeyRequest{Alias: alias, KeyType: "RSA", CommonName: m.commonName,
 				SSHFile: string(m.data), Password: m.secret}
 			err = replaceEntry(sec, existing, func() error { return sec.GenerateSSHKey(req) })
 		}
@@ -261,8 +261,7 @@ func sshPublicKey(key []byte, passphrase string) (string, error) {
 		signer, err = ssh.ParsePrivateKey(key)
 	}
 	if err != nil {
-		var missing *ssh.PassphraseMissingError
-		if errors.As(err, &missing) {
+		if _, ok := errors.AsType[*ssh.PassphraseMissingError](err); ok {
 			return "", fmt.Errorf("the private key is encrypted: give its passphrase")
 		}
 		return "", fmt.Errorf("the private key cannot be read: %v", err)

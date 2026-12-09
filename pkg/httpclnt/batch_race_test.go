@@ -13,15 +13,13 @@ func TestGenerateBoundaryConcurrent(t *testing.T) {
 	seen := map[string]bool{}
 	var wg sync.WaitGroup
 	for range 50 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			b := generateBoundary("batch_")
 			mu.Lock()
 			defer mu.Unlock()
 			assert.False(t, seen[b], "duplicate boundary %s", b)
 			seen[b] = true
-		}()
+		})
 	}
 	wg.Wait()
 	assert.Len(t, seen, 50)

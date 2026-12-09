@@ -28,7 +28,7 @@ import (
 // mints access/refresh tokens for the auth-code, refresh and device grants.
 type fakeIssuer struct {
 	srv       *httptest.Server
-	issued    int64 // access tokens minted
+	issued    atomic.Int64 // access tokens minted
 	lastGrant string
 }
 
@@ -64,7 +64,7 @@ func newFakeIssuer(t *testing.T) *fakeIssuer {
 			http.Error(w, "missing PKCE verifier", http.StatusBadRequest)
 			return
 		}
-		n := atomic.AddInt64(&f.issued, 1)
+		n := f.issued.Add(1)
 		writeJSON(w, map[string]any{
 			"access_token": fmt.Sprintf("access-%d", n), "token_type": "Bearer",
 			"refresh_token": "refresh-tok", "expires_in": 3600,

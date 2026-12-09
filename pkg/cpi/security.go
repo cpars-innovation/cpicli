@@ -135,7 +135,7 @@ func (s *Security) SecureParameters() ([]SecureParameter, error) {
 	out := make([]SecureParameter, 0, len(rows))
 	for _, r := range rows {
 		on, _ := ParseODataTime(r.DeployedOn)
-		out = append(out, SecureParameter{Name: r.Name, Description: r.Description, Deployment: Deployment{Status: r.Status, DeployedBy: r.DeployedBy, DeployedOn: on}})
+		out = append(out, SecureParameter{Name: r.Name, Description: r.Description, Status: r.Status, DeployedBy: r.DeployedBy, DeployedOn: on})
 	}
 	return out, nil
 }

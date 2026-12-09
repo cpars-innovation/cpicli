@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -237,9 +238,7 @@ func withCSRF(headers map[string]string, token string) map[string]string {
 		return headers
 	}
 	h := make(map[string]string, len(headers)+1)
-	for k, v := range headers {
-		h[k] = v
-	}
+	maps.Copy(h, headers)
 	h["X-CSRF-Token"] = token
 	return h
 }
@@ -394,8 +393,7 @@ func IsGatewayRefusal(err error) bool {
 // StatusCode returns the HTTP status code carried by err (or any error it
 // wraps), or 0 if err is not an HTTPError.
 func StatusCode(err error) int {
-	var httpErr *HTTPError
-	if errors.As(err, &httpErr) {
+	if httpErr, ok := errors.AsType[*HTTPError](err); ok {
 		return httpErr.StatusCode
 	}
 	return 0

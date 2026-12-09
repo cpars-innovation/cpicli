@@ -148,11 +148,9 @@ func Compare(ctx context.Context, a, b CompareSide, o CompareOptions) (*CompareR
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
 	for i, side := range []CompareSide{a, b} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			trees[i], errs[i] = side.tree(ctx, filepath.Join(work, fmt.Sprintf("side%d", i)), o)
-		}()
+		})
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {

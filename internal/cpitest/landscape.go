@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"regexp"
@@ -495,9 +496,7 @@ func SeedLandscape(m *Tenant, l *Landscape, tier string, now time.Time) error {
 		a := &Artifact{Type: la.Type, DesignVersion: version, Package: la.Package, Name: la.Name,
 			ModifiedAt: now.Add(-time.Duration(48+i*24) * time.Hour), ModifiedBy: "ci-pipeline", ConfigBumpsModified: true}
 		a.applyContent(la.Zip)
-		for k, v := range t.Parameters[la.ID] {
-			a.Parameters[k] = v
-		}
+		maps.Copy(a.Parameters, t.Parameters[la.ID])
 		if by := t.ModifiedBy[la.ID]; by != "" {
 			a.ModifiedBy, a.ModifiedAt = by, now.Add(-5*time.Hour)
 		}
@@ -560,9 +559,7 @@ func SeedLandscape(m *Tenant, l *Landscape, tier string, now time.Time) error {
 	}
 	m.PDStrings = map[string]string{}
 	for _, pd := range []map[string]string{l.PartnerDirectory, t.PartnerDirectory} {
-		for k, v := range pd {
-			m.PDStrings[k] = v
-		}
+		maps.Copy(m.PDStrings, pd)
 	}
 	if m.Raw == nil {
 		m.Raw = map[string]any{}

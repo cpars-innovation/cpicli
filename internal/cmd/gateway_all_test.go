@@ -86,7 +86,7 @@ func TestEveryCommandWorksInGatewayMode(t *testing.T) {
 }
 
 func firstErrorLine(s string) string {
-	for _, l := range strings.Split(s, "\n") {
+	for l := range strings.SplitSeq(s, "\n") {
 		if strings.Contains(l, `"level":"error"`) || strings.Contains(l, "ERR") {
 			if len(l) > 200 {
 				return l[:200]

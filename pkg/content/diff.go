@@ -28,7 +28,7 @@ var excludedNames = map[string]bool{"parameters.prop": true, ".DS_Store": true}
 // normalizeLines returns the significant lines of data.
 func normalizeLines(data []byte, ignorePrefix string) []string {
 	var out []string
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.Join(strings.Fields(line), "")
 		if line == "" || (ignorePrefix != "" && strings.HasPrefix(line, ignorePrefix)) {
 			continue

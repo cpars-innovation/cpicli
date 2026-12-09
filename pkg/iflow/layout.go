@@ -667,7 +667,7 @@ func (l *layouter) order(b *lblock) {
 		}
 		return s / float64(len(ns))
 	}
-	for it := 0; it < 4; it++ {
+	for range 4 {
 		for i := 1; i < len(b.layers); i++ {
 			layer := b.layers[i]
 			for _, n := range layer {
@@ -785,7 +785,7 @@ func (l *layouter) coordinates(b *lblock) {
 	}
 	preds := func(n *lnode) []*lnode { return n.preds }
 	succs := func(n *lnode) []*lnode { return n.succs }
-	for it := 0; it < 6; it++ {
+	for range 6 {
 		for i := 1; i < len(b.layers); i++ {
 			pass(b.layers[i], preds)
 		}
@@ -821,7 +821,7 @@ func isotonic(desired, seps []float64) []float64 {
 		count int
 	}
 	var runs []run
-	for i := 0; i < n; i++ {
+	for i := range n {
 		runs = append(runs, run{desired[i] - off[i], 1})
 		for len(runs) > 1 {
 			a, c := runs[len(runs)-2], runs[len(runs)-1]

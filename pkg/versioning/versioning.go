@@ -4,6 +4,7 @@ package versioning
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -46,10 +47,8 @@ func Parse(s string) (Mode, error) {
 	if m == Unset {
 		return Unset, nil
 	}
-	for _, v := range Modes {
-		if m == v {
-			return m, nil
-		}
+	if slices.Contains(Modes, m) {
+		return m, nil
 	}
 	return Unset, fmt.Errorf("invalid versioning %q (manifest, keep, tenant-bump)", s)
 }

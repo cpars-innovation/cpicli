@@ -35,7 +35,7 @@ func resolve(root, node map[string]any) map[string]any {
 		return node
 	}
 	cur := any(root)
-	for _, p := range strings.Split(strings.TrimPrefix(ref, "#/"), "/") {
+	for p := range strings.SplitSeq(strings.TrimPrefix(ref, "#/"), "/") {
 		cur = cur.(map[string]any)[p]
 	}
 	return cur.(map[string]any)
@@ -250,9 +250,9 @@ func TestXSLTSchema(t *testing.T) {
 		return out
 	}
 	props := s["properties"].(map[string]any)
-	assert.Equal(t, fields(reflect.TypeOf(XSLTCase{})), keys(props))
+	assert.Equal(t, fields(reflect.TypeFor[XSLTCase]()), keys(props))
 	exp := s["$defs"].(map[string]any)["expect"].(map[string]any)["properties"].(map[string]any)
-	assert.Equal(t, fields(reflect.TypeOf(XSLTExpect{})), keys(exp))
+	assert.Equal(t, fields(reflect.TypeFor[XSLTExpect]()), keys(exp))
 	for _, m := range []map[string]any{props, exp} {
 		for k, v := range m {
 			p := v.(map[string]any)

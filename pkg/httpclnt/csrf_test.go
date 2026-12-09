@@ -107,7 +107,7 @@ func post(t *testing.T, e *HTTPExecuter, body string) *http.Response {
 func TestCSRFTokenIsFetchedOnceAndReused(t *testing.T) {
 	s := &csrfServer{}
 	e := newCSRFServer(t, s)
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		assert.Equal(t, http.StatusCreated, post(t, e, fmt.Sprint(i)).StatusCode)
 	}
 	assert.Equal(t, 1, s.fetches)

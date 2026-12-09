@@ -99,7 +99,7 @@ type TenantSettingsResult struct {
 // GetTenantSettings reads external logging, archiving and the last archiving
 // runs; a part the credentials cannot read is reported as a warning.
 func GetTenantSettings(exe *httpclnt.HTTPExecuter) (*TenantSettingsResult, error) {
-	res := &TenantSettingsResult{TenantSettings: cpi.TenantSettings{ArchivingRuns: []cpi.ArchivingRun{}}}
+	res := &TenantSettingsResult{ArchivingRuns: []cpi.ArchivingRun{}}
 	var errs []error
 	if on, err := cpi.ExternalLoggingActive(exe); err == nil {
 		res.ExternalLogging = &on

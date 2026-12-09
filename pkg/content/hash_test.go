@@ -1,6 +1,7 @@
 package content
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -71,9 +72,7 @@ func TestHashesAreStable(t *testing.T) {
 func TestUploadHashIgnoresVersion(t *testing.T) {
 	a := writeTree(t, hashFixture)
 	files := map[string]string{}
-	for k, v := range hashFixture {
-		files[k] = v
-	}
+	maps.Copy(files, hashFixture)
 	files["META-INF/MANIFEST.MF"] = "Manifest-Version: 1.0\nBundle-SymbolicName: Orders; singleton:=true\nBundle-Name: Orders\nBundle-Version: 2.0.0\nSAP-BundleType: IntegrationFlow\n"
 	b := writeTree(t, files)
 	ha, _ := UploadHash(os.DirFS(a), "Integration")

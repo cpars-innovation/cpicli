@@ -417,7 +417,7 @@ func (pd *PartnerDirectory) listAll(basePath, query, callType string, add func(j
 	}
 	next, total, seen, skip := "", -1, 0, 0
 	var previous json.RawMessage
-	for page := 0; page < maxPages; page++ {
+	for range maxPages {
 		path := next
 		if path == "" {
 			path = fmt.Sprintf("%s&$skip=%d", base, skip)

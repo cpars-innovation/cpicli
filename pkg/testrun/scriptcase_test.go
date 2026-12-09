@@ -110,7 +110,7 @@ func TestScriptCaseSchema(t *testing.T) {
 	props := func(def string) map[string]any {
 		return defs[def].(map[string]any)["properties"].(map[string]any)
 	}
-	assert.Equal(t, fields(reflect.TypeOf(ScriptCase{})), keys(s["properties"].(map[string]any)))
+	assert.Equal(t, fields(reflect.TypeFor[ScriptCase]()), keys(s["properties"].(map[string]any)))
 	for def, typ := range map[string]any{"call": ScriptCall{}, "input": ScriptInput{}, "secure": SecureEntry{}, "throws": ScriptThrows{}, "expect": ScriptExpect{}} {
 		assert.Equal(t, fields(reflect.TypeOf(typ)), keys(props(def)), def)
 		assert.Equal(t, false, defs[def].(map[string]any)["additionalProperties"], def)

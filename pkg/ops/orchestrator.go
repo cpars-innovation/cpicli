@@ -728,14 +728,12 @@ func (orc *Orchestrator) updateArtifacts(ctx context.Context, pkg *models.Packag
 		// Uploads run on the shared pool (Parallel), each in its own work
 		// directory with its own synchroniser
 		artifact := artifact
-		orc.wg.Add(1)
-		go func() {
-			defer orc.wg.Done()
+		orc.wg.Go(func() {
 			orc.slots <- struct{}{}
 			defer func() { <-orc.slots }()
 			jobDir := filepath.Join(orc.workDir, "jobs", finalArtifactID)
 			orc.uploadOneArtifact(pkg, &artifact, artifactDir, jobDir, finalPackageID, finalArtifactID, finalArtifactName)
-		}()
+		})
 	}
 }
 

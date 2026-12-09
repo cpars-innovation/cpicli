@@ -202,33 +202,33 @@ Every flag can also be set with an environment variable (`CPICTL_` + flag name i
 ## Global flags
 
 ```
-      --allow-production            Allow test messages and test runs on a tenant whose tier is prod
-      --config string               config file (default: the profile, else $CPICTL_CONFIG, else $HOME/cpictl.yaml plus ./cpictl.yaml of the repository)
-      --debug                       Show debug logs
-      --events string               Write progress events as JSON lines (start, one per artifact, end) to this file, or to stderr with "-" (see the README, Output)
-      --gateway string              URL of a cpictl gateway including the SAP tenant (https://gw.example.com/t/dev), instead of --tmn-host and a service key; the token comes from $CPICTL_GATEWAY_TOKEN
-      --mask-config string          Masking rules for --redact and cpictl mcp (YAML or JSON: builtIns, names, rules of kind path or regex); default: every built-in detector
-      --no-redact                   Turn output redaction off, also where it is on by default
-      --oauth-clientid string       Client ID for using OAuth
-      --oauth-clientsecret string   Client Secret for using OAuth
-      --oauth-host string           OAuth token server host
-      --oauth-path string           Path for OAuth token server (default "/oauth/token")
-      --output string               Output format: text or json. With json the result is written to stdout as one JSON document and logs are written to stderr as JSON lines (default "text")
-      --profile string              Profile to use: $HOME/.cpictl/<name>.yaml (default: $CPICTL_PROFILE, else the one chosen with 'cpictl profile use')
-      --read-retries int            Retries of a tenant read (GET) answered with 429, 502, 503 or 504, with backoff 2s, 4s, 8s ... (0: none). Writes are never retried (default 3)
-      --redact                      Redact output for AI agents: withhold message bodies and error texts, mask business keys, personal data and secrets (on by default in gateway mode or with redact: true in the profile)
-      --scope-actions strings       Access scope without a file: actions (read, download, upload, deploy, configure, test, log-level, delete, pd-write)
-      --scope-artifacts strings     Access scope without a file: artifact patterns (!X excludes)
-      --scope-file string           Access scope (JSON or YAML): packages, artifacts, partners, tenant areas and actions this process may use; everything else is refused or hidden. Fixed for the process; not read from config files
-      --scope-harness               Under a scope, allow test messages through the test harness to ProcessDirect addresses of flows in the scope (off by default until checked on a tenant, docs/access-scope.md)
-      --scope-packages strings      Access scope without a file: package patterns (with --scope-actions)
-      --scope-partners strings      Access scope without a file: Partner Directory partner patterns
-      --scope-tenant strings        Access scope without a file: tenant-wide grants (<area>:read|write, e.g. variables:read)
-      --summary string              Append a markdown job summary of orchestrator, configure, deploy, undeploy and snapshot to this file (default: $GITHUB_STEP_SUMMARY when set; "off": none)
-      --tier string                 Tier of the tenant (dev, test, prod, ...), usually set in the profile; on prod, sending test messages and test runs are refused unless --allow-production
-      --tmn-host string             Tenant host of Cloud Integration (or API portal host for API Management)
-      --tmn-password string         Password for Basic Auth
-      --tmn-userid string           User ID for Basic Auth
+      --allow-production[=true|false]   Allow test messages and test runs on a tenant whose tier is prod
+      --config string                   config file (default: the profile, else $CPICTL_CONFIG, else $HOME/cpictl.yaml plus ./cpictl.yaml of the repository)
+      --debug[=true|false]              Show debug logs
+      --events string                   Write progress events as JSON lines (start, one per artifact, end) to this file, or to stderr with "-" (see the README, Output)
+      --gateway string                  URL of a cpictl gateway including the SAP tenant (https://gw.example.com/t/dev), instead of --tmn-host and a service key; the token comes from $CPICTL_GATEWAY_TOKEN
+      --mask-config string              Masking rules for --redact and cpictl mcp (YAML or JSON: builtIns, names, rules of kind path or regex); default: every built-in detector
+      --no-redact[=true|false]          Turn output redaction off, also where it is on by default
+      --oauth-clientid string           Client ID for using OAuth
+      --oauth-clientsecret string       Client Secret for using OAuth
+      --oauth-host string               OAuth token server host
+      --oauth-path string               Path for OAuth token server (default "/oauth/token")
+      --output string                   Output format: text or json. With json the result is written to stdout as one JSON document and logs are written to stderr as JSON lines (default "text")
+      --profile string                  Profile to use: $HOME/.cpictl/<name>.yaml (default: $CPICTL_PROFILE, else the one chosen with 'cpictl profile use')
+      --read-retries int                Retries of a tenant read (GET) answered with 429, 502, 503 or 504, with backoff 2s, 4s, 8s ... (0: none). Writes are never retried (default 3)
+      --redact[=true|false]             Redact output for AI agents: withhold message bodies and error texts, mask business keys, personal data and secrets (on by default in gateway mode or with redact: true in the profile)
+      --scope-actions strings           Access scope without a file: actions (read, download, upload, deploy, configure, test, log-level, delete, pd-write)
+      --scope-artifacts strings         Access scope without a file: artifact patterns (!X excludes)
+      --scope-file string               Access scope (JSON or YAML): packages, artifacts, partners, tenant areas and actions this process may use; everything else is refused or hidden. Fixed for the process; not read from config files
+      --scope-harness[=true|false]      Under a scope, allow test messages through the test harness to ProcessDirect addresses of flows in the scope (off by default until checked on a tenant, docs/access-scope.md)
+      --scope-packages strings          Access scope without a file: package patterns (with --scope-actions)
+      --scope-partners strings          Access scope without a file: Partner Directory partner patterns
+      --scope-tenant strings            Access scope without a file: tenant-wide grants (<area>:read|write, e.g. variables:read)
+      --summary string                  Append a markdown job summary of orchestrator, configure, deploy, undeploy and snapshot to this file (default: $GITHUB_STEP_SUMMARY when set; "off": none)
+      --tier string                     Tier of the tenant (dev, test, prod, ...), usually set in the profile; on prod, sending test messages and test runs are refused unless --allow-production
+      --tmn-host string                 Tenant host of Cloud Integration (or API portal host for API Management)
+      --tmn-password string             Password for Basic Auth
+      --tmn-userid string               User ID for Basic Auth
 ```
 
 ## access-policies
@@ -300,8 +300,8 @@ Delete an access policy with its references (requires --confirm)
 **Flags:**
 
 ```
-      --confirm     Confirm the deletion
-      --id string   Access policy ID
+      --confirm[=true|false]   Confirm the deletion
+      --id string              Access policy ID
 ```
 
 ## access-policies delete-reference
@@ -313,8 +313,8 @@ Delete an artifact reference (requires --confirm)
 **Flags:**
 
 ```
-      --confirm     Confirm the deletion
-      --id string   Artifact reference ID
+      --confirm[=true|false]   Confirm the deletion
+      --id string              Artifact reference ID
 ```
 
 ## access-policies list
@@ -399,7 +399,7 @@ By default a browser opens for sign-in; use --device-code on a headless host.
 **Flags:**
 
 ```
-      --device-code   Sign in with a device code (headless/SSH) instead of opening a browser
+      --device-code[=true|false]   Sign in with a device code (headless/SSH) instead of opening a browser
 ```
 
 **Examples:**
@@ -485,12 +485,12 @@ when no archive could be written.
 **Flags:**
 
 ```
-      --cells                Also record what is deployed on integration cells
-      --dir string           Folder for the archive (default ".")
-      --output-file string   Archive file (instead of a generated name in --dir)
-      --packages strings     Only these packages (patterns with *)
-      --parallel int         Artifacts downloaded at a time (default 8)
-      --schedule-folders     Write into daily/, weekly/ (Sundays) or monthly/ (1st of the month) below --dir
+      --cells[=true|false]              Also record what is deployed on integration cells
+      --dir string                      Folder for the archive (default ".")
+      --output-file string              Archive file (instead of a generated name in --dir)
+      --packages strings                Only these packages (patterns with *)
+      --parallel int                    Artifacts downloaded at a time (default 8)
+      --schedule-folders[=true|false]   Write into daily/, weekly/ (Sundays) or monthly/ (1st of the month) below --dir
 ```
 
 **Examples:**
@@ -518,8 +518,8 @@ Directory parameters, number ranges, variables, data stores, JMS queues.
 **Flags:**
 
 ```
-      --cells            Against the tenant: also integration cells
-      --fail-on-change   Exit with code 5 when something changed
+      --cells[=true|false]            Against the tenant: also integration cells
+      --fail-on-change[=true|false]   Exit with code 5 when something changed
 ```
 
 **Examples:**
@@ -563,10 +563,10 @@ without --confirm.
 **Flags:**
 
 ```
-      --confirm                 Confirm a restore that writes to the tenant
+      --confirm[=true|false]    Confirm a restore that writes to the tenant
       --delay-length int        Seconds between deployment status checks (default 10)
       --deploy-timeout string   How long to wait for the deployments, e.g. 30m (default 10m; config: deploy.timeout)
-      --dry-run                 Show what the restore would do; write nothing
+      --dry-run[=true|false]    Show what the restore would do; write nothing
       --only strings            Only these areas: packages, artifacts, parameters, partner-directory, credentials, certificates, access-policies, number-ranges, deploy
       --packages strings        Only these packages (patterns with *) for packages, artifacts, parameters and deploy
       --parallel int            Artifacts uploaded at a time (default 4)
@@ -660,15 +660,15 @@ it, who changed the artifact last.
 **Flags:**
 
 ```
-      --all                Also list artifacts that are the same (text output)
-      --artifact strings   Only these artifacts (IDs or patterns)
-      --diff               Unified diffs of changed text files
-      --fail-on-diff       Exit with code 5 when any artifact differs
-      --model              Per element and per property diff of changed .iflw models (steps, adapters, sequence flows, flow properties)
-      --package strings    Only these packages (IDs or patterns)
-      --parallel int       Downloads at the same time per tenant (config: compare.parallel) (default 8)
-      --repo string        Git repository for git: sides (default ".")
-      --show-values        Parameter values (default: only which keys differ)
+      --all[=true|false]            Also list artifacts that are the same (text output)
+      --artifact strings            Only these artifacts (IDs or patterns)
+      --diff[=true|false]           Unified diffs of changed text files
+      --fail-on-diff[=true|false]   Exit with code 5 when any artifact differs
+      --model[=true|false]          Per element and per property diff of changed .iflw models (steps, adapters, sequence flows, flow properties)
+      --package strings             Only these packages (IDs or patterns)
+      --parallel int                Downloads at the same time per tenant (config: compare.parallel) (default 8)
+      --repo string                 Git repository for git: sides (default ".")
+      --show-values[=true|false]    Parameter values (default: only which keys differ)
 ```
 
 **Examples:**
@@ -827,25 +827,25 @@ All flags can be set in the config file under 'configure'.
 **Flags:**
 
 ```
-      --allow-downgrade            Deploy designtime versions older than the running ones, for artifacts and packages without allowDowngrade in the file (config: configure.allowDowngrade, else deploy.allowDowngrade)
-      --artifact-filter string     Comma-separated list of artifacts to include (config: configure.artifactFilter)
-      --batch-size int             Parameters per batch request (config: configure.batchSize) (default 90)
-  -c, --config-path string         Path to configuration YAML file (config: configure.configPath)
-      --defer-deploy               Do not deploy: add the deployments to the pending file for one 'cpictl deploy --pending' at the end
-      --deploy-delay int           Seconds between deployment status checks (config: configure.deployDelaySeconds) (default 10)
-      --deploy-retries int         Deprecated, use --deploy-timeout: status checks per artifact; when set without --deploy-timeout, the timeout is retries × delay (config: configure.deployRetries) (default 30)
-      --deploy-timeout string      How long to wait for all deployments of the run together, e.g. 15m (default 10m; config: configure.deployTimeout)
-  -p, --deployment-prefix string   Deployment prefix for artifact IDs (config: configure.deploymentPrefix)
-      --disable-batch              Disable batch processing, use individual requests (config: configure.disableBatch)
-      --dry-run                    Show what would be done without making changes, including which artifacts would be deployed and why (config: configure.dryRun)
-      --force                      Write all parameters and deploy all marked artifacts, even if the tenant already has the values
-      --offline                    With --dry-run: only show the file contents, do not read the tenant
-      --package-filter string      Comma-separated list of packages to include (config: configure.packageFilter)
-      --parallel int               Artifacts whose parameters are read at the same time (config: configure.parallel) (default 8)
-      --parallel-deployments int   Deployments at the same time per package (config: configure.parallelDeployments) (default 5)
-      --pending-file string        Pending deployments file (default: .cpi/pending-deploy.json)
-      --plan                       Same as --dry-run
-      --versioning string          Versions: manifest (Bundle-Version of the repository, downgrade guard on), keep (the tenant's versions, guard off) or tenant-bump (max(designtime, runtime)+1); env CPICTL_VERSIONING, set it per pipeline/branch (docs/versioning.md)
+      --allow-downgrade[=true|false]   Deploy designtime versions older than the running ones, for artifacts and packages without allowDowngrade in the file (config: configure.allowDowngrade, else deploy.allowDowngrade)
+      --artifact-filter string         Comma-separated list of artifacts to include (config: configure.artifactFilter)
+      --batch-size int                 Parameters per batch request (config: configure.batchSize) (default 90)
+  -c, --config-path string             Path to configuration YAML file (config: configure.configPath)
+      --defer-deploy[=true|false]      Do not deploy: add the deployments to the pending file for one 'cpictl deploy --pending' at the end
+      --deploy-delay int               Seconds between deployment status checks (config: configure.deployDelaySeconds) (default 10)
+      --deploy-retries int             Deprecated, use --deploy-timeout: status checks per artifact; when set without --deploy-timeout, the timeout is retries × delay (config: configure.deployRetries) (default 30)
+      --deploy-timeout string          How long to wait for all deployments of the run together, e.g. 15m (default 10m; config: configure.deployTimeout)
+  -p, --deployment-prefix string       Deployment prefix for artifact IDs (config: configure.deploymentPrefix)
+      --disable-batch[=true|false]     Disable batch processing, use individual requests (config: configure.disableBatch)
+      --dry-run[=true|false]           Show what would be done without making changes, including which artifacts would be deployed and why (config: configure.dryRun)
+      --force[=true|false]             Write all parameters and deploy all marked artifacts, even if the tenant already has the values
+      --offline[=true|false]           With --dry-run: only show the file contents, do not read the tenant
+      --package-filter string          Comma-separated list of packages to include (config: configure.packageFilter)
+      --parallel int                   Artifacts whose parameters are read at the same time (config: configure.parallel) (default 8)
+      --parallel-deployments int       Deployments at the same time per package (config: configure.parallelDeployments) (default 5)
+      --pending-file string            Pending deployments file (default: .cpi/pending-deploy.json)
+      --plan[=true|false]              Same as --dry-run
+      --versioning string              Versions: manifest (Bundle-Version of the repository, downgrade guard on), keep (the tenant's versions, guard off) or tenant-bump (max(designtime, runtime)+1); env CPICTL_VERSIONING, set it per pipeline/branch (docs/versioning.md)
 ```
 
 **Examples:**
@@ -882,10 +882,10 @@ Write current tenant parameter values into configure YAML files
 **Flags:**
 
 ```
-      --declared-only         Write only the parameters each flow declares (its parameters.propdef; one download per flow): leaves out values the tenant keeps for parameters a newer flow version no longer has (config: configure.pull.declaredOnly)
-  -o, --output-dir string     Directory for one YAML file per package (default ".")
-      --package-ids strings   Package IDs to pull (default: all packages)
-      --parallel int          Tenant reads at the same time (config: configure.pull.parallel) (default 8)
+      --declared-only[=true|false]   Write only the parameters each flow declares (its parameters.propdef; one download per flow): leaves out values the tenant keeps for parameters a newer flow version no longer has (config: configure.pull.declaredOnly)
+  -o, --output-dir string            Directory for one YAML file per package (default ".")
+      --package-ids strings          Package IDs to pull (default: all packages)
+      --parallel int                 Tenant reads at the same time (config: configure.pull.parallel) (default 8)
 ```
 
 ## connections
@@ -904,8 +904,8 @@ from the deployed flows instead of answering from its cache.
 **Flags:**
 
 ```
-      --filter string   Only connections with a host or flow containing this
-      --refresh         Recompute the connections from the deployed flows
+      --filter string          Only connections with a host or flow containing this
+      --refresh[=true|false]   Recompute the connections from the deployed flows
 ```
 
 **Examples:**
@@ -978,8 +978,8 @@ compare). --dry-run resolves everything and talks to no tenant.
 **Flags:**
 
 ```
-      --dry-run       Resolve all secrets and validate, without writing
-      --file string   Credentials YAML file
+      --dry-run[=true|false]   Resolve all secrets and validate, without writing
+      --file string            Credentials YAML file
 ```
 
 ## credentials delete
@@ -991,9 +991,9 @@ Delete a credential (requires --confirm)
 **Flags:**
 
 ```
-      --confirm       Confirm the deletion
-      --kind string   Kind: user, oauth2, secure-param
-      --name string   Credential name
+      --confirm[=true|false]   Confirm the deletion
+      --kind string            Kind: user, oauth2, secure-param
+      --name string            Credential name
 ```
 
 ## credentials list
@@ -1021,14 +1021,14 @@ Create or update an OAuth2 client credential
       --client-auth string          Client authentication: body or header (default "body")
       --client-id string            Client ID
       --description string          Description shown in the Web UI (left out: an existing credential keeps its description; "": clear it)
-      --dry-run                     Check the input without writing
+      --dry-run[=true|false]        Check the input without writing
       --name string                 Credential name
       --resource string             Resource
       --scope string                Scope
       --scope-content-type string   urlencoded or json (default "urlencoded")
       --secret-env string           Read the client secret from this environment variable
       --secret-file string          Read the client secret from this file
-      --secret-stdin                Read the client secret from stdin
+      --secret-stdin[=true|false]   Read the client secret from stdin
       --token-url string            Token service URL (https)
 ```
 
@@ -1047,12 +1047,12 @@ Create or update a secure parameter
 **Flags:**
 
 ```
-      --description string   Description shown in the Web UI (left out: an existing credential keeps its description; "": clear it)
-      --dry-run              Check the input without writing
-      --name string          Parameter name
-      --value-env string     Read the value from this environment variable
-      --value-file string    Read the value from this file
-      --value-stdin          Read the value from stdin
+      --description string         Description shown in the Web UI (left out: an existing credential keeps its description; "": clear it)
+      --dry-run[=true|false]       Check the input without writing
+      --name string                Parameter name
+      --value-env string           Read the value from this environment variable
+      --value-file string          Read the value from this file
+      --value-stdin[=true|false]   Read the value from stdin
 ```
 
 ## credentials set-user
@@ -1064,15 +1064,15 @@ Create or update a user credential
 **Flags:**
 
 ```
-      --company-id string      Company ID (SuccessFactors)
-      --description string     Description shown in the Web UI (left out: an existing credential keeps its description; "": clear it)
-      --dry-run                Check the input without writing
-      --kind string            default, successfactors or openconnectors (default "default")
-      --name string            Credential name (as referenced in the iFlow)
-      --password-env string    Read the password from this environment variable
-      --password-file string   Read the password from this file
-      --password-stdin         Read the password from stdin
-      --user string            User name
+      --company-id string             Company ID (SuccessFactors)
+      --description string            Description shown in the Web UI (left out: an existing credential keeps its description; "": clear it)
+      --dry-run[=true|false]          Check the input without writing
+      --kind string                   default, successfactors or openconnectors (default "default")
+      --name string                   Credential name (as referenced in the iFlow)
+      --password-env string           Read the password from this environment variable
+      --password-file string          Read the password from this file
+      --password-stdin[=true|false]   Read the password from stdin
+      --user string                   User name
 ```
 
 **Examples:**
@@ -1103,11 +1103,11 @@ Delete a data store entry (requires --confirm)
 **Flags:**
 
 ```
-      --artifact-id string   Integration flow of the data store (empty for global stores)
-      --confirm              Confirm the deletion
-      --data-store string    Data store name
-      --id string            Entry ID
-      --type string          Data store type (stores of adapters or steps, e.g. XI, AS4)
+      --artifact-id string     Integration flow of the data store (empty for global stores)
+      --confirm[=true|false]   Confirm the deletion
+      --data-store string      Data store name
+      --id string              Entry ID
+      --type string            Data store type (stores of adapters or steps, e.g. XI, AS4)
 ```
 
 ## datastore entries
@@ -1119,12 +1119,12 @@ List entries of a data store (or of all stores)
 **Flags:**
 
 ```
-      --artifact-id string    Integration flow of the data store (empty for global stores)
-      --data-store string     Data store name
-      --message-guid string   Only entries written by this message
-      --overdue-only          Only overdue entries
-      --top int               Maximum entries (default 100)
-      --type string           Data store type (stores of adapters or steps, e.g. XI, AS4)
+      --artifact-id string          Integration flow of the data store (empty for global stores)
+      --data-store string           Data store name
+      --message-guid string         Only entries written by this message
+      --overdue-only[=true|false]   Only overdue entries
+      --top int                     Maximum entries (default 100)
+      --type string                 Data store type (stores of adapters or steps, e.g. XI, AS4)
 ```
 
 ## datastore get
@@ -1153,7 +1153,7 @@ List data stores with their number of entries
 **Flags:**
 
 ```
-      --overdue-only   Only stores with overdue entries
+      --overdue-only[=true|false]   Only stores with overdue entries
 ```
 
 ## delete
@@ -1187,12 +1187,12 @@ Delete a designtime artifact (requires --confirm)
 **Flags:**
 
 ```
-      --artifact-id string    Artifact to delete
-      --confirm               Confirm: deleting cannot be undone
-      --delay-length int      Seconds between undeployment status checks (default 10)
-      --max-check-limit int   Undeployment status checks per artifact (default 30)
-      --type string           Artifact type: Integration, MessageMapping, ScriptCollection, ValueMapping (default: the type the tenant has)
-      --undeploy-first        Undeploy deployed artifacts first (otherwise they are refused)
+      --artifact-id string            Artifact to delete
+      --confirm[=true|false]          Confirm: deleting cannot be undone
+      --delay-length int              Seconds between undeployment status checks (default 10)
+      --max-check-limit int           Undeployment status checks per artifact (default 30)
+      --type string                   Artifact type: Integration, MessageMapping, ScriptCollection, ValueMapping (default: the type the tenant has)
+      --undeploy-first[=true|false]   Undeploy deployed artifacts first (otherwise they are refused)
 ```
 
 ## delete package
@@ -1204,12 +1204,12 @@ Delete an integration package (requires --confirm)
 **Flags:**
 
 ```
-      --confirm               Confirm: deleting cannot be undone
-      --delay-length int      Seconds between undeployment status checks (default 10)
-      --max-check-limit int   Undeployment status checks per artifact (default 30)
-      --package-id string     Package to delete
-      --undeploy-first        Undeploy deployed artifacts first (otherwise they are refused)
-      --with-artifacts        Delete the package's artifacts too
+      --confirm[=true|false]          Confirm: deleting cannot be undone
+      --delay-length int              Seconds between undeployment status checks (default 10)
+      --max-check-limit int           Undeployment status checks per artifact (default 30)
+      --package-id string             Package to delete
+      --undeploy-first[=true|false]   Undeploy deployed artifacts first (otherwise they are refused)
+      --with-artifacts[=true|false]   Delete the package's artifacts too
 ```
 
 ## deploy
@@ -1230,18 +1230,18 @@ Configuration:
 **Flags:**
 
 ```
-      --allow-downgrade            Deploy even if the designtime version is older than the running version (config: deploy.allowDowngrade)
-      --artifact-ids strings       Comma separated list of artifact IDs (config: deploy.artifactIds)
-      --artifact-type string       Artifact type. Allowed values: Integration, MessageMapping, ScriptCollection, ValueMapping (config: deploy.artifactType) (default "Integration")
-      --compare-versions           Perform version comparison of design time against runtime before deployment (config: deploy.compareVersions) (default true)
-      --delay-length int           Seconds between deployment status checks (config: deploy.delayLength) (default 10)
-      --deploy-timeout string      How long to wait for all deployments together, e.g. 15m (default 10m; config: deploy.timeout)
-      --max-check-limit int        Deprecated, use --deploy-timeout: status checks per artifact; when set without --deploy-timeout, the timeout is checks × delay (config: deploy.maxCheckLimit) (default 30)
-      --parallel-deployments int   With --pending: deployments at the same time per package (config: deploy.parallelDeployments) (default 5)
-      --pending                    Deploy the pending deployments that orchestrator and configure --defer-deploy collected (each artifact once); failed ones stay in the file
-      --pending-file string        Pending deployments file (default: .cpi/pending-deploy.json)
-      --plan                       Only report per artifact whether it would be deployed and why; nothing is triggered
-      --versioning string          Versions: manifest (Bundle-Version of the repository, downgrade guard on), keep (the tenant's versions, guard off) or tenant-bump (max(designtime, runtime)+1); env CPICTL_VERSIONING, set it per pipeline/branch (docs/versioning.md)
+      --allow-downgrade[=true|false]    Deploy even if the designtime version is older than the running version (config: deploy.allowDowngrade)
+      --artifact-ids strings            Comma separated list of artifact IDs (config: deploy.artifactIds)
+      --artifact-type string            Artifact type. Allowed values: Integration, MessageMapping, ScriptCollection, ValueMapping (config: deploy.artifactType) (default "Integration")
+      --compare-versions[=true|false]   Perform version comparison of design time against runtime before deployment (config: deploy.compareVersions) (default true)
+      --delay-length int                Seconds between deployment status checks (config: deploy.delayLength) (default 10)
+      --deploy-timeout string           How long to wait for all deployments together, e.g. 15m (default 10m; config: deploy.timeout)
+      --max-check-limit int             Deprecated, use --deploy-timeout: status checks per artifact; when set without --deploy-timeout, the timeout is checks × delay (config: deploy.maxCheckLimit) (default 30)
+      --parallel-deployments int        With --pending: deployments at the same time per package (config: deploy.parallelDeployments) (default 5)
+      --pending[=true|false]            Deploy the pending deployments that orchestrator and configure --defer-deploy collected (each artifact once); failed ones stay in the file
+      --pending-file string             Pending deployments file (default: .cpi/pending-deploy.json)
+      --plan[=true|false]               Only report per artifact whether it would be deployed and why; nothing is triggered
+      --versioning string               Versions: manifest (Bundle-Version of the repository, downgrade guard on), keep (the tenant's versions, guard off) or tenant-bump (max(designtime, runtime)+1); env CPICTL_VERSIONING, set it per pipeline/branch (docs/versioning.md)
 ```
 
 ## discover
@@ -1270,13 +1270,13 @@ and which systems they call. --graph=false skips it.
 **Flags:**
 
 ```
-      --allow-duplicates      With several --dir: keep a package or flow ID that more than one folder has (the graph names them <source>/<id>) instead of failing
-      --components string     Add the variants the flows use to this component catalogue (default: components.json next to the output file; -: skip; see 'cpictl components')
-      --dir stringArray       Analyse this local directory instead of the tenant (symbolic links to package folders are followed). Repeatable, as [label=]<folder>: several folders make one discovery whose packages and flows carry the label as source (default label: the repository's folder name), so flows are linked across them
-      --graph                 Also write graph.json next to the output file (default true)
-      --max-iflows int        Stop after this many integration flows (0: all)
-      --output-file string    JSON file to write (default ".cpi/discovery.json")
-      --package-ids strings   Only these packages (default: all)
+      --allow-duplicates[=true|false]   With several --dir: keep a package or flow ID that more than one folder has (the graph names them <source>/<id>) instead of failing
+      --components string               Add the variants the flows use to this component catalogue (default: components.json next to the output file; -: skip; see 'cpictl components')
+      --dir stringArray                 Analyse this local directory instead of the tenant (symbolic links to package folders are followed). Repeatable, as [label=]<folder>: several folders make one discovery whose packages and flows carry the label as source (default label: the repository's folder name), so flows are linked across them
+      --graph[=true|false]              Also write graph.json next to the output file (default true)
+      --max-iflows int                  Stop after this many integration flows (0: all)
+      --output-file string              JSON file to write (default ".cpi/discovery.json")
+      --package-ids strings             Only these packages (default: all)
 ```
 
 **Examples:**
@@ -1320,11 +1320,11 @@ Download a designtime artifact and extract it into a directory
 **Flags:**
 
 ```
-      --artifact-id string     Artifact ID
-      --artifact-type string   Artifact type: Integration, MessageMapping, ScriptCollection, ValueMapping (default "Integration")
-      --dir string             Target directory (must be empty unless --overwrite)
-      --overwrite              Replace the content of a non-empty target directory
-      --version string         Designtime version (default "active")
+      --artifact-id string       Artifact ID
+      --artifact-type string     Artifact type: Integration, MessageMapping, ScriptCollection, ValueMapping (default "Integration")
+      --dir string               Target directory (must be empty unless --overwrite)
+      --overwrite[=true|false]   Replace the content of a non-empty target directory
+      --version string           Designtime version (default "active")
 ```
 
 **Examples:**
@@ -1633,16 +1633,16 @@ error the target directory is left as it was.
 **Flags:**
 
 ```
-      --address stringArray   New sender address: NEW (one sender) or OLD=NEW (repeatable)
-      --description string    Description of the new flow
-      --dir string            Target directory, must not exist or be empty (default: <ID> next to --from-dir, or ./<ID>)
-      --from string           ID of the source flow on the tenant
-      --from-dir string       Local directory of the source flow (instead of --from)
-      --from-version string   Version of the source flow on the tenant (default "active")
-      --id string             ID of the new flow
-      --keep-addresses        Allow sender addresses that stay the same as in the source
-      --name string           Display name of the new flow (default: the ID)
-      --version string        Version of the new flow (default "1.0.0")
+      --address stringArray           New sender address: NEW (one sender) or OLD=NEW (repeatable)
+      --description string            Description of the new flow
+      --dir string                    Target directory, must not exist or be empty (default: <ID> next to --from-dir, or ./<ID>)
+      --from string                   ID of the source flow on the tenant
+      --from-dir string               Local directory of the source flow (instead of --from)
+      --from-version string           Version of the source flow on the tenant (default "active")
+      --id string                     ID of the new flow
+      --keep-addresses[=true|false]   Allow sender addresses that stay the same as in the source
+      --name string                   Display name of the new flow (default: the ID)
+      --version string                Version of the new flow (default "1.0.0")
 ```
 
 **Examples:**
@@ -1714,12 +1714,12 @@ Review the result in the Web UI before deploying.
 **Flags:**
 
 ```
-      --check          Only report layout problems; exit code 5 when any
-      --dry-run        Compute the layout but write nothing
-      --hgap float     Space between columns of steps (config: .cpi/lint.yaml layout.hgap) (default 60)
-      --mode string    tidy (keep the order of steps and branches) or full (also reorder branches) (config: .cpi/lint.yaml layout.mode) (default "tidy")
-      --rules string   Lint config with the layout settings (config: lint.rules) (default ".cpi/lint.yaml")
-      --vgap float     Space between rows (config: .cpi/lint.yaml layout.vgap) (default 40)
+      --check[=true|false]     Only report layout problems; exit code 5 when any
+      --dry-run[=true|false]   Compute the layout but write nothing
+      --hgap float             Space between columns of steps (config: .cpi/lint.yaml layout.hgap) (default 60)
+      --mode string            tidy (keep the order of steps and branches) or full (also reorder branches) (config: .cpi/lint.yaml layout.mode) (default "tidy")
+      --rules string           Lint config with the layout settings (config: lint.rules) (default ".cpi/lint.yaml")
+      --vgap float             Space between rows (config: .cpi/lint.yaml layout.vgap) (default 40)
 ```
 
 **Examples:**
@@ -1795,11 +1795,11 @@ Delete messages from a queue (requires --confirm)
 **Flags:**
 
 ```
-      --all            All messages of the queue
-      --confirm        Confirm the action
-      --failed-only    With --all: only failed messages
-      --id strings     JMS message IDs (from 'jms messages')
-      --queue string   Queue name
+      --all[=true|false]           All messages of the queue
+      --confirm[=true|false]       Confirm the action
+      --failed-only[=true|false]   With --all: only failed messages
+      --id strings                 JMS message IDs (from 'jms messages')
+      --queue string               Queue name
 ```
 
 ## jms messages
@@ -1811,9 +1811,9 @@ List the messages of a queue (failed ones wait for a retry)
 **Flags:**
 
 ```
-      --failed-only    Only messages whose processing failed
-      --queue string   Queue name
-      --top int        Maximum messages (default 100)
+      --failed-only[=true|false]   Only messages whose processing failed
+      --queue string               Queue name
+      --top int                    Maximum messages (default 100)
 ```
 
 ## jms move
@@ -1825,12 +1825,12 @@ Move messages to another queue (requires --confirm)
 **Flags:**
 
 ```
-      --all            All messages of the queue
-      --confirm        Confirm the action
-      --failed-only    With --all: only failed messages
-      --id strings     JMS message IDs (from 'jms messages')
-      --queue string   Queue name
-      --to string      Target queue
+      --all[=true|false]           All messages of the queue
+      --confirm[=true|false]       Confirm the action
+      --failed-only[=true|false]   With --all: only failed messages
+      --id strings                 JMS message IDs (from 'jms messages')
+      --queue string               Queue name
+      --to string                  Target queue
 ```
 
 ## jms queues
@@ -1854,11 +1854,11 @@ Process messages of a queue again now (requires --confirm)
 **Flags:**
 
 ```
-      --all            All messages of the queue
-      --confirm        Confirm the action
-      --failed-only    With --all: only failed messages
-      --id strings     JMS message IDs (from 'jms messages')
-      --queue string   Queue name
+      --all[=true|false]           All messages of the queue
+      --confirm[=true|false]       Confirm the action
+      --failed-only[=true|false]   With --all: only failed messages
+      --id strings                 JMS message IDs (from 'jms messages')
+      --queue string               Queue name
 ```
 
 ## keystore
@@ -1905,8 +1905,8 @@ Delete an entry of the system keystore (requires --confirm)
 **Flags:**
 
 ```
-      --alias string   Keystore alias
-      --confirm        Confirm the deletion
+      --alias string           Keystore alias
+      --confirm[=true|false]   Confirm the deletion
 ```
 
 **Examples:**
@@ -1956,7 +1956,7 @@ CA's answer with 'keystore upload-chain'.
       --ou string                    Organizational unit (OU)
       --signature-algorithm string   Signature algorithm, e.g. SHA256/RSA (default: the tenant's)
       --state string                 State (ST)
-      --update                       Replace an existing entry with the same alias
+      --update[=true|false]          Replace an existing entry with the same alias
       --valid-until string           Validity end, RFC 3339 date or time (default: one year)
 ```
 
@@ -1982,24 +1982,24 @@ to the SFTP server with 'keystore ssh-public-key'.
 **Flags:**
 
 ```
-      --alias string                 Keystore alias
-      --cn string                    Common name (CN) of the certificate
-      --country string               Two-letter country code (C)
-      --curve string                 Elliptic curve (EC keys)
-      --email string                 E-mail address
-      --key-size int                 Key size in bits (default 2048 for RSA and DSA)
-      --key-type string              Key type: RSA, DSA, EC (default "RSA")
-      --locality string              Locality (L)
-      --org string                   Organization (O)
-      --ou string                    Organizational unit (OU)
-      --password-env string          Read the password of the SSH key file from this environment variable
-      --password-file string         Read the password of the SSH key file from this file
-      --password-stdin               Read the password of the SSH key file from stdin
-      --signature-algorithm string   Signature algorithm, e.g. SHA256/RSA (default: the tenant's)
-      --ssh-file string              Import this OpenSSH private key file instead of generating a key
-      --state string                 State (ST)
-      --update                       Replace an existing entry with the same alias
-      --valid-until string           Validity end, RFC 3339 date or time (default: one year)
+      --alias string                  Keystore alias
+      --cn string                     Common name (CN) of the certificate
+      --country string                Two-letter country code (C)
+      --curve string                  Elliptic curve (EC keys)
+      --email string                  E-mail address
+      --key-size int                  Key size in bits (default 2048 for RSA and DSA)
+      --key-type string               Key type: RSA, DSA, EC (default "RSA")
+      --locality string               Locality (L)
+      --org string                    Organization (O)
+      --ou string                     Organizational unit (OU)
+      --password-env string           Read the password of the SSH key file from this environment variable
+      --password-file string          Read the password of the SSH key file from this file
+      --password-stdin[=true|false]   Read the password of the SSH key file from stdin
+      --signature-algorithm string    Signature algorithm, e.g. SHA256/RSA (default: the tenant's)
+      --ssh-file string               Import this OpenSSH private key file instead of generating a key
+      --state string                  State (ST)
+      --update[=true|false]           Replace an existing entry with the same alias
+      --valid-until string            Validity end, RFC 3339 date or time (default: one year)
 ```
 
 **Examples:**
@@ -2030,9 +2030,9 @@ Import a certificate (PEM or DER) into the tenant keystore
 **Flags:**
 
 ```
-      --alias string   Keystore alias
-      --file string    Certificate file (PEM or DER)
-      --update         Replace an existing entry with the same alias
+      --alias string          Keystore alias
+      --file string           Certificate file (PEM or DER)
+      --update[=true|false]   Replace an existing entry with the same alias
 ```
 
 **Examples:**
@@ -2050,9 +2050,9 @@ List keystore entries with remaining validity
 **Flags:**
 
 ```
-      --expiring-within string   Flag entries expiring within this period (e.g. 30d, 720h)
-      --fail-on-expiry           Exit with code 5 if an entry is expired or expiring
-      --keystore string          Keystore: system, backup_admin_system, KeyRenewal, KeyHistory (default "system")
+      --expiring-within string        Flag entries expiring within this period (e.g. 30d, 720h)
+      --fail-on-expiry[=true|false]   Exit with code 5 if an entry is expired or expiring
+      --keystore string               Keystore: system, backup_admin_system, KeyRenewal, KeyHistory (default "system")
 ```
 
 **Examples:**
@@ -2136,23 +2136,23 @@ removes content modifiers that do nothing). Review the diff, raise the versions
 **Flags:**
 
 ```
-      --artifact strings       Only report these artifacts (names or patterns)
-      --baseline string        Known findings; --fail-on counts only new ones (config: lint.baseline) (default ".cpi/lint-baseline.json")
-      --changed                Only report artifacts changed in Git since --since (committed, uncommitted, untracked)
-      --components string      Component catalogue of the target tenant, used when it exists (config: lint.components) (default ".cpi/components.json")
-      --configure string       Configure file or folder for the configure-* rules (default: repository.configure of the rules file) (config: lint.configure)
-      --deploy-config string   Deploy config for the deployment-copies and flow-without-deployment rules (default: orchestrator.deployConfig, then repository.deployConfig of the rules file)
-      --dir string             Content tree (default: packages if it exists, else the current directory) (config: lint.dir)
-      --dry-run                With --fix: only list the changes
-      --fail-on string         Exit with code 5 when a new finding has at least this severity: info, warning, error (config: lint.failOn)
-      --fix                    Apply the fixes to the local files
-      --fix-rules strings      Rules to fix (default: duplicate-script, use-script-collection, unused-script, unconnected-step, missing-flow-reference, incomplete-script-step; all: every fixable rule)
-      --list-rules             List the rules
-      --min-severity string    Do not report findings below this severity (default "info")
-      --package strings        Only report these packages (names or patterns)
-      --rules string           Rules file: severities, thresholds, script collection names (config: lint.rules) (default ".cpi/lint.yaml")
-      --since string           Git ref for --changed (e.g. origin/main in a pull request) (default "HEAD")
-      --update-baseline        Record the current findings as known
+      --artifact strings               Only report these artifacts (names or patterns)
+      --baseline string                Known findings; --fail-on counts only new ones (config: lint.baseline) (default ".cpi/lint-baseline.json")
+      --changed[=true|false]           Only report artifacts changed in Git since --since (committed, uncommitted, untracked)
+      --components string              Component catalogue of the target tenant, used when it exists (config: lint.components) (default ".cpi/components.json")
+      --configure string               Configure file or folder for the configure-* rules (default: repository.configure of the rules file) (config: lint.configure)
+      --deploy-config string           Deploy config for the deployment-copies and flow-without-deployment rules (default: orchestrator.deployConfig, then repository.deployConfig of the rules file)
+      --dir string                     Content tree (default: packages if it exists, else the current directory) (config: lint.dir)
+      --dry-run[=true|false]           With --fix: only list the changes
+      --fail-on string                 Exit with code 5 when a new finding has at least this severity: info, warning, error (config: lint.failOn)
+      --fix[=true|false]               Apply the fixes to the local files
+      --fix-rules strings              Rules to fix (default: duplicate-script, use-script-collection, unused-script, unconnected-step, missing-flow-reference, incomplete-script-step; all: every fixable rule)
+      --list-rules[=true|false]        List the rules
+      --min-severity string            Do not report findings below this severity (default "info")
+      --package strings                Only report these packages (names or patterns)
+      --rules string                   Rules file: severities, thresholds, script collection names (config: lint.rules) (default ".cpi/lint.yaml")
+      --since string                   Git ref for --changed (e.g. origin/main in a pull request) (default "HEAD")
+      --update-baseline[=true|false]   Record the current findings as known
 ```
 
 **Examples:**
@@ -2207,8 +2207,8 @@ Remove the edit lock of an artifact (requires --confirm)
 **Flags:**
 
 ```
-      --artifact-id string   Artifact to unlock
-      --confirm              Confirm: the editor holding the lock loses unsaved changes
+      --artifact-id string     Artifact to unlock
+      --confirm[=true|false]   Confirm: the editor holding the lock loses unsaved changes
 ```
 
 ## log-files archive
@@ -2270,7 +2270,7 @@ Statuses: COMPLETED, PROCESSING, RETRY, ESCALATED, FAILED, CANCELLED, DISCARDED,
       --application-message-id string   Application message ID
       --artifact-id string              Integration flow ID
       --correlation-id string           Correlation ID
-      --errors                          Include the error text of failed messages
+      --errors[=true|false]             Include the error text of failed messages
       --header string                   Only messages with this custom header property, name=value (as 'logs search'; tenants without the custom header search are scanned: needs --artifact-id or --package-id, and --since)
       --package-id string               Messages of all integration flows of this package (needs --since)
       --since string                    Messages that ended after this time (duration like 1h or RFC 3339)
@@ -2437,14 +2437,14 @@ result. Tenants without that entity set are scanned instead, which needs
 **Flags:**
 
 ```
-      --artifact-id string   Only messages of this integration flow
-      --errors               Include the error text of failed messages
-      --header string        Custom header property, name=value
-      --package-id string    Only messages of this package's integration flows
-      --since string         Only messages that ended after this time (duration like 1h or RFC 3339)
-      --status strings       Only these statuses, e.g. FAILED,RETRY
-      --top int              Maximum number of messages (max 200) (default 20)
-      --until string         Only messages that started before this time
+      --artifact-id string    Only messages of this integration flow
+      --errors[=true|false]   Include the error text of failed messages
+      --header string         Custom header property, name=value
+      --package-id string     Only messages of this package's integration flows
+      --since string          Only messages that ended after this time (duration like 1h or RFC 3339)
+      --status strings        Only these statuses, e.g. FAILED,RETRY
+      --top int               Maximum number of messages (max 200) (default 20)
+      --until string          Only messages that started before this time
 ```
 
 **Examples:**
@@ -2463,8 +2463,8 @@ Show the processing steps of a message and the step that failed
 **Flags:**
 
 ```
-      --message-guid string   Message GUID
-      --properties            Include the properties of each step (e.g. adapter addresses)
+      --message-guid string       Message GUID
+      --properties[=true|false]   Include the properties of each step (e.g. adapter addresses)
 ```
 
 ## logs summary
@@ -2603,7 +2603,7 @@ patch is made against). stderr gets the counts per detector, never a value.
 
 ```
       --detector stringArray   Only these built-in detectors (repeatable; default all, or those of --mask-config)
-      --lines                  Mask line by line and keep the layout (unmasked lines stay byte for byte)
+      --lines[=true|false]     Mask line by line and keep the layout (unmasked lines stay byte for byte)
       --name stringArray       Also mask values under names matching this regex (repeatable)
       --rule stringArray       A rule: path://Customer/Name or regex:<expression> (repeatable)
 ```
@@ -2660,10 +2660,10 @@ downloads.
 **Flags:**
 
 ```
-      --artifact strings   Only these artifacts (IDs or patterns)
-      --differences        Only artifacts whose versions differ
-      --dir string         Content tree with the Git versions (default: packages if it exists)
-      --package strings    Only these packages (IDs or patterns)
+      --artifact strings           Only these artifacts (IDs or patterns)
+      --differences[=true|false]   Only artifacts whose versions differ
+      --dir string                 Content tree with the Git versions (default: packages if it exists)
+      --package strings            Only these packages (IDs or patterns)
 ```
 
 **Examples:**
@@ -2744,37 +2744,37 @@ CPICTL_* environment variables.
 **Flags:**
 
 ```
-      --all-tools                           List every tool from the start (about 26,000 tokens per turn), for clients that do not reload the tool list on tools/list_changed. Default: the core tools, the rest on demand (enable_toolset)
+      --all-tools[=true|false]              List every tool from the start (about 26,000 tokens per turn), for clients that do not reload the tool list on tools/list_changed. Default: the core tools, the rest on demand (enable_toolset)
       --branch-policy string                Policy file (YAML or JSON): tools that change the tenant are refused while a repository under --root is on a read-only branch (off without it)
       --cache-ttl int                       Seconds list_packages and list_artifacts results are reused (0: no cache); any tool that changes the tenant clears them (default 60)
       --disable-tools strings               Do not offer these tools (names or patterns); wins over --tools
-      --dynamic-toolsets                    List only help, doctor, list_toolsets and enable_toolset at the start; the agent enables the toolsets it needs (the client must support tools/list_changed). --toolset then names the toolsets enabled at the start. The listing is not an access limit: tools the server offers can be called before their toolset is enabled; limit access with --mode, --tools, --read-only or an access scope
-      --full-results                        Return results as the CLI prints them: no lean fields, empty values and columns (payloads are still stored and shown by reference)
+      --dynamic-toolsets[=true|false]       List only help, doctor, list_toolsets and enable_toolset at the start; the agent enables the toolsets it needs (the client must support tools/list_changed). --toolset then names the toolsets enabled at the start. The listing is not an access limit: tools the server offers can be called before their toolset is enabled; limit access with --mode, --tools, --read-only or an access scope
+      --full-results[=true|false]           Return results as the CLI prints them: no lean fields, empty values and columns (payloads are still stored and shown by reference)
       --graph stringArray                   Also read this graph file (repeatable; read-only, may be outside --root, e.g. a shared catalogue of every team's content): the graph tools search and connect the local graph and these, the local graph winning for the nodes it has; each node says which graph it came from
       --loop-max-deploys int                Highest max_deploys loop_start accepts (0: no cap); also lowers the default
       --loop-max-iterations int             Highest max_iterations loop_start accepts (0: no cap); also lowers the default
       --loop-max-minutes int                Highest wall_clock_minutes loop_start accepts (0: no cap); also lowers the default
       --loop-max-same-errors int            Highest same_error_limit loop_start accepts (0: no cap); also lowers the default
-      --loop-required                       Refuse tools that change the tenant or trigger processing (errorCategory loop_required) while no loop is open (loop_start)
+      --loop-required[=true|false]          Refuse tools that change the tenant or trigger processing (errorCategory loop_required) while no loop is open (loop_start)
       --mask-pattern stringArray            Also mask the values of names (headers, properties, attributes, parameters) matching this regular expression (case-insensitive; repeatable)
       --masking-control string              How far the MCP client may change masking with set_masking: tighten (only more masking, the default), full (everything; for a client that keeps the tool from its agent, e.g. CPI Studio or the gateway), fixed (no changes) (default "tighten")
       --max-checks int                      Default maximum number of deploy/undeploy status checks (default 30)
       --mode string                         Preset: discover (read-only), operate (read tools + set_log_level), develop (all tools, no pd_deploy full_sync), full (all tools, no restrictions)
       --opt-in strings                      Also offer these opt-in tools (exact names: unlock_artifact, delete_*), without limiting the other tools as --tools does
       --poll-interval int                   Default seconds between deploy/undeploy status checks (default 10)
-      --read-only                           Offer only tools that do not change the tenant or trigger processing
-      --redact-payloads                     Withhold message bodies (test message responses, attachments, message store entries, trace payloads, data store entries, variables) and message error texts, and mask business keys (default on; see --send-payloads) (default true)
+      --read-only[=true|false]              Offer only tools that do not change the tenant or trigger processing
+      --redact-payloads[=true|false]        Withhold message bodies (test message responses, attachments, message store entries, trace payloads, data store entries, variables) and message error texts, and mask business keys (default on; see --send-payloads) (default true)
       --root string                         Directory that local paths of tool calls are confined to (default ".")
       --runtime-oauth-clientid string       OAuth client ID for runtime endpoints (default: the API credentials)
       --runtime-oauth-clientsecret string   OAuth client secret for runtime endpoints
       --runtime-oauth-host string           OAuth token server host for runtime endpoints (default: --oauth-host)
       --runtime-password string             Password for Basic Auth on runtime endpoints
       --runtime-userid string               User ID for Basic Auth on runtime endpoints
-      --send-payloads                       Send message bodies and error texts to the client (masked by the value masker): turns --redact-payloads off
-      --structured-content                  Also send each result as structuredContent, in the verbose envelope (for SDK clients that read it)
+      --send-payloads[=true|false]          Send message bodies and error texts to the client (masked by the value masker): turns --redact-payloads off
+      --structured-content[=true|false]     Also send each result as structuredContent, in the verbose envelope (for SDK clients that read it)
       --tools strings                       Offer only these tools (names or patterns such as list_*)
       --toolset strings                     Offer only the tools of these tasks: build, improve, inspect, monitor, partner-directory, promote, security, test (combined with --tools; the mode still applies)
-      --verbose-results                     Return every result in the envelope {ok, exitCode, durationMs, result} (default: the result alone; errors as {errorCategory, error, exitCode})
+      --verbose-results[=true|false]        Return every result in the envelope {ok, exitCode, durationMs, result} (default: the result alone; errors as {errorCategory, error, exitCode})
       --versioning string                   Versions: manifest (Bundle-Version of the repository, downgrade guard on), keep (the tenant's versions, guard off) or tenant-bump (max(designtime, runtime)+1); env CPICTL_VERSIONING, set it per pipeline/branch (docs/versioning.md)
 ```
 
@@ -2858,7 +2858,7 @@ SSL_CERT_FILE.
       --seed string                    Content: demo or empty (default "demo")
       --seed-dir string                Landscape directory to load instead of --seed (landscape.yaml + packages/)
       --tier string                    Tier of the landscape (demo: dev, test, prod) (default "dev")
-      --tls                            Serve HTTPS with a generated certificate (for access from other containers)
+      --tls[=true|false]               Serve HTTPS with a generated certificate (for access from other containers)
       --tls-hosts strings              Host names and IPs of the generated certificate (default [localhost,127.0.0.1])
 ```
 
@@ -2924,30 +2924,30 @@ Configuration:
 **Flags:**
 
 ```
-      --artifact-filter string     Comma-separated artifacts to include: artifact IDs, artifact folders or source IDs (a folder or source ID selects every ID deployed from it) (config: orchestrator.artifactFilter)
-      --config-pattern string      File pattern for config files in folders (config: orchestrator.configPattern) (default "*.y*ml")
-      --defer-deploy               Do not deploy: add the deployments to the pending file for one 'cpictl deploy --pending' at the end
-  -c, --deploy-config string       Path to deployment config file/folder/URL (config: orchestrator.deployConfig)
-      --deploy-delay int           Seconds between deployment status checks (config: orchestrator.deployDelaySeconds) (default 10)
-      --deploy-only                Only deploy artifacts, don't update
-      --deploy-retries int         Deprecated, use --deploy-timeout: status checks per artifact; when set without --deploy-timeout, the timeout is retries × delay (config: orchestrator.deployRetries) (default 30)
-      --deploy-timeout string      How long to wait for all deployments of the run together, e.g. 15m (default 10m; config: orchestrator.deployTimeout)
-  -p, --deployment-prefix string   Deployment prefix for package/artifact IDs (config: orchestrator.deploymentPrefix)
-      --draft-handling string      Artifacts in draft on the tenant (someone edits them in the Web UI): SKIP (not uploaded, not deployed, reported) or ERROR (the run fails) (config: orchestrator.draftHandling) (default "SKIP")
-      --fail-on-draft              Same as --draft-handling ERROR
-      --keep-temp                  Keep temporary directory after execution (config: orchestrator.keepTemp)
-      --merge-configs              Merge multiple configs into single deployment (config: orchestrator.mergeConfigs)
-      --package-filter string      Comma-separated list of packages to include (config: orchestrator.packageFilter)
-  -d, --packages-dir string        Directory containing packages (config: orchestrator.packagesDir)
-      --parallel int               Artifacts uploaded at the same time, across all packages (config: orchestrator.parallel) (default 8)
-      --parallel-deployments int   Deployments at the same time per package (config: orchestrator.parallelDeployments) (default 5)
-      --pending-file string        Pending deployments file (default: .cpi/pending-deploy.json)
-      --plan                       Only show what would be uploaded and deployed, and why; nothing is written to the tenant
-      --snapshot-state string      Snapshot state of the target tenant (written by snapshot) used instead of downloading artifacts for the comparison (config: orchestrator.snapshotState; default: .cpi/snapshot-state.json in the current directory or above --packages-dir; "off": always download)
-      --update                     Update and deploy artifacts
-      --update-only                Only update artifacts, don't deploy
-      --verify-download            Download every existing artifact for the comparison, even when the snapshot state covers it (config: orchestrator.verifyDownload)
-      --versioning string          Versions: manifest (Bundle-Version of the repository, downgrade guard on), keep (the tenant's versions, guard off) or tenant-bump (max(designtime, runtime)+1); env CPICTL_VERSIONING, set it per pipeline/branch (docs/versioning.md)
+      --artifact-filter string         Comma-separated artifacts to include: artifact IDs, artifact folders or source IDs (a folder or source ID selects every ID deployed from it) (config: orchestrator.artifactFilter)
+      --config-pattern string          File pattern for config files in folders (config: orchestrator.configPattern) (default "*.y*ml")
+      --defer-deploy[=true|false]      Do not deploy: add the deployments to the pending file for one 'cpictl deploy --pending' at the end
+  -c, --deploy-config string           Path to deployment config file/folder/URL (config: orchestrator.deployConfig)
+      --deploy-delay int               Seconds between deployment status checks (config: orchestrator.deployDelaySeconds) (default 10)
+      --deploy-only[=true|false]       Only deploy artifacts, don't update
+      --deploy-retries int             Deprecated, use --deploy-timeout: status checks per artifact; when set without --deploy-timeout, the timeout is retries × delay (config: orchestrator.deployRetries) (default 30)
+      --deploy-timeout string          How long to wait for all deployments of the run together, e.g. 15m (default 10m; config: orchestrator.deployTimeout)
+  -p, --deployment-prefix string       Deployment prefix for package/artifact IDs (config: orchestrator.deploymentPrefix)
+      --draft-handling string          Artifacts in draft on the tenant (someone edits them in the Web UI): SKIP (not uploaded, not deployed, reported) or ERROR (the run fails) (config: orchestrator.draftHandling) (default "SKIP")
+      --fail-on-draft[=true|false]     Same as --draft-handling ERROR
+      --keep-temp[=true|false]         Keep temporary directory after execution (config: orchestrator.keepTemp)
+      --merge-configs[=true|false]     Merge multiple configs into single deployment (config: orchestrator.mergeConfigs)
+      --package-filter string          Comma-separated list of packages to include (config: orchestrator.packageFilter)
+  -d, --packages-dir string            Directory containing packages (config: orchestrator.packagesDir)
+      --parallel int                   Artifacts uploaded at the same time, across all packages (config: orchestrator.parallel) (default 8)
+      --parallel-deployments int       Deployments at the same time per package (config: orchestrator.parallelDeployments) (default 5)
+      --pending-file string            Pending deployments file (default: .cpi/pending-deploy.json)
+      --plan[=true|false]              Only show what would be uploaded and deployed, and why; nothing is written to the tenant
+      --snapshot-state string          Snapshot state of the target tenant (written by snapshot) used instead of downloading artifacts for the comparison (config: orchestrator.snapshotState; default: .cpi/snapshot-state.json in the current directory or above --packages-dir; "off": always download)
+      --update[=true|false]            Update and deploy artifacts
+      --update-only[=true|false]       Only update artifacts, don't deploy
+      --verify-download[=true|false]   Download every existing artifact for the comparison, even when the snapshot state covers it (config: orchestrator.verifyDownload)
+      --versioning string              Versions: manifest (Bundle-Version of the repository, downgrade guard on), keep (the tenant's versions, guard off) or tenant-bump (max(designtime, runtime)+1); env CPICTL_VERSIONING, set it per pipeline/branch (docs/versioning.md)
 ```
 
 **Examples:**
@@ -3023,10 +3023,10 @@ Set parameters of an integration flow (deploy afterwards to activate)
 **Flags:**
 
 ```
-      --artifact-id string   Integration flow ID
-      --dry-run              Show what would change without writing
-      --param stringArray    Parameter as key=value (repeatable)
-      --version string       Designtime version (default "active")
+      --artifact-id string     Integration flow ID
+      --dry-run[=true|false]   Show what would change without writing
+      --param stringArray      Parameter as key=value (repeatable)
+      --version string         Designtime version (default "active")
 ```
 
 **Examples:**
@@ -3073,10 +3073,10 @@ Delete an alternative partner (requires --confirm)
 **Flags:**
 
 ```
-      --agency string   Agency
-      --confirm         Confirm the deletion
-      --id string       Identifier in the scheme
-      --scheme string   Scheme
+      --agency string          Agency
+      --confirm[=true|false]   Confirm the deletion
+      --id string              Identifier in the scheme
+      --scheme string          Scheme
 ```
 
 ## pd alternative-partners list
@@ -3117,8 +3117,8 @@ Remove an authorized user (requires --confirm)
 **Flags:**
 
 ```
-      --confirm       Confirm the deletion
-      --user string   User
+      --confirm[=true|false]   Confirm the deletion
+      --user string            User
 ```
 
 ## pd authorized-users list
@@ -3162,12 +3162,12 @@ See docs/partner-directory.md for the file format and full sync safety rules.
 **Flags:**
 
 ```
-      --dry-run                 Show what would be changed without making changes
-      --full-sync               Delete remote parameters not present locally (local is source of truth)
-      --keys strings            Deploy only these parameters, PID:ID (create or update, never delete; not with --full-sync)
-      --pids strings            Comma separated list of Partner IDs to deploy (e.g., 'PID1,PID2')
-      --replace                 Replace existing values (false = add only missing values) (default true)
-      --resources-path string   Path to partner directory parameters (default "./partner-directory")
+      --dry-run[=true|false]     Show what would be changed without making changes
+      --full-sync[=true|false]   Delete remote parameters not present locally (local is source of truth)
+      --keys strings             Deploy only these parameters, PID:ID (create or update, never delete; not with --full-sync)
+      --pids strings             Comma separated list of Partner IDs to deploy (e.g., 'PID1,PID2')
+      --replace[=true|false]     Replace existing values (false = add only missing values) (default true)
+      --resources-path string    Path to partner directory parameters (default "./partner-directory")
 ```
 
 **Examples:**
@@ -3251,13 +3251,13 @@ Show the Partner Directory parameters of a partner ID on the tenant
 **Flags:**
 
 ```
-      --content            Include binary content
-      --inspect            Inspect binaries: detected type, gz/zlib content, zip entries, certificates
-      --key strings        Only these parameter IDs (repeatable)
-      --max-bytes int      Maximum bytes returned in the JSON result (default 65536; 0 with --out: unlimited)
-      --out string         Write the content to this file instead of stdout / the JSON result
-      --pid string         Partner ID
-      --zip-entry string   With --inspect: read and inspect this zip entry
+      --content[=true|false]   Include binary content
+      --inspect[=true|false]   Inspect binaries: detected type, gz/zlib content, zip entries, certificates
+      --key strings            Only these parameter IDs (repeatable)
+      --max-bytes int          Maximum bytes returned in the JSON result (default 65536; 0 with --out: unlimited)
+      --out string             Write the content to this file instead of stdout / the JSON result
+      --pid string             Partner ID
+      --zip-entry string       With --inspect: read and inspect this zip entry
 ```
 
 **Examples:**
@@ -3284,8 +3284,8 @@ not downloaded; --sizes reads the binaries to add their total size.
 **Flags:**
 
 ```
-      --pid string   Only partner IDs containing this text
-      --sizes        Read the binary values to report their total size
+      --pid string           Only partner IDs containing this text
+      --sizes[=true|false]   Read the binary values to report their total size
 ```
 
 **Examples:**
@@ -3324,7 +3324,7 @@ See docs/partner-directory.md for the file format and full sync safety rules.
 
 ```
       --pids strings            Comma separated list of Partner IDs to snapshot (e.g., 'PID1,PID2')
-      --replace                 Replace existing values (false = add only missing values) (default true)
+      --replace[=true|false]    Replace existing values (false = add only missing values) (default true)
       --resources-path string   Path to save partner directory parameters (default "./partner-directory")
 ```
 
@@ -3369,8 +3369,8 @@ current keyring first and merge locally (e.g. gpg --import, --export).
 **Flags:**
 
 ```
-      --confirm       Confirm replacing the public keyring
-      --file string   Keyring file
+      --confirm[=true|false]   Confirm replacing the public keyring
+      --file string            Keyring file
 ```
 
 **Examples:**
@@ -3433,15 +3433,15 @@ in with cpictl auth login.
 **Flags:**
 
 ```
-      --force                    Replace an existing profile
+      --force[=true|false]       Replace an existing profile
       --gateway string           A cpictl gateway URL (…/t/<SAP tenant>) instead of a SAP key
       --login-client-id string   Gateway sign-in: client ID of cpictl's app registration
       --login-scope string       Gateway sign-in: the gateway's API scope
       --login-tenant-id string   Gateway sign-in: Entra tenant ID
-      --no-check                 Store the profile without checking the keys
+      --no-check[=true|false]    Store the profile without checking the keys
       --runtime-key string       Service key file (JSON) of plan "integration-flow", for test messages
       --service-key string       Service key file (JSON) of plan "api"
-      --use                      Make it the active profile
+      --use[=true|false]         Make it the active profile
 ```
 
 **Examples:**
@@ -3474,7 +3474,7 @@ Delete a profile with its keychain secrets and its gateway sign-in (requires --c
 **Flags:**
 
 ```
-      --confirm   Confirm deleting the profile
+      --confirm[=true|false]   Confirm deleting the profile
 ```
 
 ## profile show
@@ -3550,8 +3550,8 @@ the flow is not on the Cloud Integration runtime.
 **Flags:**
 
 ```
-      --artifacts        Also list the artifacts deployed on each runtime
-      --runtime string   Only this runtime (ID from the list, e.g. integrationcell); implies --artifacts
+      --artifacts[=true|false]   Also list the artifacts deployed on each runtime
+      --runtime string           Only this runtime (ID from the list, e.g. integrationcell); implies --artifacts
 ```
 
 **Examples:**
@@ -3590,9 +3590,9 @@ retried at the next interval; an authentication error ends it.
 
 ```
       --artifacts strings            Only these artifact IDs (patterns with *)
-      --cells                        Also watch integration cells (Web UI runtime list: more requests per interval)
+      --cells[=true|false]           Also watch integration cells (Web UI runtime list: more requests per interval)
       --duration duration            Stop after this time (default: until stopped)
-      --initial                      First report every deployed artifact (event type present)
+      --initial[=true|false]         First report every deployed artifact (event type present)
       --interval duration            Time between two reads of the runtime (default 10s)
       --webhook string               POST every event as JSON to this URL (https; http only for localhost)
       --webhook-header stringArray   Extra request header for the webhook, "Name: value" (repeatable)
@@ -3656,8 +3656,8 @@ comments end silently with 0. The cpi plugin installs this hook.
 **Flags:**
 
 ```
-      --fail   Exit with code 5 when a script's comments are incomplete
-      --hook   Run as a Claude Code PostToolUse hook (JSON on standard input)
+      --fail[=true|false]   Exit with code 5 when a script's comments are incomplete
+      --hook[=true|false]   Run as a Claude Code PostToolUse hook (JSON on standard input)
 ```
 
 **Examples:**
@@ -3761,7 +3761,7 @@ says otherwise).
       --idoc string                         Send this IDoc XML file ('-' for stdin) to the flow's IDoc sender
       --key string                          OData entity key as written in the parentheses, e.g. "'4711'" or OrderNo='4711',Item=10
       --method string                       HTTP method (default POST)
-      --no-trace                            Do not send a W3C traceparent header (by default one is generated unless --header traceparent=... is given; its traceId is in the result)
+      --no-trace[=true|false]               Do not send a W3C traceparent header (by default one is generated unless --header traceparent=... is given; its traceId is in the result)
       --odata-method string                 OData request to the flow's OData sender: GET (default with --entity-set), POST, PUT, PATCH or DELETE
       --path string                         Sub-path and query appended to the flow's endpoint, for senders that route on the path (e.g. test: .../cxf/out/test)
       --process-direct string               Send through the test harness flow to this ProcessDirect address (flows without an HTTP sender)
@@ -3832,8 +3832,8 @@ them. Run it again after updating cpictl.
 **Flags:**
 
 ```
-      --agent string   Agent whose skill folder to use: agents, claude, codex, cursor, gemini, opencode (default "agents")
-      --user           Install into your home directory instead of a repository
+      --agent string        Agent whose skill folder to use: agents, claude, codex, cursor, gemini, opencode (default "agents")
+      --user[=true|false]   Install into your home directory instead of a repository
 ```
 
 **Examples:**
@@ -3882,24 +3882,24 @@ Configuration:
 **Flags:**
 
 ```
-      --deploy-config string        Deploy config file or folder of the orchestrator: its deployment copies are not written (config: snapshot.deployConfig, else orchestrator.deployConfig)
-      --deployment-prefix strings   Additional deployment prefixes whose copies are not written (the deploy config's deploymentPrefix always counts)
-      --draft-handling string       Handling when artifact is in draft version. Allowed values: SKIP, ADD, ERROR (config: snapshot.draftHandling) (default "SKIP")
-      --dry-run                     Only report per artifact what the snapshot would do (new, changed, deleted, unchanged, local-modified, local-only, derived, draft); writes no files and no state
-      --fail-on-local-modified      Exit with code 5 when an artifact is local-modified (for CI)
-      --git-commit-changed-only     Commit only the artifact folders, package files and state file this snapshot changed (default: every change below --dir-git-repo) (config: snapshot.gitCommitChangedOnly)
-      --git-commit-email string     Author email of the commit (config: snapshot.gitCommitEmail) (default "41898282+github-actions[bot]@users.noreply.github.com")
-      --git-commit-msg string       Message used in commit (config: snapshot.gitCommitMsg) (default "Tenant snapshot of <current time>")
-      --git-commit-user string      Author name of the commit (config: snapshot.gitCommitUser) (default "github-actions[bot]")
-      --git-skip-commit             Skip committing changes to Git repository (config: snapshot.gitSkipCommit)
-      --include-derived             Write deployment copies like any other artifact (ignore the deploy config)
-      --incremental                 Skip the download of artifacts whose version, ModifiedAt, configured parameters and local copy did not change since the last snapshot (config: snapshot.incremental)
-      --keep-orphan-parameters      Write parameters.prop keys that parameters.propdef no longer declares (values the tenant keeps after a parameter was renamed or removed); they are reported either way (config: snapshot.keepOrphanParameters)
-      --overwrite-local             Overwrite artifacts with local edits since the last snapshot (default: skip them as local-modified)
-      --parallel int                Artifacts downloaded at the same time, across all packages (config: snapshot.parallel) (default 8)
-      --prune                       Remove local artifact folders of artifacts and packages deleted on the tenant, and local folders of derived copies (never when edited locally)
-      --state-file string           State of the last snapshot (default: <dir-git-repo>/.cpi/snapshot-state.json, committed with the snapshot) (config: snapshot.stateFile)
-      --sync-package-details        Sync details of Integration Packages (config: snapshot.syncPackageDetails) (default true)
+      --deploy-config string                   Deploy config file or folder of the orchestrator: its deployment copies are not written (config: snapshot.deployConfig, else orchestrator.deployConfig)
+      --deployment-prefix strings              Additional deployment prefixes whose copies are not written (the deploy config's deploymentPrefix always counts)
+      --draft-handling string                  Handling when artifact is in draft version. Allowed values: SKIP, ADD, ERROR (config: snapshot.draftHandling) (default "SKIP")
+      --dry-run[=true|false]                   Only report per artifact what the snapshot would do (new, changed, deleted, unchanged, local-modified, local-only, derived, draft); writes no files and no state
+      --fail-on-local-modified[=true|false]    Exit with code 5 when an artifact is local-modified (for CI)
+      --git-commit-changed-only[=true|false]   Commit only the artifact folders, package files and state file this snapshot changed (default: every change below --dir-git-repo) (config: snapshot.gitCommitChangedOnly)
+      --git-commit-email string                Author email of the commit (config: snapshot.gitCommitEmail) (default "41898282+github-actions[bot]@users.noreply.github.com")
+      --git-commit-msg string                  Message used in commit (config: snapshot.gitCommitMsg) (default "Tenant snapshot of <current time>")
+      --git-commit-user string                 Author name of the commit (config: snapshot.gitCommitUser) (default "github-actions[bot]")
+      --git-skip-commit[=true|false]           Skip committing changes to Git repository (config: snapshot.gitSkipCommit)
+      --include-derived[=true|false]           Write deployment copies like any other artifact (ignore the deploy config)
+      --incremental[=true|false]               Skip the download of artifacts whose version, ModifiedAt, configured parameters and local copy did not change since the last snapshot (config: snapshot.incremental)
+      --keep-orphan-parameters[=true|false]    Write parameters.prop keys that parameters.propdef no longer declares (values the tenant keeps after a parameter was renamed or removed); they are reported either way (config: snapshot.keepOrphanParameters)
+      --overwrite-local[=true|false]           Overwrite artifacts with local edits since the last snapshot (default: skip them as local-modified)
+      --parallel int                           Artifacts downloaded at the same time, across all packages (config: snapshot.parallel) (default 8)
+      --prune[=true|false]                     Remove local artifact folders of artifacts and packages deleted on the tenant, and local folders of derived copies (never when edited locally)
+      --state-file string                      State of the last snapshot (default: <dir-git-repo>/.cpi/snapshot-state.json, committed with the snapshot) (config: snapshot.stateFile)
+      --sync-package-details[=true|false]      Sync details of Integration Packages (config: snapshot.syncPackageDetails) (default true)
 ```
 
 ## snapshot restore
@@ -3940,9 +3940,9 @@ when it reaches 1 MiB. CPICTL_STATS=off turns recording off; --reset deletes the
 **Flags:**
 
 ```
-      --reset           Delete the statistics file
-      --since string    Only runs in this period, e.g. 24h or 7d
-      --source string   Only cli or mcp
+      --reset[=true|false]   Delete the statistics file
+      --since string         Only runs in this period, e.g. 24h or 7d
+      --source string        Only cli or mcp
 ```
 
 **Examples:**
@@ -3997,12 +3997,12 @@ Configuration:
 **Flags:**
 
 ```
-      --dir-naming-type string          Name artifact directory by ID or Name. Allowed values: ID, NAME (config: sync.dirNamingType) (default "ID")
-      --draft-handling string           Handling when artifact is in draft version. Allowed values: SKIP, ADD, ERROR (config: sync.draftHandling) (default "SKIP")
-      --package-id string               ID of Integration Package (config: sync.packageId)
-      --script-collection-map strings   Comma-separated source-target ID pairs for converting script collection references during sync (config: sync.scriptCollectionMap)
-      --sync-package-details            Sync details of Integration Package (config: sync.syncPackageDetails)
-      --versioning string               Versions: manifest (Bundle-Version of the repository, downgrade guard on), keep (the tenant's versions, guard off) or tenant-bump (max(designtime, runtime)+1); env CPICTL_VERSIONING, set it per pipeline/branch (docs/versioning.md)
+      --dir-naming-type string              Name artifact directory by ID or Name. Allowed values: ID, NAME (config: sync.dirNamingType) (default "ID")
+      --draft-handling string               Handling when artifact is in draft version. Allowed values: SKIP, ADD, ERROR (config: sync.draftHandling) (default "SKIP")
+      --package-id string                   ID of Integration Package (config: sync.packageId)
+      --script-collection-map strings       Comma-separated source-target ID pairs for converting script collection references during sync (config: sync.scriptCollectionMap)
+      --sync-package-details[=true|false]   Sync details of Integration Package (config: sync.syncPackageDetails)
+      --versioning string                   Versions: manifest (Bundle-Version of the repository, downgrade guard on), keep (the tenant's versions, guard off) or tenant-bump (max(designtime, runtime)+1); env CPICTL_VERSIONING, set it per pipeline/branch (docs/versioning.md)
 ```
 
 ## sync apiproduct
@@ -4058,8 +4058,8 @@ Switch on archiving of message processing logs (requires --confirm; the API cann
 **Flags:**
 
 ```
-      --confirm   Confirm the change
-      --on        Switch on
+      --confirm[=true|false]   Confirm the change
+      --on[=true|false]        Switch on
 ```
 
 ## tenant-settings external-logging
@@ -4071,9 +4071,9 @@ Switch external logging of message processing logs (requires --confirm)
 **Flags:**
 
 ```
-      --confirm   Confirm the change
-      --off       Switch off
-      --on        Switch on
+      --confirm[=true|false]   Confirm the change
+      --off[=true|false]       Switch off
+      --on[=true|false]        Switch on
 ```
 
 ## test
@@ -4148,7 +4148,7 @@ be run; otherwise the cause of the cases that could not be run (2 usage, 3 auth,
 **Flags:**
 
 ```
-      --apply-config                        Set each flow's config.yaml values, redeploy, run its cases, then restore the previous values and redeploy
+      --apply-config[=true|false]           Set each flow's config.yaml values, redeploy, run its cases, then restore the previous values and redeploy
       --case strings                        Only these cases (file name without .yaml, or Flow/case; patterns allowed; repeatable)
       --dir string                          Directory of the test cases (<dir>/<FlowId>/<case>.yaml) (default ".cpi/tests")
       --flow strings                        Only the cases of these flows (names or patterns such as Orders_*; repeatable)
@@ -4197,11 +4197,11 @@ Nothing is sent to the tenant. Exit code 5 when a test failed.
 **Flags:**
 
 ```
-      --command string   Test command (default ./gradlew test, or gradle test without a wrapper)
-      --content string   Content tree with the script collections (default <project>/packages)
-      --no-run           Only read the reports of an earlier run
-      --project string   Project root: the folder with .cpi and the Gradle build (default ".")
-      --rules string     Lint configuration with scriptTests (relative to --project) (default ".cpi/lint.yaml")
+      --command string        Test command (default ./gradlew test, or gradle test without a wrapper)
+      --content string        Content tree with the script collections (default <project>/packages)
+      --no-run[=true|false]   Only read the reports of an earlier run
+      --project string        Project root: the folder with .cpi and the Gradle build (default ".")
+      --rules string          Lint configuration with scriptTests (relative to --project) (default ".cpi/lint.yaml")
 ```
 
 **Examples:**
@@ -4251,8 +4251,8 @@ Refused on production tiers. Exit code 5 when a case failed.
       --dir string                          Directory of the test cases (default <project>/.cpi/tests)
       --flow strings                        Only these flows, scripts (<FlowId>/<script>) or collections (patterns allowed; repeatable)
       --junit string                        Write a JUnit XML report to this file
-      --keep                                With --online: keep the generated test flows deployed
-      --online                              Run on the tenant's runtime: a generated test flow per script and function, deployed for the run
+      --keep[=true|false]                   With --online: keep the generated test flows deployed
+      --online[=true|false]                 Run on the tenant's runtime: a generated test flow per script and function, deployed for the run
       --project string                      Project root: the folder with .cpi and the Gradle build of 'test scripts init' (default ".")
       --role string                         With --online: user role the runtime client needs to call the test flows (default ESBMessaging.send)
       --runtime-oauth-clientid string       OAuth client ID for runtime endpoints (default: the API credentials)
@@ -4290,8 +4290,8 @@ never upload them.
 **Flags:**
 
 ```
-      --force            Replace existing files
-      --project string   Project root (default ".")
+      --force[=true|false]   Replace existing files
+      --project string       Project root (default ".")
 ```
 
 **Examples:**
@@ -4393,7 +4393,7 @@ tier is prod it is refused unless --allow-production.
 
 ```
       --delay-length int      Seconds between deployment status checks (default 10)
-      --deploy                Deploy the artifacts and wait for them
+      --deploy[=true|false]   Deploy the artifacts and wait for them
       --max-check-limit int   Deployment status checks per artifact (default 30)
       --only string           Install only one tool: harness, stub or xslt (default all)
       --package string        Package of the test tooling (letters and digits only; created when missing; default: where installed tools already are, else CPICTLTesting)
@@ -4463,8 +4463,8 @@ Exit code 5 when a case failed.
       --dir string                          Directory of the test cases (XSLT cases in <dir>/pd/<PID>/<ID>/<case>.yaml) (default ".cpi/tests")
       --flow strings                        Only these parameters (<PID>/<ID>, patterns allowed; repeatable)
       --junit string                        Write a JUnit XML report to this file
-      --keep-uploads                        With --online: keep the uploaded stylesheets in the Partner Directory (PID CPICTL_Test)
-      --online                              Run on the tenant's XSLT engine through the XSLT test flow (cpictl test tools install)
+      --keep-uploads[=true|false]           With --online: keep the uploaded stylesheets in the Partner Directory (PID CPICTL_Test)
+      --online[=true|false]                 Run on the tenant's XSLT engine through the XSLT test flow (cpictl test tools install)
       --parallel int                        Cases run at the same time (default 1)
       --pd-dir string                       Partner Directory folder of pd-snapshot (the stylesheets) (default "partner-directory")
       --runtime-oauth-clientid string       OAuth client ID for runtime endpoints (default: the API credentials)
@@ -4520,15 +4520,15 @@ Check a transport against the target tenant (read only)
 **Flags:**
 
 ```
-      --allow-missing strings   Report these failures as warnings, for material someone else provides on the target: credential, keystore, pd, parameters, dependency
-      --configure string        The target tier's configure file or folder: reports parameters without a value there
-      --dir string              Source content tree (default: packages if it exists, else the current directory)
-      --expiry-days int         Warn about certificates and keys used by the artifacts that expire within this many days on the target (default 30)
-      --repo string             Git repository for git: arguments (default ".")
-      --source string           Source tenant (tenant:<profile>): its configured parameter values are compared with the target's (default: parameters.prop of --dir)
-      --target string           Target tenant: tenant (the configured one) or tenant:<profile> (default "tenant")
-      --target-dir string       The target tier's content in Git (a directory or git:<ref>[:<path>]): reports changes made on the target outside the pipeline
-      --with-deps               Add the script collections and mappings the artifacts reference
+      --allow-missing strings    Report these failures as warnings, for material someone else provides on the target: credential, keystore, pd, parameters, dependency
+      --configure string         The target tier's configure file or folder: reports parameters without a value there
+      --dir string               Source content tree (default: packages if it exists, else the current directory)
+      --expiry-days int          Warn about certificates and keys used by the artifacts that expire within this many days on the target (default 30)
+      --repo string              Git repository for git: arguments (default ".")
+      --source string            Source tenant (tenant:<profile>): its configured parameter values are compared with the target's (default: parameters.prop of --dir)
+      --target string            Target tenant: tenant (the configured one) or tenant:<profile> (default "tenant")
+      --target-dir string        The target tier's content in Git (a directory or git:<ref>[:<path>]): reports changes made on the target outside the pipeline
+      --with-deps[=true|false]   Add the script collections and mappings the artifacts reference
 ```
 
 **Examples:**
@@ -4547,11 +4547,11 @@ Copy artifact folders into another content tree (local files)
 **Flags:**
 
 ```
-      --dry-run       Only list what would be copied
-      --from string   Source content tree: a directory or git:<ref>[:<path>]
-      --repo string   Git repository for git: arguments (default ".")
-      --to string     Target content tree (directory)
-      --with-deps     Also copy the script collections and mappings the artifacts reference
+      --dry-run[=true|false]     Only list what would be copied
+      --from string              Source content tree: a directory or git:<ref>[:<path>]
+      --repo string              Git repository for git: arguments (default ".")
+      --to string                Target content tree (directory)
+      --with-deps[=true|false]   Also copy the script collections and mappings the artifacts reference
 ```
 
 **Examples:**
@@ -4570,8 +4570,8 @@ List what the selected artifacts depend on (local files)
 **Flags:**
 
 ```
-      --dir string   Content tree (default: packages if it exists, else the current directory)
-      --with-deps    Add the script collections and mappings the artifacts reference
+      --dir string               Content tree (default: packages if it exists, else the current directory)
+      --with-deps[=true|false]   Add the script collections and mappings the artifacts reference
 ```
 
 **Examples:**
@@ -4755,14 +4755,14 @@ Add a value pair or change a target value (requires --confirm)
 **Flags:**
 
 ```
-      --confirm             Confirm the change on the tenant
-      --id string           Value mapping ID
-      --src-agency string   Schema: source agency
-      --src-id string       Schema: source identifier
-      --src-value string    Source value
-      --tgt-agency string   Schema: target agency
-      --tgt-id string       Schema: target identifier
-      --tgt-value string    Target value
+      --confirm[=true|false]   Confirm the change on the tenant
+      --id string              Value mapping ID
+      --src-agency string      Schema: source agency
+      --src-id string          Schema: source identifier
+      --src-value string       Source value
+      --tgt-agency string      Schema: target agency
+      --tgt-id string          Schema: target identifier
+      --tgt-value string       Target value
 ```
 
 ## variables
@@ -4830,12 +4830,12 @@ manifests with the change. No tenant access.
 **Flags:**
 
 ```
-      --artifact strings   Only these artifact IDs (names or patterns)
-      --changed            Only artifacts changed since their version was last set (Git)
-      --dir string         Content tree (<package>/<artifact>) (default ".")
-      --dry-run            Show the new versions without writing
-      --level string       patch, minor or major (default "patch")
-      --package strings    Only these package folders (names or patterns)
+      --artifact strings       Only these artifact IDs (names or patterns)
+      --changed[=true|false]   Only artifacts changed since their version was last set (Git)
+      --dir string             Content tree (<package>/<artifact>) (default ".")
+      --dry-run[=true|false]   Show the new versions without writing
+      --level string           patch, minor or major (default "patch")
+      --package strings        Only these package folders (names or patterns)
 ```
 
 **Examples:**

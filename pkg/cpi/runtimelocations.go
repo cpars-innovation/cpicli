@@ -99,8 +99,8 @@ func parseComponentsList(body []byte, location string) ([]LocatedArtifact, error
 	}
 	out := make([]LocatedArtifact, 0, len(data.Artifacts))
 	for _, a := range data.Artifacts {
-		la := LocatedArtifact{RuntimeArtifact: RuntimeArtifact{Id: a.SymbolicName, Version: a.Version, Name: a.Name,
-			Status: a.Semantic, DeployedBy: a.DeployedBy}, Location: a.Location, DeployState: a.DeployState}
+		la := LocatedArtifact{Id: a.SymbolicName, Version: a.Version, Name: a.Name,
+			Status: a.Semantic, DeployedBy: a.DeployedBy, Location: a.Location, DeployState: a.DeployState}
 		if la.Location == "" {
 			la.Location = location
 		}

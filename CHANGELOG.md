@@ -74,7 +74,10 @@ folder or file of its own (#101).
   `local_dir` follows a link, to a folder or a file, only when its target stays below `--root` (#101).
 - The confined MCP `discover_tenant` walk also lists directories through the root (#101).
 - Built with Go 1.27.5 (CI and release workflows on 1.27; go.mod requires Go 1.27). Dependencies updated:
-  golang.org/x/crypto 0.61, x/net 0.65, x/oauth2 0.38, go-git 5.19.4 and others; no new modules.
+  golang.org/x/crypto 0.61, x/net 0.65, x/oauth2 0.38, go-git 5.19.4, spf13/pflag 1.1.0 and others; no new modules.
+  With pflag 1.1.0 the help shows boolean flags as `--name[=true|false]`; they are used as before. The code is
+  modernised with `go fix` (Go 1.27): `sync.WaitGroup.Go`, `errors.AsType`, `strings.SplitSeq`, `maps.Copy`,
+  `slices.Backward`, range over integers; no change in behaviour.
 - Credential descriptions: the shared-variable check also walks array fields of the credentials file (none today, #96).
 
 ## 0.43.0

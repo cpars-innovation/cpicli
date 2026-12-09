@@ -17,7 +17,7 @@ import (
 func readEvents(t *testing.T, data string) []map[string]any {
 	t.Helper()
 	var events []map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(data), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(data), "\n") {
 		var ev map[string]any
 		require.NoError(t, json.Unmarshal([]byte(line), &ev), line)
 		events = append(events, ev)
@@ -61,7 +61,7 @@ func TestEventsSnapshotToStderr(t *testing.T) {
 	require.Equal(t, 0, res.code, res.stderr)
 	var items []map[string]any
 	var last map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(res.stderr), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(res.stderr), "\n") {
 		var ev map[string]any
 		require.NoError(t, json.Unmarshal([]byte(line), &ev), line)
 		if ev["event"] == nil {

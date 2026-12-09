@@ -829,7 +829,7 @@ func ruleTrivialScripts(lc *lintContext, a *lintArtifact) []Finding {
 		}
 		code := reComment.ReplaceAllString(string(a.Scripts[file]), "")
 		setters, other := 0, 0
-		for _, l := range strings.Split(code, "\n") {
+		for l := range strings.SplitSeq(code, "\n") {
 			switch {
 			case reSetterLine.MatchString(l):
 				setters++

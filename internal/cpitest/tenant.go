@@ -630,9 +630,7 @@ func (m *Tenant) handleCredential(w http.ResponseWriter, r *http.Request, mm []s
 	store := m.Credentials[coll]
 	public := func(props map[string]any) map[string]any {
 		out := map[string]any{}
-		for k, v := range props {
-			out[k] = v
-		}
+		maps.Copy(out, props)
 		out[secretFields[coll]] = nil
 		out["SecurityArtifactDescriptor"] = map[string]any{"Type": "CREDENTIALS", "DeployedBy": "tester", "Status": "DEPLOYED"}
 		return out
@@ -1034,8 +1032,7 @@ func mplJSON(l MessageLog) map[string]any {
 }
 
 func (m *Tenant) findMessageLog(guid string) *MessageLog {
-	for j := len(m.MessageLogSteps) - 1; j >= 0; j-- { // latest state first
-		step := m.MessageLogSteps[j]
+	for _, step := range slices.Backward(m.MessageLogSteps) { // latest state first
 		for i := range step {
 			if step[i].Guid == guid {
 				return &step[i]
