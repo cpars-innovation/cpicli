@@ -18,6 +18,8 @@ import (
 	"github.com/cpars-innovation/cpicli/internal/output"
 	"github.com/cpars-innovation/cpicli/pkg/ops"
 	"github.com/cpars-innovation/cpicli/pkg/testrun"
+
+	"github.com/cpars-innovation/cpicli/pkg/statefile"
 )
 
 // An autonomous build loop needs limits the model cannot talk its way past.
@@ -186,7 +188,7 @@ func (l *Ledger) start(goal string, limits LoopLimits) (*LoopStatus, error) {
 	_, _ = rand.Read(b)
 	now := l.now().UTC()
 	lp := &loop{LoopStatus: LoopStatus{ID: now.Format("20060102-150405") + "-" + hex.EncodeToString(b), Goal: goal, Limits: d, Started: now, Errors: map[string]int{}}, touched: map[string]bool{}}
-	if err := os.MkdirAll(l.dir(), 0o755); err != nil {
+	if err := statefile.MkdirAll(l.dir(), 0o755); err != nil {
 		return nil, err
 	}
 	l.loops[lp.ID], l.open = lp, lp
@@ -341,7 +343,7 @@ func (l *Ledger) after(tool string, args json.RawMessage, value any, err error) 
 }
 
 func (l *Ledger) appendJSONL(lp *loop, call LoopCall) {
-	f, err := os.OpenFile(filepath.Join(l.dir(), lp.ID+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	f, err := statefile.OpenFile(filepath.Join(l.dir(), lp.ID+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return
 	}
@@ -505,10 +507,7 @@ func (l *Ledger) end(id, outcome string) (map[string]any, error) {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", c.Time.Format(time.TimeOnly), c.Tool, result, strings.ReplaceAll(c.Summary, "|", "\\|"))
 	}
 	file := filepath.Join(l.dir(), lp.ID+".md")
-	if err := os.MkdirAll(l.dir(), 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
+	if err := statefile.WriteFile(file, []byte(b.String()), 0o644); err != nil {
 		return nil, err
 	}
 	rel, _ := filepath.Rel(l.root, file)

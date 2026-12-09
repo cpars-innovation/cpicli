@@ -17,6 +17,8 @@ import (
 
 	"github.com/cpars-innovation/cpicli/internal/output"
 	"github.com/cpars-innovation/cpicli/pkg/catalog"
+
+	"github.com/cpars-innovation/cpicli/pkg/statefile"
 )
 
 // Node types of the content graph.
@@ -457,14 +459,11 @@ func (g *Graph) buildIndex() {
 
 // WriteGraph writes g as indented JSON to file, creating its directory.
 func WriteGraph(g *Graph, file string) error {
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(g, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(file, append(data, '\n'), 0o644)
+	return statefile.WriteFile(file, append(data, '\n'), 0o644)
 }
 
 // GraphFile is the graph file written next to a discovery file.

@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cpars-innovation/cpicli/pkg/statefile"
 )
 
 // Schema identifies the file format.
@@ -424,7 +426,7 @@ func (c *Catalog) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return statefile.WriteFile(path, append(data, '\n'), 0o644)
 }
 
 // Match is the catalogue entry Find found: an adapter or a step variant.

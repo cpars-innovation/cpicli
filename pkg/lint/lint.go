@@ -25,6 +25,8 @@ import (
 
 	"github.com/cpars-innovation/cpicli/internal/output"
 	"gopkg.in/yaml.v3"
+
+	"github.com/cpars-innovation/cpicli/pkg/statefile"
 )
 
 // Lint severities.
@@ -662,10 +664,7 @@ func WriteBaseline(path string, findings []Finding) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return statefile.WriteFile(path, append(data, '\n'), 0o644)
 }
 
 // AtLeast reports whether severity is at least min.

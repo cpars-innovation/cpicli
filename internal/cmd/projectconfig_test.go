@@ -161,6 +161,7 @@ func TestProjectConfig(t *testing.T) {
 			{"oauth-host: $EVIL\n", "may not use variables"},
 			// plain http only to the local machine
 			{"oauth-host: http://evil.example.com\n", "must use https://"},
+			{"oauth-path: \"@evil.example.com/oauth/token\"\n", "must be a plain path"},
 			// destructive defaults come from the person running the command
 			{"snapshot:\n  prune: true\n", "may not switch on a setting that deletes"},
 			{"pd-deploy:\n  full-sync: true\n", "may not switch on a setting that deletes"},

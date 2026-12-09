@@ -161,7 +161,9 @@ func TestContentStoreStaysInRoot(t *testing.T) {
 	require.NoError(t, os.MkdirAll(outside, 0o755))
 	if os.Symlink(outside, filepath.Join(linked, ".cpi")) == nil {
 		_, _, err = newRootStore(linked).Put([]byte("payload"))
-		assert.ErrorContains(t, err, "outside the server root")
+		assert.ErrorContains(t, err, "leads outside")
+		entries, _ := os.ReadDir(outside)
+		assert.Empty(t, entries, "nothing created outside")
 	}
 
 	rootless := newRootStore("")

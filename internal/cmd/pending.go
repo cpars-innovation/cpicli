@@ -13,6 +13,8 @@ import (
 	"github.com/cpars-innovation/cpicli/pkg/versioning"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+
+	"github.com/cpars-innovation/cpicli/pkg/statefile"
 )
 
 // defaultPendingFile collects the deployments of --defer-deploy runs.
@@ -80,14 +82,11 @@ func (p *pendingDeploy) save(path string) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return statefile.WriteFile(path, append(data, '\n'), 0o644)
 }
 
 // deferDeployments merges tasks into the pending file of the tenant.

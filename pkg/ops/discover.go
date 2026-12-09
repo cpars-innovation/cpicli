@@ -23,6 +23,8 @@ import (
 	"github.com/cpars-innovation/cpicli/pkg/cpi"
 	"github.com/cpars-innovation/cpicli/pkg/httpclnt"
 	"github.com/cpars-innovation/cpicli/pkg/testtools"
+
+	"github.com/cpars-innovation/cpicli/pkg/statefile"
 )
 
 // Discovery is the inventory of a tenant or a local content repository: the
@@ -773,12 +775,9 @@ func sortedMapKeys[V any](m map[string]V) []string {
 
 // WriteDiscovery writes d as indented JSON to file, creating its directory.
 func WriteDiscovery(d *Discovery, file string) error {
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(file, append(data, '\n'), 0o644)
+	return statefile.WriteFile(file, append(data, '\n'), 0o644)
 }

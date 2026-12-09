@@ -47,6 +47,10 @@ var projectTextKey = regexp.MustCompile(`\.gitcommit(msg|user|email)$`)
 // at the end or before ) or | (a regex anchor) stays.
 var projectVariable = regexp.MustCompile(`\$[A-Za-z0-9_{*#$@!?-]`)
 
+// projectOAuthPath is the token path a repository file may set: nothing
+// that moves the token request to another host ("@evil.example.com/x").
+var projectOAuthPath = regexp.MustCompile(`^/[A-Za-z0-9/._~-]*$`)
+
 // projectDestructive are section settings a repository file may not switch
 // on: they delete, downgrade or overwrite on the tenant, so they are given on
 // the command line (or in the profile) by the person running the command.
@@ -75,6 +79,9 @@ func checkProjectAllowlist(project *configFile) error {
 			if s, ok := v.(string); ok {
 				if projectVariable.MatchString(s) {
 					return fmt.Errorf("%s sets %s to %q: a repository file may not use variables ($NAME)", project.path, k, s)
+				}
+				if k == "oauth-path" && (!projectOAuthPath.MatchString(s) || strings.Contains(s, "//")) {
+					return fmt.Errorf("%s sets oauth-path to %q: it must be a plain path such as /oauth/token (/ followed by letters, digits and / . _ ~ -)", project.path, s)
 				}
 				if slices.Contains(hostConfigKeys, k) && plainHTTP(s) {
 					return fmt.Errorf("%s sets %s to %q: a host from a repository file must use https:// (plain http only for localhost)", project.path, k, s)
@@ -288,18 +295,13 @@ func checkStateDir(dir string) error {
 		if outside(p) {
 			return refuse(p)
 		}
-		// a dangling link would be created outside on the first write
-		if target, err := os.Readlink(p); err == nil {
-			if !filepath.IsAbs(target) {
-				target = filepath.Join(filepath.Dir(p), target)
-			}
-			if abs, err := filepath.Abs(target); err == nil && !isWithin(cwd, abs) && !isWithin(rawCwd, abs) {
-				if _, err := os.Stat(p); err != nil {
-					return refuse(p)
-				}
-			}
+		// a dangling link: the first write creates its target, which only the
+		// kernel resolves (s/../../x after s -> .): refuse every one
+		fi, err := os.Stat(p)
+		if err != nil {
+			return fmt.Errorf("%s is a symbolic link to nothing: cpictl writes its state in .cpi. Remove it", p)
 		}
-		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+		if fi.IsDir() {
 			return walk(p)
 		}
 		return nil

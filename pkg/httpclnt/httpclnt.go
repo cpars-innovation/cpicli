@@ -11,6 +11,8 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -146,7 +148,12 @@ func NewWithOptions(o Options) *HTTPExecuter {
 		if e.showLogs {
 			log.Debug().Msg("Initialising HTTP client with OAuth 2.0")
 		}
-		tokenURL := fmt.Sprintf("%v://%v:%d%v", tokenScheme(o), o.OAuthHost, tokenPort(o), o.OAuthPath)
+		tokenURL, err := tokenEndpoint(o)
+		if err != nil {
+			// no request leaves: every one (the token's first) fails with err
+			base = &http.Client{Transport: failTransport{err}}
+			tokenURL = "https://token.invalid/"
+		}
 		if e.showLogs {
 			log.Debug().Msgf("Setting up OAuth 2.0 client with token URL %v", tokenURL)
 		}
@@ -452,3 +459,24 @@ func tokenPort(o Options) int {
 	}
 	return 443
 }
+
+// oauthPath is a plain URL path: no @, ?, # or scheme that would move the
+// token request to another host (oauth-path "@evil.example.com/x").
+var oauthPath = regexp.MustCompile(`^(/[A-Za-z0-9/._~-]*)?$`)
+
+// tokenEndpoint is the token URL, built from its parts; its host is checked
+// to be OAuthHost before any secret is sent (cpicli#101).
+func tokenEndpoint(o Options) (string, error) {
+	if !oauthPath.MatchString(o.OAuthPath) || strings.Contains(o.OAuthPath, "//") {
+		return "", fmt.Errorf("oauth-path %q is not a URL path (/ followed by letters, digits and / . _ ~ -)", o.OAuthPath)
+	}
+	u := url.URL{Scheme: tokenScheme(o), Host: net.JoinHostPort(o.OAuthHost, strconv.Itoa(tokenPort(o))), Path: o.OAuthPath}
+	if u.Hostname() != o.OAuthHost || u.User != nil {
+		return "", fmt.Errorf("oauth-host %q is not a host name", o.OAuthHost)
+	}
+	return u.String(), nil
+}
+
+type failTransport struct{ err error }
+
+func (t failTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, t.err }

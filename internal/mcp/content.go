@@ -16,6 +16,7 @@ import (
 
 	"github.com/cpars-innovation/cpicli/internal/output"
 	"github.com/cpars-innovation/cpicli/pkg/ops"
+	"github.com/cpars-innovation/cpicli/pkg/statefile"
 )
 
 // Payloads (message bodies, attachments, persisted messages, variables,
@@ -84,7 +85,7 @@ func newRootStore(root string) *ContentStore {
 
 func (c *ContentStore) init() error {
 	c.once.Do(func() {
-		if c.initErr = os.MkdirAll(filepath.Join(c.dir, "by-message"), 0o700); c.initErr != nil {
+		if c.initErr = statefile.MkdirAll(filepath.Join(c.dir, "by-message"), 0o700); c.initErr != nil {
 			return
 		}
 		if c.root != "" {
@@ -98,7 +99,7 @@ func (c *ContentStore) init() error {
 		if filepath.Base(filepath.Dir(c.dir)) == "cache" {
 			ignore := filepath.Join(filepath.Dir(c.dir), ".gitignore")
 			if _, err := os.Stat(ignore); os.IsNotExist(err) {
-				_ = os.WriteFile(ignore, []byte("# cpictl content cache (payloads of tool results)\n*\n"), 0o600)
+				_ = statefile.WriteFile(ignore, []byte("# cpictl content cache (payloads of tool results)\n*\n"), 0o600)
 			}
 		}
 		c.cleanup(time.Now())
@@ -240,7 +241,7 @@ func (c *ContentStore) name(guid, ref string) {
 	if guid == "" || strings.ContainsAny(guid, `/\.`) || c.init() != nil {
 		return
 	}
-	_ = os.WriteFile(filepath.Join(c.dir, "by-message", guid), []byte(ref), 0o600)
+	_ = statefile.WriteFile(filepath.Join(c.dir, "by-message", guid), []byte(ref), 0o600)
 }
 
 // responseOf returns the reference of a message's test response.
@@ -341,10 +342,7 @@ func saveContent(root, path, ref string, b []byte) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(file, b, 0o644); err != nil {
+	if err := statefile.WriteFile(file, b, 0o644); err != nil {
 		return nil, err
 	}
 	shown := file

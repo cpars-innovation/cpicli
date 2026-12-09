@@ -151,7 +151,8 @@ So if you keep the secret in the environment (`CPICTL_TMN_PASSWORD`), also set t
 (`CPICTL_TMN_HOST`) or in your profile. A host in the project file then only documents the
 tenant, and is used by commands that need no secret. Hosts in a project file must use
 `https://` (plain `http://` only for localhost). The token server (`oauth-host`) is always reached
-with its own scheme and port, https and 443 unless `oauth-host` names others.
+with its own scheme and port, https and 443 unless `oauth-host` names others. `oauth-path` must
+be a plain path such as `/oauth/token` (`/` followed by letters, digits and `/ . _ ~ -`, no `//`).
 
 #### Moving a key that is no longer allowed (0.44.0)
 
@@ -178,9 +179,12 @@ Then run any command (`cpictl doctor`) in the repository: it stops at the next k
 move, or runs.
 
 **5. `.cpi` is the repository's own folder.** cpictl writes its state to `.cpi/` (discovery,
-graph, pending deployments, snapshot state). If `.cpi`, or a file in it, is a symbolic link that
-leads out of the working directory, every command stops with exit code 2: replace the link with
-a folder or file of its own.
+graph, component catalogue, pending deployments, snapshot state, lint baseline, MCP loop records
+and content cache). If `.cpi`, or anything in it at any depth, is a symbolic link that leads out
+of the working directory, or a link to nothing, every command stops with exit code 2: replace the
+link with a folder or file of its own. A link from `.cpi` to a folder inside the repository is
+fine. The files are written through the folder that holds `.cpi` (Go's `os.Root`), so a link
+that leads out fails the write even where the check above would not see it.
 
 `--debug` logs which config files were read.
 

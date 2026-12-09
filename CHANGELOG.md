@@ -57,9 +57,10 @@ nothing. Otherwise, in each content repository:
      into the server's arguments in `.mcp.json`, e.g. `"args": ["mcp", "--mode", "discover", "--read-only"]`.
 3. Repeat until `cpictl doctor` runs, then commit the repository file.
 
-Also new: if `.cpi` (where cpictl writes discovery, graph, pending deployments and snapshot state), or anything in it
-at any depth, is a symbolic link leading out of the working directory, every command stops with exit code 2. Replace the link with a
-folder or file of its own (#101).
+Also new: if `.cpi` (where cpictl writes discovery, graph, pending deployments, snapshot state and more), or
+anything in it at any depth, is a symbolic link leading out of the working directory, or a link to nothing, every
+command stops with exit code 2. Replace the link with a folder or file of its own. cpictl also writes these files
+through the folder that holds `.cpi` (Go's `os.Root`), so a link leading out fails the write itself (#101).
 
 ### Changes
 
@@ -67,6 +68,9 @@ folder or file of its own (#101).
   sent the client secret over plain http to port 80 of the real token server. The token server now has its own
   scheme and port: https and 443 unless `oauth-host` names others (only a local token server for tests follows a
   local tenant) (#101).
+- Security: `oauth-path` was pasted into the token URL as given, so `oauth-path: "@evil.example.com/oauth/token"`
+  sent the client secret to another host. The token URL is now built from its parts and its host checked before
+  anything is sent; `oauth-path` must be a plain path such as `/oauth/token`, from any source (#101).
 - Security: a profile secret kept in the OS keychain was sent to the host a repository `cpictl.yaml` named when the
   profile file itself held no other credential (for example the user ID from the environment). Keychain secrets now
   count as the profile's credentials, and a repository host that differs from the profile's stops cpictl (#101).

@@ -255,4 +255,18 @@ func TestStateDirLinkRefused(t *testing.T) {
 	require.FileExists(t, filepath.Join(repo, ".cpi", "discovery.json"))
 	_, err := os.Stat(filepath.Join(outside, "new"))
 	assert.True(t, os.IsNotExist(err))
+
+	// .cpi/s -> . and .cpi/discovery.json -> s/../../created-outside.json:
+	// read lexically it stays inside, the kernel resolves s first and lands
+	// in the repository's parent. Every dangling link is refused.
+	require.NoError(t, os.Remove(filepath.Join(repo, ".cpi")))
+	require.NoError(t, os.RemoveAll(filepath.Join(repo, "st")))
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".cpi"), 0o755))
+	require.NoError(t, os.Symlink(".", filepath.Join(repo, ".cpi", "s")))
+	require.NoError(t, os.Symlink(filepath.Join("s", "..", "..", "created-outside.json"), filepath.Join(repo, ".cpi", "discovery.json")))
+	r = runMain(t, "discover", "--dir", filepath.Join(root, "content"), "--components", "-")
+	assert.Equal(t, 2, r.code, r.stderr)
+	assert.Contains(t, r.stderr, "symbolic link to nothing")
+	_, err = os.Stat(filepath.Join(root, "created-outside.json"))
+	assert.ErrorIs(t, err, os.ErrNotExist)
 }

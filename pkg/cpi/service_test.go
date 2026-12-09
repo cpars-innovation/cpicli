@@ -113,3 +113,24 @@ func TestTokenURLOwnSchemeAndPort(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// oauth-path cannot move the token request to another host: the URL is
+// built from its parts and nothing is sent (cpicli#101).
+func TestTokenPathCannotChangeHost(t *testing.T) {
+	old := ReadRetries
+	ReadRetries = 0
+	t.Cleanup(func() { ReadRetries = old })
+	for _, p := range []string{"@evil.example.com/oauth/token", "/x?u=@evil", "//evil.example.com/x", "http://evil.example.com/x"} {
+		var sent atomic.Bool
+		tr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			sent.Store(true)
+			return nil, errors.New("stop")
+		})
+		exe := InitHTTPExecuter(&ServiceDetails{Host: "tenant.example.com", OauthHost: "auth.example.com", OauthPath: p,
+			OauthClientId: "id", OauthClientSecret: "s", HTTPClient: &http.Client{Transport: tr}})
+		_, err := exe.Exec(http.MethodGet, "/api/v1/x", nil, nil)
+		require.Error(t, err, p)
+		assert.Contains(t, err.Error(), "oauth-path", p)
+		assert.False(t, sent.Load(), p+": no request leaves")
+	}
+}

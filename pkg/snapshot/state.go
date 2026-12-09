@@ -14,6 +14,8 @@ import (
 	"github.com/cpars-innovation/cpicli/pkg/content"
 	"github.com/cpars-innovation/cpicli/pkg/cpi"
 	"github.com/cpars-innovation/cpicli/pkg/httpclnt"
+
+	"github.com/cpars-innovation/cpicli/pkg/statefile"
 )
 
 // State remembers per artifact what the last snapshot saw on the tenant and
@@ -90,14 +92,11 @@ func LoadState(path string) (*State, error) {
 func (st *State) Save(path string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(st, "", "  ") // map keys are sorted
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return statefile.WriteFile(path, append(data, '\n'), 0o644)
 }
 
 func (st *State) get(key string) (ArtifactState, bool) {
