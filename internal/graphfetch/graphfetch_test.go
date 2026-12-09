@@ -206,3 +206,95 @@ func TestResolve(t *testing.T) {
 	assert.True(t, IsURL(url))
 	assert.False(t, IsURL(file))
 }
+
+// A gateway that does not answer is not waited for on every call: with a
+// copy the request times out quickly, and after a failure the gateway is
+// not asked again for a while (cpicli#104 follow-up).
+func TestUnreachableGatewayBacksOff(t *testing.T) {
+	oldCached, oldRequest := cachedTimeout, requestTimeout
+	cachedTimeout, requestTimeout = 200*time.Millisecond, 300*time.Millisecond
+	t.Cleanup(func() { cachedTimeout, requestTimeout = oldCached, oldRequest })
+	gw := newGateway(t, true)
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	f := fetcher(t, gw, &now)
+	url := gw.srv.URL + "/catalog/graph.json"
+	ctx := context.Background()
+	_, err := f.Path(ctx, url)
+	require.NoError(t, err)
+
+	// the gateway hangs: the copy after the short timeout
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	gw.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gw.requests.Add(1)
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	})
+	now = now.Add(time.Hour)
+	start := time.Now()
+	_, err = f.Path(ctx, url)
+	require.NoError(t, err)
+	assert.Less(t, time.Since(start), 3*time.Second)
+	assert.Equal(t, int32(2), gw.requests.Load())
+
+	// within the back-off: no request at all
+	now = now.Add(30 * time.Second)
+	_, err = f.Path(ctx, url)
+	require.NoError(t, err)
+	assert.Equal(t, int32(2), gw.requests.Load())
+
+	// without a copy the error is remembered too
+	_, err = f.Path(ctx, gw.srv.URL+"/other.json")
+	require.Error(t, err)
+	n := gw.requests.Load()
+	_, err = f.Path(ctx, gw.srv.URL+"/other.json")
+	require.Error(t, err)
+	assert.Equal(t, n, gw.requests.Load())
+}
+
+func TestCacheTrust(t *testing.T) {
+	gw := newGateway(t, true)
+	now := time.Now()
+	f := fetcher(t, gw, &now)
+	ctx := context.Background()
+
+	// a query string would end up in every node's graph attribute
+	_, err := f.Path(ctx, gw.srv.URL+"/g.json?token=x")
+	assert.ErrorContains(t, err, "query")
+	assert.Equal(t, int32(0), gw.requests.Load())
+
+	// a copy changed behind cpictl's back is no copy: fetched again
+	p, err := f.Path(ctx, gw.srv.URL+"/g.json")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(p, []byte(`{"nodes":[{"id":"iflow:Forged"}]}`), 0o600))
+	_, err = f.Path(ctx, gw.srv.URL+"/g.json")
+	require.NoError(t, err)
+	assert.Equal(t, int32(2), gw.requests.Load())
+	data, _ := os.ReadFile(p)
+	assert.NotContains(t, string(data), "Forged")
+
+	// a cache folder that is a link is refused
+	target := t.TempDir()
+	link := filepath.Join(t.TempDir(), "graphs")
+	if os.Symlink(target, link) == nil {
+		f.CacheDir = link
+		_, err = f.Path(ctx, gw.srv.URL+"/g.json")
+		assert.ErrorContains(t, err, "not a folder")
+	}
+}
+
+// An IPv6 gateway without a port matches its URLs (cpicli#104 follow-up).
+func TestIPv6Gateway(t *testing.T) {
+	f := &Fetcher{Gateway: "https://[2001:db8::1]/t/dev"}
+	_, err := f.check("https://[2001:db8::1]/catalog/graph.json")
+	assert.NoError(t, err)
+	_, err = f.check("https://[2001:db8::2]/catalog/graph.json")
+	assert.Error(t, err)
+	f.Gateway = "https://[2001:db8::1]:8443/t/dev"
+	_, err = f.check("https://[2001:db8::1]:8443/catalog/graph.json")
+	assert.NoError(t, err)
+	_, err = f.check("https://[2001:db8::1]/catalog/graph.json")
+	assert.Error(t, err, "another port")
+}

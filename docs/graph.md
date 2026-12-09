@@ -171,8 +171,9 @@ cpictl mcp --root . --gateway https://gw.example.com/t/dev --graph https://gw.ex
   `--graph-max-age` (default 15m) it is used without a request; after that cpictl asks the gateway again with
   `If-None-Match`, and a `304` keeps the copy. `cpictl mcp` fetches at start and refreshes when a graph
   tool runs after the max age, without a restart.
-- Gateway not reachable: the cached copy is used, with a warning. No copy either: the graph is left out with
-  a warning and the local graph still works.
+- Gateway not reachable: the cached copy is used, with a warning (cpictl waits at most 5 s when it has one). No
+  copy either: the graph is left out with a warning and the local graph still works. After a failed request the
+  gateway is not asked again for a minute. A URL with a query string is refused.
 - The response must be a graph (JSON with `nodes`) of at most 256 MiB. Nodes say where they came from with the
   URL (`graph` attribute).
 

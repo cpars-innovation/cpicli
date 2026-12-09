@@ -110,3 +110,36 @@ def Message processData(Message message) {
 	js := "'use strict';\nimport {\n  a,\n  b\n} from './x.js';\nimport c from 'c';\n\n// Converts the payload to CSV.\nfunction main() {}\n"
 	assert.Equal(t, "Converts the payload to CSV.", leadingComment(strings.Split(js, "\n"), false))
 }
+
+// A comment between imports labels them, not the file; annotations may nest
+// parentheses (follow-ups of the #103 review).
+func TestScriptHeaderImportGroupsAndAnnotations(t *testing.T) {
+	src := "import a.Message\n// JSON helpers\nimport groovy.json.JsonSlurper\n\n/** Splits orders by region. */\n@Field final int X = 1\ndef Message processData(Message m) {\n}\n"
+	d := ParseScriptDoc([]byte(src))
+	assert.Equal(t, "Splits orders by region.", d.Header)
+
+	// only a group comment and then code: no header
+	d = ParseScriptDoc([]byte("import a.Message\n// JSON helpers\nimport b.X\ndef x = 1\n"))
+	assert.Empty(t, d.Header)
+
+	// a comment at the very top stays the header even before the imports
+	d = ParseScriptDoc([]byte("// Routes orders.\nimport a.Message\n// helpers\nimport b.X\n"))
+	assert.Equal(t, "Routes orders.", d.Header)
+
+	for line, want := range map[string]bool{
+		"@CompileStatic":                                true,
+		`@SuppressWarnings("unchecked")`:                true,
+		`@Foo(bar = @Baz(1), s = "a)b") @CompileStatic`: true,
+		"@groovy.transform.Field":                       true,
+		"@Field final X = 1":                            false,
+		"@Foo(x":                                        false,
+		"def x = 1":                                     false,
+	} {
+		assert.Equal(t, want, annotationOnly(line), line)
+	}
+
+	// a nested annotation above a function: the comment stays the function's
+	d = ParseScriptDoc([]byte("/** Maps the body. */\n@Foo(bar = @Baz(1))\ndef Message processData(Message message) {\n}\n"))
+	assert.Empty(t, d.Header)
+	assert.Equal(t, "Maps the body.", d.Functions[0].Summary)
+}

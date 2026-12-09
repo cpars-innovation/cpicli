@@ -3,6 +3,17 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- `--graph` URLs: a gateway that does not answer no longer makes every MCP graph tool wait a minute. With a
+  cached copy cpictl waits at most 5 s, and after a failed request it does not ask the gateway again for a minute
+  (copy or error at once). A graph URL with a query string is refused. A cached copy that does not match its
+  checksum (changed, or written by another process in between) is fetched again; a cache folder that is a
+  symbolic link is refused, one writable by others is made private. An IPv6 gateway without a port matches its
+  URLs (#104).
+- Graph: a comment between import lines (`// JSON helpers`) is no longer taken as the script's header, and
+  annotations with nested parentheses (`@Foo(bar = @Baz(1))`) are recognised as annotations (#103).
+
 ## 0.45.0
 
 Verified by the cpictl gateway's independent verifier before the tag.

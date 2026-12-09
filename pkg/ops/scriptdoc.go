@@ -96,41 +96,33 @@ func headerComment(lines []string) string { return leadingComment(lines, true) }
 // (#103). With funcCheck not when it is directly above a Groovy function
 // declaration.
 func leadingComment(lines []string, funcCheck bool) string {
-	i := 0
-skip:
-	for ; i < len(lines); i++ {
-		t := strings.TrimSpace(lines[i])
-		switch {
-		case t == "" || strings.HasPrefix(t, "package ") || strings.Trim(t, `"';`) == "use strict":
-		case strings.HasPrefix(t, "import ") || strings.HasPrefix(t, "import{") || t == "import":
-			// a JavaScript import over several lines: up to its closing brace
-			if strings.Contains(t, "{") && !strings.Contains(t, "}") {
-				for i+1 < len(lines) && !strings.Contains(lines[i], "}") {
-					i++
-				}
-			}
-		default:
-			break skip
-		}
-	}
-	if i == len(lines) {
-		return ""
-	}
-	t := strings.TrimSpace(lines[i])
-	if !strings.HasPrefix(t, "/*") && !strings.HasPrefix(t, "//") {
-		return ""
-	}
-	start := i
-	var end int
-	if strings.HasPrefix(t, "/*") {
-		for end = i; end < len(lines) && !strings.Contains(lines[end], "*/"); end++ {
-		}
-		if end == len(lines) {
+	i, sawImport := 0, false
+	var start, end int
+	for {
+		i, sawImport = skipPreamble(lines, i, sawImport)
+		if i == len(lines) {
 			return ""
 		}
-	} else {
-		for end = i; end+1 < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[end+1]), "//"); end++ {
+		t := strings.TrimSpace(lines[i])
+		if !strings.HasPrefix(t, "/*") && !strings.HasPrefix(t, "//") {
+			return ""
 		}
+		start = i
+		if strings.HasPrefix(t, "/*") {
+			for end = i; end < len(lines) && !strings.Contains(lines[end], "*/"); end++ {
+			}
+			if end == len(lines) {
+				return ""
+			}
+		} else {
+			for end = i; end+1 < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[end+1]), "//"); end++ {
+			}
+		}
+		// a comment between two imports labels the imports, not the file
+		if !sawImport || !importAt(lines, end+1) {
+			break
+		}
+		i = end + 1
 	}
 	// directly followed by a declaration: the function's comment, not the file's
 	next := end + 1
@@ -143,6 +135,43 @@ skip:
 		}
 	}
 	return cleanComment(lines[start : end+1])
+}
+
+// skipPreamble skips blank lines, package and import lines (JavaScript
+// imports over several lines up to their closing brace) and "use strict"
+// from line i; sawImport tells whether an import was among them.
+func skipPreamble(lines []string, i int, sawImport bool) (int, bool) {
+	for ; i < len(lines); i++ {
+		t := strings.TrimSpace(lines[i])
+		switch {
+		case t == "" || strings.HasPrefix(t, "package ") || strings.Trim(t, `"';`) == "use strict":
+		case isImport(t):
+			sawImport = true
+			if strings.Contains(t, "{") && !strings.Contains(t, "}") {
+				for i+1 < len(lines) && !strings.Contains(lines[i], "}") {
+					i++
+				}
+			}
+		default:
+			return i, sawImport
+		}
+	}
+	return i, sawImport
+}
+
+func isImport(t string) bool {
+	return strings.HasPrefix(t, "import ") || strings.HasPrefix(t, "import{") || t == "import"
+}
+
+// importAt tells whether the first line from i that is not blank is an
+// import.
+func importAt(lines []string, i int) bool {
+	for ; i < len(lines); i++ {
+		if t := strings.TrimSpace(lines[i]); t != "" {
+			return isImport(t)
+		}
+	}
+	return false
 }
 
 // commentAbove is the comment that ends right above line index i (blank lines
@@ -434,8 +463,58 @@ func DocStatusOf(issues []ScriptDocIssue, functions int) string {
 	return DocOK
 }
 
-// reAnnotations is a line of annotations only (@CompileStatic,
-// @SuppressWarnings("x")); "@Field final X = 1" is a declaration (#103).
-var reAnnotations = regexp.MustCompile(`^@[\w.]+(\([^)]*\))?(\s+@[\w.]+(\([^)]*\))?)*$`)
+var reAnnotationName = regexp.MustCompile(`^@[\w.]+`)
 
-func annotationOnly(line string) bool { return reAnnotations.MatchString(strings.TrimSpace(line)) }
+// annotationOnly tells a line of annotations only (@CompileStatic,
+// @SuppressWarnings("x"), @Foo(bar = @Baz(1))) from a declaration such as
+// "@Field final X = 1" (#103). Arguments may nest parentheses and hold
+// strings.
+func annotationOnly(line string) bool {
+	s := strings.TrimSpace(line)
+	if s == "" {
+		return false
+	}
+	for s != "" {
+		name := reAnnotationName.FindString(s)
+		if name == "" {
+			return false
+		}
+		s = strings.TrimLeft(s[len(name):], " \t")
+		if strings.HasPrefix(s, "(") {
+			n := closingParen(s)
+			if n < 0 {
+				return false
+			}
+			s = strings.TrimLeft(s[n+1:], " \t")
+		}
+	}
+	return true
+}
+
+// closingParen is the index of the parenthesis that closes s[0], or -1;
+// parentheses in string literals do not count.
+func closingParen(s string) int {
+	depth := 0
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '(':
+			depth++
+		case c == ')':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}

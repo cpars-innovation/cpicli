@@ -1,6 +1,6 @@
-// Package graphfetch reads extra graphs (--graph) from an https URL: a
-// shared graph that the cpictl gateway serves behind the login developers
-// already use (cpicli#104).
+// Package graphfetch reads extra graphs (--graph) from an https URL on the
+// cpictl gateway, with the login developers already use (cpicli#104). This
+// is the client side: the gateway needs an endpoint that serves the graph.
 //
 // The gateway's token is sent only to the gateway: a URL on any other
 // origin (scheme, host, port) is refused before a request is made. A graph
@@ -37,7 +37,15 @@ import (
 const (
 	DefaultMaxAge   = 15 * time.Minute
 	DefaultMaxBytes = 256 << 20
-	requestTimeout  = 60 * time.Second
+)
+
+var (
+	requestTimeout = 60 * time.Second
+	// with a copy at hand a slow gateway is not waited for long
+	cachedTimeout = 5 * time.Second
+	// after a failed request the gateway is not asked again for this long:
+	// every MCP graph tool call would otherwise wait for it
+	failBackoff = time.Minute
 )
 
 // IsURL tells a --graph value that is a URL from a file.
@@ -65,14 +73,23 @@ type Fetcher struct {
 	Client *http.Client
 	Now    func() time.Time
 
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+	mu     sync.Mutex
+	locks  map[string]*sync.Mutex
+	failed map[string]failure
+}
+
+type failure struct {
+	at  time.Time
+	err error
 }
 
 type meta struct {
 	URL     string    `json:"url"`
 	ETag    string    `json:"etag,omitempty"`
 	Fetched time.Time `json:"fetched"`
+	// SHA256 of the graph file: a copy that does not match (written by
+	// another process in between, or changed) is no copy
+	SHA256 string `json:"sha256"`
 }
 
 // Resolve turns --graph values into the graphs to join: files as given
@@ -120,8 +137,8 @@ func (f *Fetcher) Path(ctx context.Context, rawURL string) (string, error) {
 	file, metaFile := base+".json", base+".meta.json"
 	var m meta
 	cached := false
-	if data, err := os.ReadFile(metaFile); err == nil && json.Unmarshal(data, &m) == nil && m.URL == key {
-		if _, err := os.Stat(file); err == nil {
+	if data, err := readRegular(metaFile); err == nil && json.Unmarshal(data, &m) == nil && m.URL == key {
+		if g, err := readRegular(file); err == nil && sha(g) == m.SHA256 {
 			cached = true
 		}
 	}
@@ -129,11 +146,20 @@ func (f *Fetcher) Path(ctx context.Context, rawURL string) (string, error) {
 	if cached && now.Sub(m.Fetched) < f.maxAge() {
 		return file, nil
 	}
-	etag := ""
-	if cached {
-		etag = m.ETag
+	if last, ok := f.lastFailure(key); ok && now.Sub(last.at) < failBackoff {
+		if cached {
+			return file, nil // warned when it failed
+		}
+		return "", last.err
 	}
-	newTag, body, err := f.get(ctx, u, etag)
+	etag, timeout := "", requestTimeout
+	if cached {
+		etag, timeout = m.ETag, cachedTimeout
+	}
+	newTag, body, err := f.get(ctx, u, etag, timeout)
+	if err != nil {
+		f.setFailure(key, failure{at: now, err: err})
+	}
 	switch {
 	case err != nil && cached:
 		log.Warn().Msgf("graph %s: %v; using the copy from %s", key, err, m.Fetched.Local().Format(time.DateTime))
@@ -146,7 +172,7 @@ func (f *Fetcher) Path(ctx context.Context, rawURL string) (string, error) {
 		if err := writeFile(file, body); err != nil {
 			return "", err
 		}
-		m = meta{URL: key, ETag: newTag, Fetched: now}
+		m = meta{URL: key, ETag: newTag, Fetched: now, SHA256: sha(body)}
 		ops.ForgetGraph(file)
 	}
 	data, _ := json.Marshal(m)
@@ -162,8 +188,8 @@ func (f *Fetcher) check(rawURL string) (*url.URL, error) {
 	if err != nil {
 		return nil, fmt.Errorf("not a URL: %w", err)
 	}
-	if u.User != nil || u.Fragment != "" {
-		return nil, errors.New("a graph URL may not carry user info or a fragment")
+	if u.User != nil || u.Fragment != "" || u.RawQuery != "" || u.ForceQuery {
+		return nil, errors.New("a graph URL may not carry user info, a query or a fragment")
 	}
 	scheme, host, port := origin(u)
 	if scheme != "https" && !(scheme == "http" && loopback(host)) {
@@ -173,6 +199,7 @@ func (f *Fetcher) check(rawURL string) (*url.URL, error) {
 		return nil, errors.New("graph URLs are read from the cpictl gateway: set gateway (--gateway) first")
 	}
 	gs, gh, gp, _ := cpi.ParseGateway(f.Gateway)
+	gh = strings.TrimSuffix(strings.TrimPrefix(gh, "["), "]") // an IPv6 gateway without a port keeps its brackets
 	if !strings.EqualFold(gh, host) || gp != port || gs != scheme {
 		return nil, fmt.Errorf("graph URLs are only read from the gateway (%s://%s): %s gets neither your token nor a request",
 			gs, net.JoinHostPort(gh, strconv.Itoa(gp)), net.JoinHostPort(host, strconv.Itoa(port)))
@@ -199,8 +226,8 @@ func loopback(host string) bool {
 }
 
 // get fetches the graph; a nil body with no error is a 304.
-func (f *Fetcher) get(ctx context.Context, u *url.URL, etag string) (string, []byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+func (f *Fetcher) get(ctx context.Context, u *url.URL, etag string, timeout time.Duration) (string, []byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -280,7 +307,57 @@ func (f *Fetcher) cacheDir() (string, error) {
 		}
 		dir = filepath.Join(base, "cpictl", "graphs")
 	}
-	return dir, os.MkdirAll(dir, 0o700)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	// the copies decide what the graph tools show: a folder others can
+	// write, or a link to one, is not trusted
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("graph cache %s is not a folder (a symbolic link?)", dir)
+	}
+	if info.Mode().Perm()&0o022 != 0 {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return "", fmt.Errorf("graph cache %s is writable by others: %w", dir, err)
+		}
+	}
+	return dir, nil
+}
+
+func (f *Fetcher) lastFailure(key string) (failure, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	last, ok := f.failed[key]
+	return last, ok
+}
+
+func (f *Fetcher) setFailure(key string, x failure) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failed == nil {
+		f.failed = map[string]failure{}
+	}
+	f.failed[key] = x
+}
+
+// readRegular reads a regular file, not through a symbolic link.
+func readRegular(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return os.ReadFile(path)
+}
+
+func sha(data []byte) string {
+	s := sha256.Sum256(data)
+	return hex.EncodeToString(s[:])
 }
 
 func (f *Fetcher) maxAge() time.Duration {
