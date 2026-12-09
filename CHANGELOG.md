@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.44.0
+
+Verified by the cpictl gateway's independent verifier before the tag.
 
 ### Breaking: a repository `cpictl.yaml` may only set an allowlist of keys
 
