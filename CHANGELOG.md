@@ -5,11 +5,60 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+### Breaking: a repository `cpictl.yaml` may only set an allowlist of keys
+
+A `cpictl.yaml` committed in a content repository (the project file) is written by anyone who can commit to it.
+Up to 0.43 it could set any flag of any command, which let a commit override what you chose: switch your `read-only`
+or `redact` off, answer `--confirm` for `delete`, widen `cpictl mcp` with `root: /`, or overwrite a file outside the
+repository through a committed symbolic link (`output-file: out.json` with `out.json -> ~/.ssh/config`). From 0.44.0
+a project file may set only:
+
+- the connection without secrets: `tmn-host`, `oauth-host`, `oauth-path`, `oauth-clientid`, `tmn-userid`,
+  `runtime-oauth-host`, `runtime-oauth-clientid`, `runtime-userid`, `runtime-location-id`;
+- `read-retries` and `versioning`;
+- the command sections `compare:`, `components:`, `configure:`, `deploy:`, `drift:`, `lint:`, `orchestrator:`,
+  `pd-deploy:`, `pd-snapshot:`, `restore:`, `snapshot:`, `sync:`, `undeploy:`, `update:` (the keys each section
+  reads are listed in [docs/configuration.md, Project file](docs/configuration.md#project-file)).
+
+Values are a single string, number or bool or a list of them. Paths in the sections (`packagesDir`, `configPath`,
+`deployConfig`, `stateFile`, `dirArtifacts`, `resources-path`, ...) must be relative, without `..`, and must not lead
+out of the repository through a symbolic link. Any other key stops every command in the repository with exit code 2:
+
+```
+<repo>/cpictl.yaml contains output-file, which a repository file may not set: put it in your profile,
+$HOME/cpictl.yaml or on the command line (--output-file). ...
+```
+
+**What to do after upgrading:** if your repositories use only the documented layout (`orchestrator:`, `configure:`,
+`deploy:`, `sync:`, `snapshot:`, `pd-deploy:` sections and the hosts, as in `docs/examples/project-cpictl.yaml`),
+nothing. Otherwise, in each content repository:
+
+1. Run `cpictl doctor` in the repository. It names the first key that is no longer allowed (or runs).
+2. Move that key by who should get it:
+   - **a team default of a command with a section**: into that section of the same file, e.g. a top-level
+     `parallel: 5` used for snapshots becomes
+     ```yaml
+     snapshot:
+       parallel: 5
+     ```
+   - **your own setting, for every repository** (`events`, `summary`, `read-only`, `redact`, `debug`, `mode`,
+     `tools`, ...): into your profile (`~/.cpictl/<name>.yaml`) or `$HOME/cpictl.yaml`, same key and value;
+   - **one pipeline's setting**: onto the command line (`--output-file x.json`) or into the pipeline's environment
+     (`CPICTL_OUTPUT_FILE=x.json`; the flag name in upper case, `-` as `_`);
+   - **the MCP server of this repository** (`root`, `mode`, `tools`, `read-only`, `branch-policy`, `loop-*`, ...):
+     into the server's arguments in `.mcp.json`, e.g. `"args": ["mcp", "--mode", "discover", "--read-only"]`.
+3. Repeat until `cpictl doctor` runs, then commit the repository file.
+
+Also new: if `.cpi` (where cpictl writes discovery, graph, pending deployments and snapshot state), or a file in it, is
+a symbolic link leading out of the working directory, every command stops with exit code 2. Replace the link with a
+folder or file of its own (#101).
+
+### Changes
+
 - `cpictl mcp --graph <file>` and `cpictl graph ... --graph <file>` (repeatable; for the MCP server also `graph:` in the
   config file): read-only extra graphs, also outside `--root`, joined to the local graph. Search, neighbours and paths
   run on the union (the local graph wins for its nodes; each node names its graph in `graph`), so a path from a team's
-  flow into a shared catalogue is found. A tool argument still cannot read outside `--root`, and a repository's
-  `cpictl.yaml` cannot set `graph` (#99, #101).
+  flow into a shared catalogue is found. A tool argument still cannot read outside `--root` (#99).
 - `discover --dir` is repeatable (`--dir team-a=../team-a/packages --dir team-b=../team-b/packages`): one discovery
   and graph over several repositories, with the label as `source` on packages, flows and collection scripts. Flows are
   linked across them. `graph search --source` and the MCP `graph_search` `source` argument filter by it; `graph
@@ -20,12 +69,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - `discover --dir` follows symbolic links to package and artifact folders (a loop is walked once), and fails when a
   folder with content holds no artifact instead of writing an empty discovery (#98). The MCP `discover_tenant`
   `local_dir` follows a link, to a folder or a file, only when its target stays below `--root` (#101).
-- A repository `cpictl.yaml` can no longer widen `cpictl mcp` or answer a confirmation: `root`, `opt-in` and
-  `confirm` are refused; `mode`, `tools`, `toolset`, `disable-tools`, `mask-pattern`, `branch-policy`, `read-only`,
-  `loop-required`, `redact` and the `loop-max-*` caps only when they replace a value from your profile or home file
-  with a wider one. `events`, `summary` and `branch-policy` there may only name a relative path inside the
-  repository; links do not lead out of it, and the events or summary file is appended to, not truncated. Directory listings of the confined `discover_tenant` walk also go through the
-  root (#101).
+- The confined MCP `discover_tenant` walk also lists directories through the root (#101).
 - Built with Go 1.27.5 (CI and release workflows on 1.27; go.mod requires Go 1.27). Dependencies updated:
   golang.org/x/crypto 0.61, x/net 0.65, x/oauth2 0.38, go-git 5.19.4 and others; no new modules.
 - Credential descriptions: the shared-variable check also walks array fields of the credentials file (none today, #96).

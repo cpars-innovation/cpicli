@@ -284,7 +284,7 @@ func startEvents(cmd *cobra.Command, stderr io.Writer) error {
 	case "-":
 		output.StartEvents(cmd.Context(), nopCloser{stderr}, commandName(cmd))
 	default:
-		f, err := openOutput(cmd, "events", dest, os.O_TRUNC)
+		f, err := os.Create(dest)
 		if err != nil {
 			return output.Usagef("--events: %v", err)
 		}
@@ -669,7 +669,6 @@ func checkProjectConfig(files []configFile) error {
 		}
 	}
 	if project == nil {
-		projectOutputs, projectOutputRoot = map[string]string{}, ""
 		return nil
 	}
 	for _, k := range secretConfigKeys {
@@ -706,7 +705,7 @@ func checkProjectConfig(files []configFile) error {
 	if project.v.InConfig("graph") {
 		return fmt.Errorf("%s contains graph: set it in the profile, $HOME/cpictl.yaml or with --graph (a repository file must not make the server read files outside --root)", project.path)
 	}
-	if err := checkProjectBoundaries(project, home); err != nil {
+	if err := checkProjectAllowlist(project); err != nil {
 		return err
 	}
 	if home == nil {
@@ -773,6 +772,9 @@ func configPermissionWarning(files []configFile) string {
 func initializeConfig(cmd *cobra.Command) error {
 	if err := installScope(cmd); err != nil {
 		return err
+	}
+	if err := checkStateDir(".cpi"); err != nil {
+		return output.Usage(err)
 	}
 	cfgFile, profile, err := resolveConfigSource(config.GetString(cmd, "config"), config.GetString(cmd, "profile"))
 	if err != nil {

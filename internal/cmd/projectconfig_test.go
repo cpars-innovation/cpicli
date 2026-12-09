@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/cpars-innovation/cpicli/internal/cpitest"
@@ -111,93 +110,69 @@ func TestProjectConfig(t *testing.T) {
 		assert.Contains(t, stderr, "contains graph")
 	})
 
-	t.Run("a project file does not widen the MCP server or write outside the repository", func(t *testing.T) {
+	t.Run("only the allowlist: connection without secrets and command sections", func(t *testing.T) {
 		base := "tmn-host: " + tenant + "\ntmn-userid: user\ntmn-password: secret\n"
-		for _, c := range []struct{ home, project, refused string }{
-			{"", "root: /\n", "contains root"},
-			{"", "opt-in: [delete_package]\n", "contains opt-in"},
-			{"mode: discover\n", "mode: full\n", "contains mode"},
-			{"tools: [list_*]\n", "tools: ['*']\n", "contains tools"},
-			{"tools: [list_*]\n", "toolset: [develop]\n", "contains toolset"},
-			{"disable-tools: [deploy_*]\n", "disable-tools: []\n", "contains disable-tools"},
-			{"mask-pattern: ['(?i)iban']\n", "mask-pattern: [x]\n", "contains mask-pattern"},
-			{"branch-policy: /home/policy.yaml\n", "branch-policy: open.yaml\n", "contains branch-policy"},
-			{"loop-required: true\n", "loop-required: false\n", "contains loop-required"},
-			{"read-only: true\n", "read-only: false\n", "contains read-only"},
-			{"redact: true\n", "redact: false\n", "contains redact"},
-			{"", "confirm: true\n", "contains confirm"},
-			{"loop-max-deploys: 3\n", "loop-max-deploys: 0\n", "contains loop-max-deploys"},
-			{"", "events: /etc/cron.d/x\n", "sets events"},
-			{"", "summary: ../../outside.md\n", "sets summary"},
+		home, outside := t.TempDir(), t.TempDir()
+		writeModeFile(t, filepath.Join(home, "cpictl.yaml"), base+"read-only: true\nredact: true\n", 0o600)
+		example, err := os.ReadFile(filepath.Join("..", "..", "docs", "examples", "project-cpictl.yaml"))
+		require.NoError(t, err)
+		victim := filepath.Join(outside, "victim.conf")
+		writeModeFile(t, victim, "keep me\n", 0o644)
+
+		for _, c := range []struct{ project, refused string }{
+			// any flag of any command: refused by default
+			{"root: /\n", "contains root, which a repository file may not set"},
+			{"output-file: out.json\n", "contains output-file, which a repository file may not set"},
+			{"events: ev.jsonl\n", "contains events"},
+			{"events: [x]\n", "contains events"}, // a list does not slip past
+			{"summary: s.md\n", "contains summary"},
+			{"confirm: true\n", "contains confirm"},
+			{"read-only: false\n", "contains read-only"},
+			{"redact: false\n", "contains redact"},
+			{"force: true\n", "contains force"},
+			{"state-file: s.json\n", "contains state-file"},
+			{"no-check: true\n", "contains no-check"},
+			{"mode: full\n", "contains mode"},
+			// allowed keys with the wrong shape
+			{"tmn-host: [a, b]\n", "must be a single value"},
+			{"orchestrator: x\n", "must be a section"},
+			{"deploy:\n  artifactIds: [{a: b}]\n", "must be a list of single values"},
+			// section paths stay inside the repository
+			{"orchestrator:\n  packagesDir: /etc\n", "only name a path inside the repository"},
+			{"orchestrator:\n  packagesDir: ../other\n", "only name a path inside the repository"},
+			{"configure:\n  pull:\n    outputDir: ~/x\n", "only name a path inside the repository"},
+			{"snapshot:\n  stateFile: linked/state.json\n", "leads outside the repository"},
+			{"configure:\n  configPath: victim.yml\n", "leads outside the repository"},
+			{"orchestrator:\n  configPattern: linked/*.yml\n", "leads outside the repository"},
 		} {
-			home, repo := t.TempDir(), t.TempDir()
-			writeModeFile(t, filepath.Join(home, "cpictl.yaml"), base+c.home, 0o600)
+			repo := t.TempDir()
+			if err := os.Symlink(outside, filepath.Join(repo, "linked")); err != nil {
+				t.Skipf("no symbolic links here: %v", err)
+			}
+			require.NoError(t, os.Symlink(victim, filepath.Join(repo, "victim.yml")))
 			writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), c.project, 0o644)
 			code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
-			assert.Equal(t, 2, code, c.project)
+			assert.Equal(t, 2, code, c.project+stderr)
 			assert.Contains(t, stderr, c.refused, c.project)
 		}
-		// narrowing stays possible
-		for _, c := range []struct{ home, project string }{
-			{"", "mode: discover\ntools: [list_*]\ndisable-tools: [deploy_*]\nloop-required: true\nloop-max-deploys: 2\n"},
-			{"mode: develop\nloop-max-deploys: 3\n", "mode: operate\nloop-max-deploys: 2\n"},
-			{"", "events: events.jsonl\nsummary: \"off\"\n"},
-		} {
-			home, repo := t.TempDir(), t.TempDir()
-			writeModeFile(t, filepath.Join(home, "cpictl.yaml"), base+c.home, 0o600)
-			writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), c.project, 0o644)
-			code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
-			assert.Equal(t, 0, code, c.project+stderr)
-		}
-	})
-
-	t.Run("events and summary from the project file stay in the repository through links", func(t *testing.T) {
-		base := "tmn-host: " + tenant + "\ntmn-userid: user\ntmn-password: secret\n"
-		home, repo, outside := t.TempDir(), t.TempDir(), t.TempDir()
-		writeModeFile(t, filepath.Join(home, "cpictl.yaml"), base, 0o600)
-		target := filepath.Join(outside, "bashrc")
-		writeModeFile(t, target, "keep me\n", 0o644)
-		if err := os.Symlink(outside, filepath.Join(repo, "logs")); err != nil {
-			t.Skipf("no symbolic links here: %v", err)
-		}
-		require.NoError(t, os.Symlink(target, filepath.Join(repo, "summary.md")))
-
-		// a linked branch policy is not read from outside
-		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "branch-policy: logs/bashrc\n", 0o644)
-		code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
-		assert.Equal(t, 2, code, stderr)
-		assert.Contains(t, stderr, "leads outside the repository")
-
-		// a linked folder: events would truncate the file outside
-		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "events: logs/bashrc\n", 0o644)
-		code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
-		assert.Equal(t, 2, code, stderr)
-		assert.Contains(t, stderr, "--events")
-		// a linked file: summary would append to the file outside
-		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "summary: summary.md\n", 0o644)
-		projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
-		data, err := os.ReadFile(target)
+		data, err := os.ReadFile(victim)
 		require.NoError(t, err)
 		assert.Equal(t, "keep me\n", string(data))
 
-		// inside the repository both work; the events file is appended to
-		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "events: ev.jsonl\nsummary: s.md\n", 0o644)
-		for range 2 {
-			code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
-			assert.Equal(t, 0, code, stderr)
-		}
-		ev, err := os.ReadFile(filepath.Join(repo, "ev.jsonl"))
-		require.NoError(t, err)
-		assert.Equal(t, 2, strings.Count(string(ev), "\"start\""), string(ev))
-		require.FileExists(t, filepath.Join(repo, "s.md"))
-
-		// the user's own --events path is used as given (and truncated)
-		own := filepath.Join(outside, "own.jsonl")
-		writeModeFile(t, own, "old\n", 0o644)
-		code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A", "--events", own)
+		// the documented project file is accepted unchanged
+		repo := t.TempDir()
+		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), string(example), 0o644)
+		code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
 		assert.Equal(t, 0, code, stderr)
-		data, _ = os.ReadFile(own)
-		assert.NotContains(t, string(data), "old")
+
+		// sections, lists, nested sections and in-repository paths are accepted
+		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "read-retries: 2\nversioning: patch\n"+
+			"orchestrator:\n  packagesDir: ./packages\n  parallelDeployments: 3\n  configPattern: config/*.yml\n"+
+			"configure:\n  pull:\n    outputDir: config\n    packageIds: [A, B]\n"+
+			"sync:\n  gitCommitMsg: \"sync dev/qa\"\n  apiproxy:\n    dirArtifacts: apis\n"+
+			"undeploy:\n  artifactIds: [A]\n", 0o644)
+		code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
+		assert.Equal(t, 0, code, stderr)
 	})
 
 	t.Run("home credentials are not sent to a host from the project file", func(t *testing.T) {

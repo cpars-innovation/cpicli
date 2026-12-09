@@ -191,3 +191,46 @@ func TestDiscoverSeveralDirs(t *testing.T) {
 	assert.Equal(t, "iflow:Flow_B", res.Result.Matches[0].ID)
 	assert.Equal(t, "b", res.Result.Matches[0].Attrs["source"])
 }
+
+// A committed .cpi link (or a link inside .cpi) leading out of the working
+// directory is refused before anything is written through it (cpicli#101).
+func TestStateDirLinkRefused(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	flow := filepath.Join(root, "content", "Pkg", "Flow_A")
+	require.NoError(t, os.MkdirAll(filepath.Join(flow, "META-INF"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(flow, "META-INF/MANIFEST.MF"), []byte("Bundle-SymbolicName: Flow_A\nSAP-BundleType: IntegrationFlow\n"), 0o644))
+	repo := filepath.Join(root, "repo")
+	require.NoError(t, os.MkdirAll(repo, 0o755))
+	if err := os.Symlink(outside, filepath.Join(repo, ".cpi")); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	t.Chdir(repo)
+	r := runMain(t, "discover", "--dir", filepath.Join(root, "content"), "--components", "-")
+	assert.Equal(t, 2, r.code, r.stderr)
+	assert.Contains(t, r.stderr, "leads outside the working directory")
+	entries, _ := os.ReadDir(outside)
+	assert.Empty(t, entries, "nothing is written through the link")
+
+	// a link to a file outside, inside a .cpi folder of its own
+	require.NoError(t, os.Remove(filepath.Join(repo, ".cpi")))
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".cpi"), 0o755))
+	victim := filepath.Join(outside, "victim")
+	require.NoError(t, os.WriteFile(victim, []byte("keep me\n"), 0o644))
+	require.NoError(t, os.Symlink(victim, filepath.Join(repo, ".cpi", "discovery.json")))
+	r = runMain(t, "discover", "--dir", filepath.Join(root, "content"), "--components", "-")
+	assert.Equal(t, 2, r.code, r.stderr)
+	data, _ := os.ReadFile(victim)
+	assert.Equal(t, "keep me\n", string(data))
+
+	// a dangling link out of the folder is refused too; a plain .cpi works
+	require.NoError(t, os.Remove(filepath.Join(repo, ".cpi", "discovery.json")))
+	require.NoError(t, os.Symlink(filepath.Join(outside, "new"), filepath.Join(repo, ".cpi", "discovery.json")))
+	r = runMain(t, "discover", "--dir", filepath.Join(root, "content"), "--components", "-")
+	assert.Equal(t, 2, r.code, r.stderr)
+	require.NoError(t, os.Remove(filepath.Join(repo, ".cpi", "discovery.json")))
+	r = runMain(t, "discover", "--dir", filepath.Join(root, "content"), "--components", "-")
+	assert.Equal(t, 0, r.code, r.stderr)
+	require.FileExists(t, filepath.Join(repo, ".cpi", "discovery.json"))
+	_, err := os.Stat(filepath.Join(outside, "new"))
+	assert.True(t, os.IsNotExist(err))
+}

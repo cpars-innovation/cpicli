@@ -82,28 +82,82 @@ orchestrator:
   packagesDir: ./packages
 ```
 
-Rules, because the file comes with the repository:
+Rules, because the file comes with the repository (anyone who can commit to it writes it: a
+colleague, a pull request, an AI agent editing files):
 
-- It may not contain secrets (`tmn-password`, `oauth-clientsecret`, `runtime-oauth-clientsecret`,
-  `runtime-password`): exit code 2. Provide them with environment variables
-  (`CPICTL_OAUTH_CLIENTSECRET`, for example from a git-ignored `.envrc` with direnv) or a
-  personal file (`CPICTL_CONFIG`).
-- Credentials from `$HOME/cpictl.yaml` are only sent to the hosts in that file. If the project
-  file sets a different `tmn-host`, `oauth-host` or `runtime-oauth-host` while the credentials
-  come from the home file, cpictl stops with exit code 2 instead of sending them elsewhere.
-  Credentials from the environment or `--config` are used as given.
-- It may not loosen guards set by you: `tier`, `allow-production`, the masking keys (`no-redact`,
-  `send-payloads`, `redact-payloads`, `masking-control`, `mask-config`), `gateway`, `login` and
-  `graph` are refused (exit code 2).
-- It may not confirm a destructive command: `confirm` is refused.
-- It may not widen the MCP server: `root` and `opt-in` are refused. `mode`, `tools`/`toolset`,
-  `disable-tools`, `mask-pattern`, `branch-policy`, `read-only`, `loop-required`, `redact` and the
-  `loop-max-*` caps are accepted when your profile or home file does not set them, or when the
-  repository value is at least as narrow (a narrower mode, a lower cap, the same list, a guard
-  left on).
-- `events`, `summary` and `branch-policy` may only name a relative path inside the repository (no
-  `..`), or `-` and `off`. Links are not followed out of the repository, and a file named there is
-  only appended to.
+**1. Only an allowlist of keys.** Since 0.44.0 a repository file may set exactly these; any other
+key stops cpictl with exit code 2 and names the key:
+
+| Allowed | Keys |
+|---------|------|
+| Connection, without secrets | `tmn-host`, `oauth-host`, `oauth-path`, `oauth-clientid`, `tmn-userid`, `runtime-oauth-host`, `runtime-oauth-clientid`, `runtime-userid`, `runtime-location-id` |
+| Settings | `read-retries`, `versioning` |
+| Command sections | `compare:`, `components:`, `configure:`, `deploy:`, `drift:`, `lint:`, `orchestrator:`, `pd-deploy:`, `pd-snapshot:`, `restore:`, `snapshot:`, `sync:`, `undeploy:`, `update:` |
+
+The sections hold the team's defaults for those commands, for example:
+
+| Section | Keys read from it (camelCase, as in the example above) |
+|---------|------|
+| `orchestrator:` | `packagesDir`, `deployConfig`, `configPattern`, `mergeConfigs`, `packageFilter`, `artifactFilter`, `parallel`, `parallelDeployments`, `deployRetries`, `deployDelaySeconds`, `deploymentPrefix`, `draftHandling`, `snapshotState`, `verifyDownload`, `keepTemp`, `mode` |
+| `configure:` | `configPath`, `packageFilter`, `artifactFilter`, `parallel`, `parallelDeployments`, `batchSize`, `disableBatch`, `deployRetries`, `deployDelaySeconds`, `deployTimeout`, `deploymentPrefix`, `dryRun`, `allowDowngrade`; `pull:` with `outputDir`, `packageIds`, `declaredOnly`, `parallel` |
+| `deploy:` | `artifactIds`, `artifactType`, `compareVersions`, `allowDowngrade`, `delayLength`, `maxCheckLimit`, `parallelDeployments`, `timeout` |
+| `undeploy:` | `artifactIds`, `delayLength`, `maxCheckLimit` |
+| `sync:` | `target`, `packageId`, `dirArtifacts`, `dirNamingType`, `draftHandling`, `idsInclude`, `idsExclude`, `scriptCollectionMap`, `syncPackageDetails`, `gitCommitMsg`, `gitCommitUser`, `gitCommitEmail`, `gitSkipCommit`; `apiproxy:` and `apiproduct:` with `target`, `dirArtifacts`, `idsInclude`, `idsExclude` and the `gitCommit*`/`gitSkipCommit` keys |
+| `snapshot:` | `dirArtifacts`, `stateFile`, `deployConfig`, `deploymentPrefix`, `draftHandling`, `idsInclude`, `idsExclude`, `includeDerived`, `incremental`, `prune`, `parallel`, `dryRun`, `keepWorkDir`, `keepOrphanParameters`, `overwriteLocal`, `failOnLocalModified`, `syncPackageDetails`, `gitCommitMsg`, `gitCommitUser`, `gitCommitEmail`, `gitCommitChangedOnly`, `gitSkipCommit` |
+| `restore:` | `dirArtifacts`, `idsInclude`, `idsExclude`, `keepWorkDir` |
+| `lint:` | `dir`, `rules`, `baseline`, `components`, `configure`, `failOn` |
+| `pd-deploy:` | `resources-path`, `pids`, `replace`, `full-sync`, `dry-run` |
+| `pd-snapshot:` | `resources-path`, `pids`, `replace` |
+| `update:` | `artifact:` (`artifactId`, `artifactName`, `artifactType`, `packageId`, `packageName`, `fileManifest`, `fileParam`, `scriptCollectionMap`), `package:` (`packageFile`) |
+| `compare:`, `drift:`, `components:` | `parallel`; `components:` also `file` |
+
+A value is a single string, number or bool, or a list of them (`idsInclude: [A, B]`); a section
+is always a block (`orchestrator:` followed by indented keys).
+
+**2. Paths stay inside the repository.** A section key that names a file or folder (`packagesDir`,
+`configPath`, `deployConfig`, `stateFile`, `dirArtifacts`, `resources-path`, `outputDir`, ...)
+must be relative and without `..` (`./packages`, `config/dev.yml`), and must not lead out of the
+repository through a symbolic link (`packages -> /home/me` is refused).
+
+**3. No secrets.** `tmn-password`, `oauth-clientsecret`, `runtime-oauth-clientsecret` and
+`runtime-password` are refused. Provide them with environment variables
+(`CPICTL_OAUTH_CLIENTSECRET`, for example from a git-ignored `.envrc` with direnv), a profile or
+a personal file (`CPICTL_CONFIG`).
+
+**4. Your credentials only go to your hosts.** Credentials from `$HOME/cpictl.yaml` are only sent
+to the hosts in that file. If the project file sets a different `tmn-host`, `oauth-host` or
+`runtime-oauth-host` while the credentials come from the home file, cpictl stops with exit code 2
+instead of sending them elsewhere. Credentials from the environment or `--config` are used as
+given.
+
+#### Moving a key that is no longer allowed (0.44.0)
+
+Up to 0.43 a repository file could set any flag of any command at the top level (`output-file:`,
+`parallel:`, `events:`, `mode:`, `read-only:`, ...). That let a commit override what you chose
+(switch `read-only` off, answer `--confirm`, write files outside the repository through a link),
+so these keys now stop cpictl:
+
+```
+<repo>/cpictl.yaml contains output-file, which a repository file may not set: put it in your
+profile, $HOME/cpictl.yaml or on the command line (--output-file). ...
+```
+
+Move each named key to one of these, by who should get it:
+
+| The setting is ... | Put it in |
+|--------------------|-----------|
+| a default of a command that has a section (`orchestrator`, `configure`, `deploy`, `sync`, `snapshot`, `lint`, ...) | that section in the repository file: `parallel: 5` for snapshots becomes `snapshot:` / `  parallel: 5` (see the table above) |
+| yours, for every repository (`events`, `summary`, `read-only`, `redact`, `mode`, `tools`, `debug`, ...) | your profile (`~/.cpictl/<name>.yaml`) or `$HOME/cpictl.yaml`, same key |
+| for one pipeline run | the command line (`--output-file x.json`) or the environment (`CPICTL_OUTPUT_FILE=x.json`) |
+| for the MCP server of this repository (`root`, `mode`, `tools`, `read-only`, `branch-policy`, ...) | the server's arguments in `.mcp.json` (`"args": ["mcp", "--mode", "discover"]`) |
+
+Then run any command (`cpictl doctor`) in the repository: it stops at the next key that needs to
+move, or runs.
+
+**5. `.cpi` is the repository's own folder.** cpictl writes its state to `.cpi/` (discovery,
+graph, pending deployments, snapshot state). If `.cpi`, or a file in it, is a symbolic link that
+leads out of the working directory, every command stops with exit code 2: replace the link with
+a folder or file of its own.
 
 `--debug` logs which config files were read.
 

@@ -2,9 +2,18 @@
 # repository and commit it. It is read in that directory and its
 # subdirectories, on top of your profile or $HOME/cpictl.yaml.
 #
-# Rules (the file comes with the repository):
+# Rules (the file comes with the repository, docs/configuration.md#project-file):
+#   - only these keys: the connection without secrets (tmn-host, oauth-host,
+#     oauth-path, oauth-clientid, tmn-userid, runtime-oauth-host,
+#     runtime-oauth-clientid, runtime-userid, runtime-location-id),
+#     read-retries, versioning, and the command sections (compare, components,
+#     configure, deploy, drift, lint, orchestrator, pd-deploy, pd-snapshot,
+#     restore, snapshot, sync, undeploy, update); any other key stops cpictl
+#     (exit code 2): put it in your profile or on the command line;
+#   - paths are relative, without .., and stay inside the repository (also
+#     through symbolic links);
 #   - no secrets: tmn-password, oauth-clientsecret, runtime-oauth-clientsecret
-#     and runtime-password are refused (exit code 2);
+#     and runtime-password are refused;
 #   - if it sets tmn-host / oauth-host, they must match the hosts of the
 #     profile or home file the credentials come from, otherwise cpictl stops
 #     instead of sending your credentials to another host.

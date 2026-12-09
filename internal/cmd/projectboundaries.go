@@ -4,148 +4,221 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"sort"
 	"strings"
-
-	"github.com/spf13/cobra"
 )
 
-// mcpModeRank orders the MCP modes from narrow to wide; no mode is the
-// widest (all tools).
-var mcpModeRank = map[string]int{"discover": 0, "operate": 1, "develop": 2, "full": 3, "": 3}
+// A repository cpictl.yaml comes with the repository: anyone who can commit
+// to it (a colleague, a pull request, an agent editing files) writes it. It
+// is therefore limited to an allowlist (cpicli#101): the tenant connection
+// without secrets and the command sections with the team's defaults.
+// Everything else (any flag of any command) belongs in the profile,
+// $HOME/cpictl.yaml or on the command line.
 
-// checkProjectBoundaries keeps a repository cpictl.yaml from widening what
-// the MCP server may reach or do, and from writing files outside the
-// repository (cpicli#101). A project file is merged over the home file, so
-// a key the user set at home is only accepted when the project value is at
-// least as narrow; keys that can only widen are refused.
-func checkProjectBoundaries(project, home *configFile) error {
-	in := func(f *configFile, k string) bool { return f != nil && f.v.InConfig(k) }
-	refuse := func(k, why string) error {
-		return fmt.Errorf("%s contains %s: set it in the profile, $HOME/cpictl.yaml or with --%s (a repository file must not %s)", project.path, k, k, why)
+// projectScalarKeys are the top-level keys a project file may set, each a
+// single string, number or bool.
+var projectScalarKeys = []string{
+	"tmn-host", "oauth-host", "oauth-path", "oauth-clientid", "tmn-userid",
+	"runtime-oauth-host", "runtime-oauth-clientid", "runtime-userid", "runtime-location-id",
+	"read-retries", "versioning",
+}
+
+// projectSections are the command sections a project file may set (read by
+// the commands as defaults: orchestrator.packagesDir, configure.configPath,
+// ...). Their values are strings, numbers, bools or lists of them; nested
+// sections (configure.pull, sync.apiproxy, update.artifact) are allowed.
+var projectSections = []string{
+	"compare", "components", "configure", "deploy", "drift", "lint", "orchestrator",
+	"pd-deploy", "pd-snapshot", "restore", "snapshot", "sync", "undeploy", "update",
+}
+
+// projectPathKey matches the section keys that name a file or folder: they
+// must stay inside the repository (viper keys are lower case).
+var projectPathKey = regexp.MustCompile(`(dir|path|file|config|configure|rules|baseline|components|state|pattern|artifacts|target)$`)
+
+// checkProjectAllowlist refuses every key of the project file outside the
+// allowlist, values of the wrong shape, and paths leading out of the
+// repository (also through symbolic links).
+func checkProjectAllowlist(project *configFile) error {
+	repo := filepath.Dir(project.path)
+	settings := project.v.AllSettings()
+	keys := make([]string, 0, len(settings))
+	for k := range settings {
+		keys = append(keys, k)
 	}
-	p := project.v
-	projectOutputs, projectOutputRoot = map[string]string{}, ""
-	// root confines every path of the MCP tools; opt-in only adds tools
-	if in(project, "root") {
-		return refuse("root", "move the directory the MCP server is confined to")
-	}
-	if in(project, "opt-in") {
-		return refuse("opt-in", "offer more MCP tools")
-	}
-	if in(project, "mode") {
-		if r, ok := mcpModeRank[p.GetString("mode")]; ok && in(home, "mode") && r > mcpModeRank[home.v.GetString("mode")] {
-			return refuse("mode", "widen the MCP mode set at home")
-		}
-	}
-	// lists replace the home list when merged: allowed only where the home
-	// file sets none
-	for _, group := range [][]string{{"tools", "toolset"}, {"disable-tools"}, {"mask-pattern"}, {"branch-policy"}} {
-		for _, k := range group {
-			if !in(project, k) {
-				continue
+	sort.Strings(keys)
+	for _, k := range keys {
+		v := settings[k]
+		switch {
+		case slices.Contains(projectScalarKeys, k):
+			if !isScalar(v) {
+				return fmt.Errorf("%s: %s must be a single value", project.path, k)
 			}
-			for _, hk := range group {
-				if in(home, hk) && !slices.Equal(home.v.GetStringSlice(hk), p.GetStringSlice(hk)) {
-					return refuse(k, "replace the "+hk+" set at home")
-				}
+		case slices.Contains(projectSections, k):
+			if _, ok := v.(map[string]any); !ok {
+				return fmt.Errorf("%s: %s must be a section (%s:\n  <key>: <value>)", project.path, k, k)
 			}
-		}
-	}
-	// confirm answers the question of a destructive command (delete,
-	// unlock, restore): only the person running it may
-	if in(project, "confirm") {
-		return refuse("confirm", "confirm a destructive command")
-	}
-	// guards the user switched on stay on
-	for _, k := range []string{"read-only", "loop-required", "redact"} {
-		if in(project, k) && in(home, k) && home.v.GetBool(k) && !p.GetBool(k) {
-			return refuse(k, "switch off "+k+" set at home")
-		}
-	}
-	for _, k := range []string{"loop-max-iterations", "loop-max-deploys", "loop-max-same-errors", "loop-max-minutes"} {
-		if in(project, k) && in(home, k) {
-			if h, v := home.v.GetInt(k), p.GetInt(k); h > 0 && (v <= 0 || v > h) {
-				return refuse(k, "raise the cap set at home")
+			if err := checkProjectSection(project.path, repo, k, v); err != nil {
+				return err
 			}
+		default:
+			return fmt.Errorf("%s contains %s, which a repository file may not set: put it in your profile, $HOME/cpictl.yaml or on the command line (--%s). "+
+				"A repository file may set only %s and the command sections (%s); see docs/configuration.md#project-file and the 0.44.0 release notes",
+				project.path, k, k, strings.Join(projectScalarKeys, ", "), strings.Join(projectSections, ", "))
 		}
-	}
-	// files cpictl writes or reads at start stay inside the repository
-	for _, k := range []string{"events", "summary", "branch-policy"} {
-		if !in(project, k) {
-			continue
-		}
-		v := p.GetString(k)
-		if v == "-" || v == "off" || v == "" {
-			continue
-		}
-		if filepath.IsAbs(v) || filepath.VolumeName(v) != "" || strings.HasPrefix(v, `\`) || slices.Contains(strings.FieldsFunc(v, func(r rune) bool { return r == '/' || r == '\\' }), "..") {
-			return fmt.Errorf("%s sets %s to %q: a repository file may only name a file inside the repository (a relative path without ..); set other paths in the profile, $HOME/cpictl.yaml or with --%s", project.path, k, v, k)
-		}
-		if k == "branch-policy" {
-			// read once at start: resolve links now
-			if err := withinRepository(filepath.Dir(project.path), v); err != nil {
-				return fmt.Errorf("%s sets %s to %q: %v", project.path, k, v, err)
-			}
-			continue
-		}
-		projectOutputs[k] = v
-	}
-	if len(projectOutputs) > 0 {
-		projectOutputRoot = filepath.Dir(project.path)
 	}
 	return nil
 }
 
-// withinRepository refuses a relative path (from the working directory)
-// whose resolved target leaves the repository dir.
-func withinRepository(dir, p string) error {
-	realDir, err := filepath.EvalSymlinks(dir)
+func checkProjectSection(file, repo, key string, v any) error {
+	switch t := v.(type) {
+	case map[string]any:
+		for sub, sv := range t {
+			if err := checkProjectSection(file, repo, key+"."+sub, sv); err != nil {
+				return err
+			}
+		}
+		return nil
+	case []any:
+		for _, e := range t {
+			if !isScalar(e) {
+				return fmt.Errorf("%s: %s must be a list of single values", file, key)
+			}
+		}
+		return nil
+	}
+	if !isScalar(v) {
+		return fmt.Errorf("%s: %s must be a single value or a list", file, key)
+	}
+	if s, ok := v.(string); ok && s != "" && projectPathKey.MatchString(key) {
+		if err := withinRepository(repo, s); err != nil {
+			return fmt.Errorf("%s sets %s to %q: %v", file, key, s, err)
+		}
+	}
+	return nil
+}
+
+func isScalar(v any) bool {
+	switch v.(type) {
+	case string, bool, int, int64, float64, uint64, nil:
+		return true
+	}
+	return false
+}
+
+// withinRepository accepts a path from the project file only when it is
+// relative, has no "..", and its nearest existing part resolves (symbolic
+// links followed) inside the repository. Relative paths are read from the
+// working directory, which is inside the repository (the project file is
+// found from there).
+func withinRepository(repo, p string) error {
+	if filepath.IsAbs(p) || filepath.VolumeName(p) != "" || strings.HasPrefix(p, `\`) || strings.HasPrefix(p, "~") ||
+		slices.Contains(strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' }), "..") {
+		return fmt.Errorf("a repository file may only name a path inside the repository (relative, without ..)")
+	}
+	if i := strings.IndexAny(p, "*?["); i >= 0 { // a pattern: check the folder before it
+		p = filepath.Dir(p[:i] + "x")
+	}
+	realRepo, err := filepath.EvalSymlinks(repo)
+	if err == nil {
+		realRepo, err = filepath.Abs(realRepo)
+	}
 	if err != nil {
 		return err
 	}
-	real, err := filepath.EvalSymlinks(p)
+	abs, err := filepath.Abs(p)
 	if err != nil {
-		return nil // a missing file fails where it is read
+		return err
+	}
+	// the nearest existing part: links in it are resolved
+	existing := abs
+	for {
+		if _, err := os.Lstat(existing); err == nil {
+			break
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			break
+		}
+		existing = parent
+	}
+	real, err := filepath.EvalSymlinks(existing)
+	if err != nil {
+		return fmt.Errorf("it cannot be resolved: %v", err)
 	}
 	if real, err = filepath.Abs(real); err != nil {
 		return err
 	}
-	if r, err := filepath.Rel(realDir, real); err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("it leads outside the repository %s", dir)
+	if !isWithin(realRepo, real) {
+		return fmt.Errorf("it leads outside the repository %s (through a symbolic link)", repo)
 	}
 	return nil
 }
 
-// projectOutputs are the events and summary files named by the project
-// file, projectOutputRoot the repository they must stay in.
-var (
-	projectOutputs    = map[string]string{}
-	projectOutputRoot string
-)
+func isWithin(dir, p string) bool {
+	r, err := filepath.Rel(dir, p)
+	return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) && !filepath.IsAbs(r)
+}
 
-// openOutput opens the file of --events or --summary for writing (flag:
-// os.O_TRUNC or os.O_APPEND). A file named by the project file is opened
-// through os.Root of the repository and only appended to, so a committed
-// symbolic link cannot lead the write outside and nothing is truncated
-// (cpicli#101).
-func openOutput(cmd *cobra.Command, key, name string, flag int) (*os.File, error) {
-	if v, ok := projectOutputs[key]; !ok || v != name || os.Getenv(envKey(key)) != "" {
-		return os.OpenFile(name, os.O_CREATE|os.O_WRONLY|flag, 0o644)
-	}
-	const mode = os.O_APPEND | os.O_CREATE | os.O_WRONLY
-	abs, err := filepath.Abs(name)
+// checkStateDir refuses a state folder (.cpi, where discover, graph, deploy
+// and snapshot write their files) that is, or holds, a symbolic link
+// leading out of the working directory: a repository could otherwise commit
+// .cpi -> $HOME and have cpictl overwrite files there (cpicli#101).
+func checkStateDir(dir string) error {
+	info, err := os.Lstat(dir)
 	if err != nil {
-		return nil, err
+		return nil // none yet
 	}
-	rel, err := filepath.Rel(projectOutputRoot, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return nil, fmt.Errorf("%s is outside the repository %s", name, projectOutputRoot)
-	}
-	root, err := os.OpenRoot(projectOutputRoot)
+	rawCwd, err := os.Getwd()
 	if err != nil {
-		return nil, err
+		return nil
 	}
-	defer root.Close()
-	return root.OpenFile(rel, mode, 0o644)
+	cwd, err := filepath.EvalSymlinks(rawCwd)
+	if err != nil {
+		return nil
+	}
+	outside := func(p string) bool {
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return false // a broken link: writing through it fails or creates the target, checked below
+		}
+		real, err = filepath.Abs(real)
+		return err == nil && !isWithin(cwd, real)
+	}
+	refuse := func(p string) error {
+		return fmt.Errorf("%s is a symbolic link that leads outside the working directory: cpictl writes its state there. Replace it with a folder or file of its own", p)
+	}
+	if info.Mode()&os.ModeSymlink != 0 && outside(dir) {
+		return refuse(dir)
+	}
+	if !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		if e.Type()&os.ModeSymlink == 0 {
+			continue
+		}
+		if outside(p) {
+			return refuse(p)
+		}
+		// a dangling link would be created outside on the first write
+		if target, err := os.Readlink(p); err == nil {
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(dir, target)
+			}
+			if abs, err := filepath.Abs(target); err == nil && !isWithin(cwd, abs) && !isWithin(rawCwd, abs) {
+				if _, err := os.Stat(p); err != nil {
+					return refuse(p)
+				}
+			}
+		}
+	}
+	return nil
 }
