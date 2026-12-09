@@ -110,6 +110,43 @@ func TestProjectConfig(t *testing.T) {
 		assert.Contains(t, stderr, "contains graph")
 	})
 
+	t.Run("a project file does not widen the MCP server or write outside the repository", func(t *testing.T) {
+		base := "tmn-host: " + tenant + "\ntmn-userid: user\ntmn-password: secret\n"
+		for _, c := range []struct{ home, project, refused string }{
+			{"", "root: /\n", "contains root"},
+			{"", "opt-in: [delete_package]\n", "contains opt-in"},
+			{"mode: discover\n", "mode: full\n", "contains mode"},
+			{"tools: [list_*]\n", "tools: ['*']\n", "contains tools"},
+			{"tools: [list_*]\n", "toolset: [develop]\n", "contains toolset"},
+			{"disable-tools: [deploy_*]\n", "disable-tools: []\n", "contains disable-tools"},
+			{"mask-pattern: ['(?i)iban']\n", "mask-pattern: [x]\n", "contains mask-pattern"},
+			{"branch-policy: /home/policy.yaml\n", "branch-policy: open.yaml\n", "contains branch-policy"},
+			{"loop-required: true\n", "loop-required: false\n", "contains loop-required"},
+			{"loop-max-deploys: 3\n", "loop-max-deploys: 0\n", "contains loop-max-deploys"},
+			{"", "events: /etc/cron.d/x\n", "sets events"},
+			{"", "summary: ../../outside.md\n", "sets summary"},
+		} {
+			home, repo := t.TempDir(), t.TempDir()
+			writeModeFile(t, filepath.Join(home, "cpictl.yaml"), base+c.home, 0o600)
+			writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), c.project, 0o644)
+			code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
+			assert.Equal(t, 2, code, c.project)
+			assert.Contains(t, stderr, c.refused, c.project)
+		}
+		// narrowing stays possible
+		for _, c := range []struct{ home, project string }{
+			{"", "mode: discover\ntools: [list_*]\ndisable-tools: [deploy_*]\nloop-required: true\nloop-max-deploys: 2\n"},
+			{"mode: develop\nloop-max-deploys: 3\n", "mode: operate\nloop-max-deploys: 2\n"},
+			{"", "events: events.jsonl\nsummary: \"off\"\n"},
+		} {
+			home, repo := t.TempDir(), t.TempDir()
+			writeModeFile(t, filepath.Join(home, "cpictl.yaml"), base+c.home, 0o600)
+			writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), c.project, 0o644)
+			code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
+			assert.Equal(t, 0, code, c.project+stderr)
+		}
+	})
+
 	t.Run("home credentials are not sent to a host from the project file", func(t *testing.T) {
 		home, repo := t.TempDir(), t.TempDir()
 		writeModeFile(t, filepath.Join(home, "cpictl.yaml"), "tmn-host: "+tenant+"\ntmn-userid: user\ntmn-password: secret\n", 0o600)

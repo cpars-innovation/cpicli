@@ -705,6 +705,9 @@ func checkProjectConfig(files []configFile) error {
 	if project.v.InConfig("graph") {
 		return fmt.Errorf("%s contains graph: set it in the profile, $HOME/cpictl.yaml or with --graph (a repository file must not make the server read files outside --root)", project.path)
 	}
+	if err := checkProjectBoundaries(project, home); err != nil {
+		return err
+	}
 	if home == nil {
 		return nil
 	}

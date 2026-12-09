@@ -92,6 +92,15 @@ Rules, because the file comes with the repository:
   file sets a different `tmn-host`, `oauth-host` or `runtime-oauth-host` while the credentials
   come from the home file, cpictl stops with exit code 2 instead of sending them elsewhere.
   Credentials from the environment or `--config` are used as given.
+- It may not loosen guards set by you: `tier`, `allow-production`, the masking keys (`no-redact`,
+  `send-payloads`, `redact-payloads`, `masking-control`, `mask-config`), `gateway`, `login` and
+  `graph` are refused (exit code 2).
+- It may not widen the MCP server: `root` and `opt-in` are refused. `mode`, `tools`/`toolset`,
+  `disable-tools`, `mask-pattern`, `branch-policy`, `loop-required` and the `loop-max-*` caps are
+  accepted when your profile or home file does not set them, or when the repository value is at
+  least as narrow (a narrower mode, a lower cap, the same list).
+- `events` and `summary` may only name a relative path inside the repository (no `..`), or `-`
+  and `off`.
 
 `--debug` logs which config files were read.
 

@@ -493,6 +493,28 @@ func (c *confinement) dirFS(p string) (fs.FS, error) {
 	return fs.Sub(c.root.FS(), r)
 }
 
+func (c *confinement) readDir(p string) ([]fs.DirEntry, error) {
+	if c == nil {
+		return os.ReadDir(p)
+	}
+	r, err := c.rel(p)
+	if err != nil {
+		return nil, err
+	}
+	return fs.ReadDir(c.root.FS(), r)
+}
+
+func (c *confinement) stat(p string) (fs.FileInfo, error) {
+	if c == nil {
+		return os.Stat(p)
+	}
+	r, err := c.rel(p)
+	if err != nil {
+		return nil, err
+	}
+	return fs.Stat(c.root.FS(), r)
+}
+
 func walkLocalArtifacts(ctx context.Context, root string, follow bool, c *confinement, fn func(LocalArtifact), onErr func(error)) error {
 	seen := map[string]bool{}
 	var walk func(p, rel string) error
@@ -534,7 +556,7 @@ func walkLocalArtifacts(ctx context.Context, root string, follow bool, c *confin
 			fn(a)
 			return nil
 		}
-		entries, err := os.ReadDir(p)
+		entries, err := c.readDir(p)
 		if err != nil {
 			onErr(err)
 			return nil
@@ -546,7 +568,7 @@ func walkLocalArtifacts(ctx context.Context, root string, follow bool, c *confin
 			child := filepath.Join(p, e.Name())
 			isDir := e.IsDir()
 			if !isDir && follow && e.Type()&fs.ModeSymlink != 0 {
-				st, err := os.Stat(child)
+				st, err := c.stat(child)
 				if err != nil {
 					onErr(fmt.Errorf("%s: %w", child, err))
 					continue

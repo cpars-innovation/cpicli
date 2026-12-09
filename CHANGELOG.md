@@ -20,6 +20,11 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - `discover --dir` follows symbolic links to package and artifact folders (a loop is walked once), and fails when a
   folder with content holds no artifact instead of writing an empty discovery (#98). The MCP `discover_tenant`
   `local_dir` follows a link, to a folder or a file, only when its target stays below `--root` (#101).
+- A repository `cpictl.yaml` can no longer widen `cpictl mcp`: `root` and `opt-in` are refused; `mode`, `tools`,
+  `toolset`, `disable-tools`, `mask-pattern`, `branch-policy`, `loop-required` and the `loop-max-*` caps only when
+  they replace a value from your profile or home file with a wider one. `events` and `summary` there may only name a
+  relative path inside the repository. Directory listings of the confined `discover_tenant` walk also go through the
+  root (#101).
 - Built with Go 1.26.11.
 - Credential descriptions: the shared-variable check also walks array fields of the credentials file (none today, #96).
 
