@@ -61,6 +61,10 @@ type Config struct {
 	// server, never by a tool argument).
 	Tier            string
 	AllowProduction bool
+	// ExtraGraphs are graph files (absolute, read-only, outside Root
+	// allowed) that the graph tools join to the local graph (cpicli#99).
+	// Set by whoever starts the server, never by a tool argument.
+	ExtraGraphs []string
 }
 
 // Tools returns the CPI tool set.

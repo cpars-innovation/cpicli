@@ -135,6 +135,22 @@ cpictl discover --dir team-a=../team-a/packages --dir team-b=../team-b/packages
   keeps both: the graph then names those nodes `<source>/<id>` (`iflow:team-a/Orders_In`).
 - Symbolic links to package folders are followed, so a folder of links works as well.
 
+## A shared catalogue
+
+An agent that works in one team's repository keeps `--root` there and can still search every
+team's content: a pipeline builds a combined graph (see above) into a separate folder, and the server
+joins it to the local graph:
+
+```
+cpictl mcp --root . --graph ../catalogue/.cpi/graph.json
+cpictl graph path Orders_In Billing_In --graph ../catalogue/.cpi/graph.json
+```
+
+The local graph wins for the nodes it has (the current state of the team's own flows); the extra
+graphs add the rest. Every node says where it came from (`graph`: `local` or the file). Extra graphs
+are read only, and only from the command line or the configuration: a tool argument cannot name a
+file outside `--root`.
+
 ## Limits
 
 - The graph shows what the last discovery saw. Run discover again after changes; on a shared

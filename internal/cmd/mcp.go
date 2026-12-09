@@ -15,6 +15,7 @@ import (
 	"github.com/cpars-innovation/cpicli/internal/mcp"
 	"github.com/cpars-innovation/cpicli/internal/output"
 	"github.com/cpars-innovation/cpicli/pkg/mask"
+	"github.com/cpars-innovation/cpicli/pkg/ops"
 	"github.com/cpars-innovation/cpicli/pkg/scope"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
@@ -145,6 +146,10 @@ CPICTL_* environment variables.`,
 			if !redactPayloads {
 				fmt.Fprintln(cmd.ErrOrStderr(), "cpictl mcp: message payloads and error texts are sent to the client (--send-payloads); values are still masked")
 			}
+			extraGraphs, err := ops.AbsPaths(stringListSetting(cmd, "graph"))
+			if err != nil {
+				return err
+			}
 			exe := tenantExecuter(cmd)
 			levels := mcp.NewLogLevelReverter(exe)
 			all := ledger.Wrap(mcp.Tools(mcp.Config{
@@ -161,6 +166,7 @@ CPICTL_* environment variables.`,
 				CacheTTL:            time.Duration(config.GetInt(cmd, "cache-ttl")) * time.Second,
 				Tier:                config.GetString(cmd, "tier"),
 				AllowProduction:     config.GetBool(cmd, "allow-production"),
+				ExtraGraphs:         extraGraphs,
 			}))
 			var branchPolicy *mcp.BranchPolicy
 			if file := config.GetString(cmd, "branch-policy"); file != "" {
@@ -303,6 +309,7 @@ CPICTL_* environment variables.`,
 	c.Flags().Int("loop-max-deploys", 0, "Highest max_deploys loop_start accepts (0: no cap); also lowers the default")
 	c.Flags().Int("loop-max-same-errors", 0, "Highest same_error_limit loop_start accepts (0: no cap); also lowers the default")
 	c.Flags().Int("loop-max-minutes", 0, "Highest wall_clock_minutes loop_start accepts (0: no cap); also lowers the default")
+	c.Flags().StringArray("graph", nil, "Also read this graph file (repeatable; read-only, may be outside --root, e.g. a shared catalogue of every team's content): the graph tools search and connect the local graph and these, the local graph winning for the nodes it has; each node says which graph it came from")
 	c.Flags().StringArray("mask-pattern", nil, "Also mask the values of names (headers, properties, attributes, parameters) matching this regular expression (case-insensitive; repeatable)")
 	c.Flags().Bool("redact-payloads", true, "Withhold message bodies (test message responses, attachments, message store entries, trace payloads, data store entries, variables) and message error texts, and mask business keys (default on; see --send-payloads)")
 	c.Flags().String("masking-control", mcp.MaskingTighten, "How far the MCP client may change masking with set_masking: tighten (only more masking, the default), full (everything; for a client that keeps the tool from its agent, e.g. CPI Studio or the gateway), fixed (no changes)")

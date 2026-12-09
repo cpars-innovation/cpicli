@@ -31,6 +31,7 @@ graph.json, discovery.json in the same folder is used.`,
 		Annotations: map[string]string{annotationOffline: "true"},
 	}
 	c.PersistentFlags().String("file", ".cpi/graph.json", "Graph file")
+	c.PersistentFlags().StringArray("graph", nil, "Also read this graph file (repeatable, read-only; e.g. a shared catalogue of every team's content): search, neighbors and path work on the joined graphs, --file winning for the nodes it has")
 
 	search := &cobra.Command{
 		Use:          "search QUERY",
@@ -39,7 +40,7 @@ graph.json, discovery.json in the same folder is used.`,
 		SilenceUsage: true,
 		Annotations:  map[string]string{annotationOffline: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			g, err := ops.LoadGraph(config.GetString(cmd, "file"))
+			g, err := loadGraphs(cmd)
 			if err != nil {
 				return err
 			}
@@ -72,7 +73,7 @@ graph.json, discovery.json in the same folder is used.`,
 		SilenceUsage: true,
 		Annotations:  map[string]string{annotationOffline: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			g, err := ops.LoadGraph(config.GetString(cmd, "file"))
+			g, err := loadGraphs(cmd)
 			if err != nil {
 				return err
 			}
@@ -104,7 +105,7 @@ messages move between flows); --edge-types widens it, e.g. uses_credential.`,
 		SilenceUsage: true,
 		Annotations:  map[string]string{annotationOffline: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			g, err := ops.LoadGraph(config.GetString(cmd, "file"))
+			g, err := loadGraphs(cmd)
 			if err != nil {
 				return err
 			}
@@ -183,4 +184,10 @@ func sourceNote(source string) string {
 		return ""
 	}
 	return " [" + source + "]"
+}
+
+// loadGraphs reads --file joined with the --graph files.
+func loadGraphs(cmd *cobra.Command) (*ops.Graph, error) {
+	extras, _ := cmd.Flags().GetStringArray("graph")
+	return ops.LoadGraphs(config.GetString(cmd, "file"), extras)
 }

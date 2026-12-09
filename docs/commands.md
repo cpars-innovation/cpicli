@@ -2750,6 +2750,7 @@ CPICTL_* environment variables.
       --disable-tools strings               Do not offer these tools (names or patterns); wins over --tools
       --dynamic-toolsets                    List only help, doctor, list_toolsets and enable_toolset at the start; the agent enables the toolsets it needs (the client must support tools/list_changed). --toolset then names the toolsets enabled at the start. The listing is not an access limit: tools the server offers can be called before their toolset is enabled; limit access with --mode, --tools, --read-only or an access scope
       --full-results                        Return results as the CLI prints them: no lean fields, empty values and columns (payloads are still stored and shown by reference)
+      --graph stringArray                   Also read this graph file (repeatable; read-only, may be outside --root, e.g. a shared catalogue of every team's content): the graph tools search and connect the local graph and these, the local graph winning for the nodes it has; each node says which graph it came from
       --loop-max-deploys int                Highest max_deploys loop_start accepts (0: no cap); also lowers the default
       --loop-max-iterations int             Highest max_iterations loop_start accepts (0: no cap); also lowers the default
       --loop-max-minutes int                Highest wall_clock_minutes loop_start accepts (0: no cap); also lowers the default

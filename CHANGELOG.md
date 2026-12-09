@@ -5,6 +5,10 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- `cpictl mcp --graph <file>` and `cpictl graph ... --graph <file>` (repeatable; for the MCP server also `graph:` in the
+  config file): read-only extra graphs, also outside `--root`, joined to the local graph. Search, neighbours and paths
+  run on the union (the local graph wins for its nodes; each node names its graph in `graph`), so a path from a team's
+  flow into a shared catalogue is found. A tool argument still cannot read outside `--root` (#99).
 - `discover --dir` is repeatable (`--dir team-a=../team-a/packages --dir team-b=../team-b/packages`): one discovery
   and graph over several repositories, with the label as `source` on packages, flows and collection scripts. Flows are
   linked across them. `graph search --source` and the MCP `graph_search` `source` argument filter by it; `graph

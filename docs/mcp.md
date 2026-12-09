@@ -109,6 +109,7 @@ server: [plugin.md](plugin.md).
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--root` | `.` | Local paths in tool arguments are resolved against this directory and may not leave it (symlinks are resolved) |
+| `--graph` | | Also read this graph file (repeatable; also `graph:` as a list in the config file). Read-only and may be outside `--root`: e.g. a shared catalogue of every team's content that a pipeline builds nightly. `graph_search`, `graph_neighbors` and `graph_path` work on the local graph joined with these (the local graph wins for nodes it has; each node says where it came from in its `graph` attribute), so a path from a local flow into another team's flow is found. Only the server's start can add one; a tool's `file` argument stays inside `--root` |
 | `--poll-interval` | `10` | Default seconds between deploy/undeploy status checks |
 | `--max-checks` | `30` | Default maximum number of status checks per artifact |
 | `--cache-ttl` | `60` | Seconds `list_packages` / `list_artifacts` results are reused (`0`: no cache). Every tool that changes the tenant clears the cache; results from the cache have `cached: true` |

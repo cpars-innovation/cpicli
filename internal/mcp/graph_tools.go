@@ -22,7 +22,7 @@ func graphTools(cfg Config) []Tool {
 		if err != nil {
 			return nil, err
 		}
-		return ops.LoadGraph(p)
+		return ops.LoadGraphs(p, cfg.ExtraGraphs)
 	}
 	fileProp := str(`Graph file relative to the server root, default "` + defaultGraphFile + `" (written by discover_tenant)`)
 	nodeRef := "node ID (<type>:<key>, e.g. iflow:Orders_In, endpoint:ProcessDirect:/billing/in, credential:SFTP_User), a key or a unique name"
@@ -40,7 +40,8 @@ func graphTools(cfg Config) []Tool {
 				"behind and, with an editor catalogue, offered and outdated; graph_neighbors on one lists the flows with their version on each edge. " +
 				"Mappings (files by hash, referenced message mapping artifacts) and value mappings scripts look up are nodes too. " +
 				"Faster and smaller than reading discovery.json. Node types: " + strings.Join(ops.GraphNodeTypes, ", ") + ". Reads a local file only; " +
-				"the graph reflects the last discovery.",
+				"the graph reflects the last discovery. When the server joins extra graphs (e.g. a shared catalogue of every team), each node says " +
+				"where it came from (attribute graph: local or the file).",
 			InputSchema: object(props{
 				"query":  str("Text to find (case-insensitive); empty lists all nodes of the given types"),
 				"types":  strArray("Only these node types"),
