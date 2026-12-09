@@ -307,7 +307,9 @@ func DiscoverDir(ctx context.Context, dir string) (*Discovery, error) {
 	}
 	d := &Discovery{GeneratedAt: time.Now().UTC().Truncate(time.Second), Source: dir, Packages: []DiscoveredPackage{}, IFlows: []IFlowFacts{}}
 	packages := map[string]*DiscoveredPackage{}
-	err = WalkLocalArtifacts(ctx, dir, func(a LocalArtifact) {
+	found := 0
+	err = WalkLocalArtifactsFollow(ctx, dir, func(a LocalArtifact) {
+		found++
 		if a.PackageID != "" {
 			if packages[a.PackageID] == nil {
 				packages[a.PackageID] = &DiscoveredPackage{ID: a.PackageID, Artifacts: map[string]int{}}
@@ -346,6 +348,14 @@ func DiscoverDir(ctx context.Context, dir string) (*Discovery, error) {
 	if err != nil {
 		return nil, err
 	}
+	if found == 0 {
+		// a run that finds nothing must not report success and overwrite
+		// the discovery with an empty one (cpicli#98)
+		if entries, _ := os.ReadDir(dir); len(entries) > 0 {
+			return nil, output.Usagef("no artifact folder (with META-INF/MANIFEST.MF) found below %s: expected <package>/<artifact>/ as written by sync or snapshot%s",
+				dir, map[bool]string{true: " (" + strings.Join(d.Errors, "; ") + ")", false: ""}[len(d.Errors) > 0])
+		}
+	}
 	for _, id := range sortedMapKeys(packages) {
 		d.Packages = append(d.Packages, *packages[id])
 	}
@@ -368,41 +378,84 @@ type LocalArtifact struct {
 
 // WalkLocalArtifacts calls fn for every artifact directory below dir (.git is
 // skipped, artifact directories are not descended into). Unreadable entries
-// are reported to onErr.
+// are reported to onErr. Symbolic links are not followed (see
+// WalkLocalArtifactsFollow).
 func WalkLocalArtifacts(ctx context.Context, dir string, fn func(LocalArtifact), onErr func(error)) error {
-	return filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
+	return walkLocalArtifacts(ctx, dir, false, fn, onErr)
+}
+
+// WalkLocalArtifactsFollow is WalkLocalArtifacts that also follows symbolic
+// links to directories (package and artifact folders linked in from several
+// repositories, cpicli#98). A directory reached twice (a link loop, or two
+// links to one folder) is walked once; Rel is the path through the link.
+func WalkLocalArtifactsFollow(ctx context.Context, dir string, fn func(LocalArtifact), onErr func(error)) error {
+	return walkLocalArtifacts(ctx, dir, true, fn, onErr)
+}
+
+func walkLocalArtifacts(ctx context.Context, root string, follow bool, fn func(LocalArtifact), onErr func(error)) error {
+	seen := map[string]bool{}
+	var walk func(p, rel string) error
+	walk = func(p, rel string) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if follow {
+			real, err := filepath.EvalSymlinks(p)
+			if err != nil {
+				onErr(err)
+				return nil
+			}
+			if seen[real] {
+				return nil
+			}
+			seen[real] = true
+		}
+		if mf, err := os.ReadFile(filepath.Join(p, "META-INF", "MANIFEST.MF")); err == nil {
+			if rel == "" {
+				rel = "." // the root is an artifact
+			}
+			a := LocalArtifact{Dir: p, Rel: rel}
+			if parts := strings.Split(rel, "/"); len(parts) == 2 {
+				a.PackageID = parts[0]
+			}
+			h := parseManifest(mf)
+			a.Type = artifactTypeOf(h["SAP-BundleType"])
+			a.ID, _, _ = strings.Cut(h["Bundle-SymbolicName"], ";")
+			if a.ID = strings.TrimSpace(a.ID); a.ID == "" {
+				a.ID = path.Base(rel)
+			}
+			fn(a)
+			return nil
+		}
+		entries, err := os.ReadDir(p)
 		if err != nil {
 			onErr(err)
 			return nil
 		}
-		if ctx.Err() != nil {
-			return ctx.Err()
+		for _, e := range entries {
+			if e.Name() == ".git" {
+				continue
+			}
+			child := filepath.Join(p, e.Name())
+			isDir := e.IsDir()
+			if !isDir && follow && e.Type()&fs.ModeSymlink != 0 {
+				st, err := os.Stat(child)
+				if err != nil {
+					onErr(fmt.Errorf("%s: %w", child, err))
+					continue
+				}
+				isDir = st.IsDir()
+			}
+			if !isDir {
+				continue
+			}
+			if err := walk(child, path.Join(rel, e.Name())); err != nil {
+				return err
+			}
 		}
-		if !e.IsDir() {
-			return nil
-		}
-		if e.Name() == ".git" {
-			return filepath.SkipDir
-		}
-		mf, err := os.ReadFile(filepath.Join(p, "META-INF", "MANIFEST.MF"))
-		if err != nil {
-			return nil
-		}
-		rel, _ := filepath.Rel(dir, p)
-		rel = filepath.ToSlash(rel)
-		a := LocalArtifact{Dir: p, Rel: rel}
-		if parts := strings.Split(rel, "/"); len(parts) == 2 {
-			a.PackageID = parts[0]
-		}
-		h := parseManifest(mf)
-		a.Type = artifactTypeOf(h["SAP-BundleType"])
-		a.ID, _, _ = strings.Cut(h["Bundle-SymbolicName"], ";")
-		if a.ID = strings.TrimSpace(a.ID); a.ID == "" {
-			a.ID = path.Base(rel)
-		}
-		fn(a)
-		return filepath.SkipDir
-	})
+		return nil
+	}
+	return walk(root, "")
 }
 
 func artifactTypeOf(bundleType string) string {

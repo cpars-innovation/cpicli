@@ -5,6 +5,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- `discover --dir` follows symbolic links to package and artifact folders (a loop is walked once), and fails when a
+  folder with content holds no artifact instead of writing an empty discovery (#98).
 - Credential descriptions: the shared-variable check also walks array fields of the credentials file (none today, #96).
 
 ## 0.43.0

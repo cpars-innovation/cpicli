@@ -261,3 +261,39 @@ func TestDiscoverDirStructure(t *testing.T) {
 	assert.Equal(t, map[string]int{"collection": 1, "local": 1}, s.ScriptSteps)
 	assert.Equal(t, []Count{{"Shared_Scripts/log.groovy", 1}}, s.CollectionScriptCalls)
 }
+
+// Package folders linked in from other repositories are followed, a link
+// loop is walked once, and a folder with content but no artifact fails
+// instead of writing an empty discovery (cpicli#98).
+func TestDiscoverDirFollowsSymlinks(t *testing.T) {
+	repoA, repoB, combined := t.TempDir(), t.TempDir(), t.TempDir()
+	for root, id := range map[string]string{repoA: "Orders_In", repoB: "Billing_Out"} {
+		for name, content := range testIFlowFiles(id) {
+			p := filepath.Join(root, "Pkg_"+id, id, filepath.FromSlash(name))
+			require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+			require.NoError(t, os.WriteFile(p, []byte(content), 0o644))
+		}
+	}
+	if err := os.Symlink(filepath.Join(repoA, "Pkg_Orders_In"), filepath.Join(combined, "Pkg_Orders_In")); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	require.NoError(t, os.Symlink(filepath.Join(repoB, "Pkg_Billing_Out"), filepath.Join(combined, "Pkg_Billing_Out")))
+	require.NoError(t, os.Symlink(combined, filepath.Join(combined, "loop")))                               // a loop
+	require.NoError(t, os.Symlink(filepath.Join(combined, "nowhere"), filepath.Join(combined, "dangling"))) // broken
+
+	d, err := DiscoverDir(context.Background(), combined)
+	require.NoError(t, err)
+	assert.Equal(t, 2, d.Summary.IFlows)
+	assert.Equal(t, []string{"Pkg_Billing_Out", "Pkg_Orders_In"}, []string{d.Packages[0].ID, d.Packages[1].ID})
+	assert.Len(t, d.Errors, 1, "the dangling link is reported")
+
+	// other commands do not follow links
+	n := 0
+	require.NoError(t, WalkLocalArtifacts(context.Background(), combined, func(LocalArtifact) { n++ }, func(error) {}))
+	assert.Zero(t, n)
+
+	empty := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(empty, "README.md"), []byte("x"), 0o644))
+	_, err = DiscoverDir(context.Background(), empty)
+	assert.ErrorContains(t, err, "no artifact folder")
+}

@@ -87,7 +87,7 @@ and which systems they call. --graph=false skips it.`,
 	c.Flags().String("output-file", ".cpi/discovery.json", "JSON file to write")
 	c.Flags().StringSlice("package-ids", nil, "Only these packages (default: all)")
 	c.Flags().Int("max-iflows", 0, "Stop after this many integration flows (0: all)")
-	c.Flags().String("dir", "", "Analyse this local directory instead of the tenant")
+	c.Flags().String("dir", "", "Analyse this local directory instead of the tenant (symbolic links to package folders are followed)")
 	c.Flags().Bool("graph", true, "Also write graph.json next to the output file")
 	c.Flags().String("components", "", "Add the variants the flows use to this component catalogue (default: components.json next to the output file; -: skip; see 'cpictl components')")
 	return c

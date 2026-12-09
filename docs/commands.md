@@ -1271,7 +1271,7 @@ and which systems they call. --graph=false skips it.
 
 ```
       --components string     Add the variants the flows use to this component catalogue (default: components.json next to the output file; -: skip; see 'cpictl components')
-      --dir string            Analyse this local directory instead of the tenant
+      --dir string            Analyse this local directory instead of the tenant (symbolic links to package folders are followed)
       --graph                 Also write graph.json next to the output file (default true)
       --max-iflows int        Stop after this many integration flows (0: all)
       --output-file string    JSON file to write (default ".cpi/discovery.json")
