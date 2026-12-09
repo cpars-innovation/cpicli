@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -74,4 +75,38 @@ func TestScriptHeaderBeforeImports(t *testing.T) {
 	d := ParseScriptDoc([]byte("// Logs the order number.\nimport x.Message\ndef Message processData(Message message) {\n}\n"))
 	assert.Equal(t, "Logs the order number.", d.Header)
 	assert.False(t, d.Functions[0].Documented(), "an import separates the header from the function")
+}
+
+// The doc comment after the imports is the file's header (#103).
+func TestScriptHeaderAfterImports(t *testing.T) {
+	src := `package com.example
+
+import com.sap.gateway.ip.core.customdev.util.Message
+import groovy.json.JsonBuilder
+import groovy.transform.Field
+
+/**
+ * Maps the source rows to the outbound message, normalised to quarter-hour granularity.
+ */
+@Field final LocalDate CUTOFF = LocalDate.of(2020, 1, 1)
+def Message processData(Message message) {
+}
+`
+	d := ParseScriptDoc([]byte(src))
+	assert.Contains(t, d.Header, "granularity")
+	assert.Equal(t, "Maps the source rows to the outbound message, normalised to quarter-hour granularity.", d.Summary)
+	assert.False(t, d.Functions[0].Documented(), "the field separates the header from the function")
+
+	// right above the function after the imports: the function's, as before
+	d = ParseScriptDoc([]byte("import x.Message\n\n/** Maps the body. */\ndef Message processData(Message message) {\n}\n"))
+	assert.Empty(t, d.Header)
+	assert.Equal(t, "Maps the body.", d.Functions[0].Summary)
+
+	// a statement before the comment: no header
+	d = ParseScriptDoc([]byte("import x.Message\ndef x = 1\n/** Not the header. */\n"))
+	assert.Empty(t, d.Header)
+
+	// JavaScript: imports over several lines and "use strict"
+	js := "'use strict';\nimport {\n  a,\n  b\n} from './x.js';\nimport c from 'c';\n\n// Converts the payload to CSV.\nfunction main() {}\n"
+	assert.Equal(t, "Converts the payload to CSV.", leadingComment(strings.Split(js, "\n"), false))
 }

@@ -314,6 +314,10 @@ func TestDiscoverIndexesDescriptions(t *testing.T) {
 		"src/main/resources/script/check.groovy": "/**\n * Validates the payload.\n * Rejects orders without a deliverable incoterm.\n */\nimport com.sap.gateway.ip.core.customdev.util.Message\n\n" +
 			"/** Processes the message. */\ndef Message processData(Message message) { message }\n",
 		"src/main/resources/script/util.js": "// Converts timestamps between epoch and ISO formats.\nfunction f() {}\n",
+		// the doc comment after the imports (#103)
+		"src/main/resources/script/rows.groovy": "import com.sap.gateway.ip.core.customdev.util.Message\nimport groovy.transform.Field\n\n" +
+			"/**\n * Maps the source rows to the outbound message, normalised to quarter-hour granularity.\n */\n" +
+			"@Field final int CUTOFF = 2020\ndef Message processData(Message message) { message }\n",
 	})
 	require.NoError(t, os.WriteFile(filepath.Join(root, "Customers", "Customers.json"),
 		[]byte(`{"d":{"Id":"Customers","Name":"Customer Master","ShortText":"Golden record","Description":"<p>Owned by the <b>MDM</b> team &amp; friends</p>"}}`), 0o644))
@@ -329,6 +333,7 @@ func TestDiscoverIndexesDescriptions(t *testing.T) {
 	for query, want := range map[string]string{
 		"deliverable incoterm": "script:",           // the header, beyond the summary
 		"epoch":                "script:",           // a JavaScript header
+		"granularity":          "script:",           // a header after the imports
 		"golden record":        "package:Customers", // short text
 		"mdm team & friends":   "package:Customers", // description, tags removed
 		"crm":                  "iflow:Customer_Sync",

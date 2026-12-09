@@ -30,8 +30,9 @@ type ScriptFunction struct {
 
 // ScriptDoc is what a script says about itself.
 type ScriptDoc struct {
-	// Header is the comment at the top of the file (before the first
-	// import or declaration), without comment markers.
+	// Header is the first comment of the file before any code: at the top,
+	// or after the package and import lines (#103); a comment directly
+	// above a function is the function's. Without comment markers.
 	Header    string              `json:"header,omitempty"`
 	Summary   string              `json:"summary,omitempty"`
 	Tags      map[string][]string `json:"tags,omitempty"`
@@ -85,16 +86,32 @@ func ParseScriptDoc(data []byte) ScriptDoc {
 }
 
 // headerComment is the first comment of the file when it comes before any
-// code (a comment directly above the first function is that function's).
+// code, package and import lines aside (a comment directly above the first
+// function is that function's).
 func headerComment(lines []string) string { return leadingComment(lines, true) }
 
 // leadingComment is the first comment of the file when it comes before any
-// code; with funcCheck not when it is directly above a Groovy function
+// code; package and import lines (and JavaScript's "use strict") are no
+// code here, as scripts often put their doc comment after the imports
+// (#103). With funcCheck not when it is directly above a Groovy function
 // declaration.
 func leadingComment(lines []string, funcCheck bool) string {
 	i := 0
-	for i < len(lines) && strings.TrimSpace(lines[i]) == "" {
-		i++
+skip:
+	for ; i < len(lines); i++ {
+		t := strings.TrimSpace(lines[i])
+		switch {
+		case t == "" || strings.HasPrefix(t, "package ") || strings.Trim(t, `"';`) == "use strict":
+		case strings.HasPrefix(t, "import ") || strings.HasPrefix(t, "import{") || t == "import":
+			// a JavaScript import over several lines: up to its closing brace
+			if strings.Contains(t, "{") && !strings.Contains(t, "}") {
+				for i+1 < len(lines) && !strings.Contains(lines[i], "}") {
+					i++
+				}
+			}
+		default:
+			break skip
+		}
 	}
 	if i == len(lines) {
 		return ""
@@ -117,7 +134,7 @@ func leadingComment(lines []string, funcCheck bool) string {
 	}
 	// directly followed by a declaration: the function's comment, not the file's
 	next := end + 1
-	for next < len(lines) && (strings.TrimSpace(lines[next]) == "" || strings.HasPrefix(strings.TrimSpace(lines[next]), "@")) {
+	for next < len(lines) && (strings.TrimSpace(lines[next]) == "" || annotationOnly(lines[next])) {
 		next++
 	}
 	if funcCheck && next < len(lines) && next-end <= 2 {
@@ -132,7 +149,7 @@ func leadingComment(lines []string, funcCheck bool) string {
 // and annotations in between are allowed).
 func commentAbove(lines []string, i int) string {
 	j := i - 1
-	for j >= 0 && (strings.TrimSpace(lines[j]) == "" || strings.HasPrefix(strings.TrimSpace(lines[j]), "@")) {
+	for j >= 0 && (strings.TrimSpace(lines[j]) == "" || annotationOnly(lines[j])) {
 		j--
 	}
 	if j < 0 {
@@ -416,3 +433,9 @@ func DocStatusOf(issues []ScriptDocIssue, functions int) string {
 	}
 	return DocOK
 }
+
+// reAnnotations is a line of annotations only (@CompileStatic,
+// @SuppressWarnings("x")); "@Field final X = 1" is a declaration (#103).
+var reAnnotations = regexp.MustCompile(`^@[\w.]+(\([^)]*\))?(\s+@[\w.]+(\([^)]*\))?)*$`)
+
+func annotationOnly(line string) bool { return reAnnotations.MatchString(strings.TrimSpace(line)) }

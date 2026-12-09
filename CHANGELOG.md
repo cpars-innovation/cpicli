@@ -3,6 +3,13 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- Graph: a script's file header comment is also found after the `package` and `import` lines (Groovy scripts usually
+  put it there), so `header` is set and `graph search` matches its words. A line like `@Field final X = ...` is a
+  declaration: a comment above it is the file's, not the next function's. JavaScript skips `"use strict"` and
+  imports over several lines (#103).
+
 ## 0.44.0
 
 Verified by the cpictl gateway's independent verifier before the tag.
