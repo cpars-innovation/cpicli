@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.45.0
+
+Verified by the cpictl gateway's independent verifier before the tag.
 
 - `--graph` (`cpictl graph`, `cpictl mcp`, and `graph:` in your profile) also takes an `https://` URL on the cpictl
   gateway: a shared graph built centrally and served behind the login developers already use (once the gateway has an
