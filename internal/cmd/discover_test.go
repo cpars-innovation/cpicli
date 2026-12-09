@@ -222,6 +222,16 @@ func TestStateDirLinkRefused(t *testing.T) {
 	data, _ := os.ReadFile(victim)
 	assert.Equal(t, "keep me\n", string(data))
 
+	// a link deeper down is refused too
+	require.NoError(t, os.Remove(filepath.Join(repo, ".cpi", "discovery.json")))
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".cpi", "loops"), 0o755))
+	require.NoError(t, os.Symlink(victim, filepath.Join(repo, ".cpi", "loops", "state.json")))
+	r = runMain(t, "discover", "--dir", filepath.Join(root, "content"), "--components", "-")
+	assert.Equal(t, 2, r.code, r.stderr)
+	assert.Contains(t, r.stderr, filepath.Join("loops", "state.json"))
+	require.NoError(t, os.Remove(filepath.Join(repo, ".cpi", "loops", "state.json")))
+	require.NoError(t, os.Symlink(victim, filepath.Join(repo, ".cpi", "discovery.json")))
+
 	// a dangling link out of the folder is refused too; a plain .cpi works
 	require.NoError(t, os.Remove(filepath.Join(repo, ".cpi", "discovery.json")))
 	require.NoError(t, os.Symlink(filepath.Join(outside, "new"), filepath.Join(repo, ".cpi", "discovery.json")))

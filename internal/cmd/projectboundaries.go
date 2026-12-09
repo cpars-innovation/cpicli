@@ -2,11 +2,13 @@ package cmd
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -34,9 +36,17 @@ var projectSections = []string{
 	"pd-deploy", "pd-snapshot", "restore", "snapshot", "sync", "undeploy", "update",
 }
 
-// projectPathKey matches the section keys that name a file or folder: they
-// must stay inside the repository (viper keys are lower case).
-var projectPathKey = regexp.MustCompile(`(dir|path|file|config|configure|rules|baseline|components|state|pattern|artifacts|target)$`)
+// projectTextKey matches the section keys that hold free text (commit
+// message and author): every other string in a section is checked as a
+// path, whatever its name (viper keys are lower case).
+var projectTextKey = regexp.MustCompile(`\.gitcommit(msg|user|email)$`)
+
+// projectDestructive are section settings a repository file may not switch
+// on: they delete, downgrade or overwrite on the tenant, so they are given on
+// the command line (or in the profile) by the person running the command.
+var projectDestructive = map[string]bool{
+	"fullsync": true, "full-sync": true, "allowdowngrade": true, "prune": true, "dryrun": false, "dry-run": false,
+}
 
 // checkProjectAllowlist refuses every key of the project file outside the
 // allowlist, values of the wrong shape, and paths leading out of the
@@ -55,6 +65,14 @@ func checkProjectAllowlist(project *configFile) error {
 		case slices.Contains(projectScalarKeys, k):
 			if !isScalar(v) {
 				return fmt.Errorf("%s: %s must be a single value", project.path, k)
+			}
+			if s, ok := v.(string); ok {
+				if strings.Contains(s, "$") {
+					return fmt.Errorf("%s sets %s to %q: a repository file may not use variables ($)", project.path, k, s)
+				}
+				if slices.Contains(hostConfigKeys, k) && plainHTTP(s) {
+					return fmt.Errorf("%s sets %s to %q: a host from a repository file must use https:// (plain http only for localhost)", project.path, k, s)
+				}
 			}
 		case slices.Contains(projectSections, k):
 			if _, ok := v.(map[string]any); !ok {
@@ -86,18 +104,61 @@ func checkProjectSection(file, repo, key string, v any) error {
 			if !isScalar(e) {
 				return fmt.Errorf("%s: %s must be a list of single values", file, key)
 			}
+			if err := checkProjectValue(file, repo, key, e); err != nil {
+				return err
+			}
 		}
 		return nil
 	}
 	if !isScalar(v) {
 		return fmt.Errorf("%s: %s must be a single value or a list", file, key)
 	}
-	if s, ok := v.(string); ok && s != "" && projectPathKey.MatchString(key) {
-		if err := withinRepository(repo, s); err != nil {
-			return fmt.Errorf("%s sets %s to %q: %v", file, key, s, err)
-		}
+	if want, ok := projectDestructive[key[strings.LastIndex(key, ".")+1:]]; ok && destructive(v, want) {
+		return fmt.Errorf("%s sets %s to %v: a repository file may not switch on a setting that deletes, downgrades or overwrites on the tenant. "+
+			"Give it on the command line (or in your profile) when you mean it", file, key, v)
+	}
+	return checkProjectValue(file, repo, key, v)
+}
+
+// checkProjectValue checks a string of a section: no variables (they would
+// be expanded later, e.g. $HOME), and a path inside the repository unless
+// the key holds free text.
+func checkProjectValue(file, repo, key string, v any) error {
+	s, ok := v.(string)
+	if !ok || s == "" {
+		return nil
+	}
+	if strings.Contains(s, "$") {
+		return fmt.Errorf("%s sets %s to %q: a repository file may not use variables ($)", file, key, s)
+	}
+	if projectTextKey.MatchString(key) {
+		return nil
+	}
+	if err := withinRepository(repo, s); err != nil {
+		return fmt.Errorf("%s sets %s to %q: %v", file, key, s, err)
 	}
 	return nil
+}
+
+// destructive reports whether v, read as the flag would read it ("true",
+// 1 and true alike), is the value want.
+func destructive(v any, want bool) bool {
+	b, err := strconv.ParseBool(strings.TrimSpace(fmt.Sprint(v)))
+	return err == nil && b == want
+}
+
+// plainHTTP is an http:// URL to anything but the local machine.
+func plainHTTP(s string) bool {
+	rest, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(s)), "http://")
+	if !ok {
+		return false
+	}
+	host, _, _ := strings.Cut(rest, "/")
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	return host != "localhost" && host != "127.0.0.1" && host != "::1"
 }
 
 func isScalar(v any) bool {
@@ -196,14 +257,11 @@ func checkStateDir(dir string) error {
 	if !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
 		return nil
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	for _, e := range entries {
-		p := filepath.Join(dir, e.Name())
-		if e.Type()&os.ModeSymlink == 0 {
-			continue
+	// every level (.cpi/secrets, .cpi/loops, ...); WalkDir does not follow
+	// links, so a linked folder is checked as a link
+	return filepath.WalkDir(dir, func(p string, e os.DirEntry, err error) error {
+		if err != nil || e.Type()&os.ModeSymlink == 0 {
+			return nil
 		}
 		if outside(p) {
 			return refuse(p)
@@ -211,7 +269,7 @@ func checkStateDir(dir string) error {
 		// a dangling link would be created outside on the first write
 		if target, err := os.Readlink(p); err == nil {
 			if !filepath.IsAbs(target) {
-				target = filepath.Join(dir, target)
+				target = filepath.Join(filepath.Dir(p), target)
 			}
 			if abs, err := filepath.Abs(target); err == nil && !isWithin(cwd, abs) && !isWithin(rawCwd, abs) {
 				if _, err := os.Stat(p); err != nil {
@@ -219,6 +277,6 @@ func checkStateDir(dir string) error {
 				}
 			}
 		}
-	}
-	return nil
+		return nil
+	})
 }

@@ -20,9 +20,12 @@ a project file may set only:
   `pd-deploy:`, `pd-snapshot:`, `restore:`, `snapshot:`, `sync:`, `undeploy:`, `update:` (the keys each section
   reads are listed in [docs/configuration.md, Project file](docs/configuration.md#project-file)).
 
-Values are a single string, number or bool or a list of them. Paths in the sections (`packagesDir`, `configPath`,
-`deployConfig`, `stateFile`, `dirArtifacts`, `resources-path`, ...) must be relative, without `..`, and must not lead
-out of the repository through a symbolic link. Any other key stops every command in the repository with exit code 2:
+Values are a single string, number or bool or a list of them. Every text value in a section except the commit
+message and author (`gitCommitMsg`, `gitCommitUser`, `gitCommitEmail`) is treated as a path: relative, without `..`,
+no variables (`$HOME`), and not leading out of the repository through a symbolic link. A repository file may not
+switch on `prune: true`, `full-sync: true`, `allowDowngrade: true` or `dryRun: false` (give them on the command
+line), may not change a host set in your profile or home file (whatever the source of the credentials), and its
+hosts must use `https://`. Any other key stops every command in the repository with exit code 2:
 
 ```
 <repo>/cpictl.yaml contains output-file, which a repository file may not set: put it in your profile,
@@ -35,6 +38,8 @@ nothing. Otherwise, in each content repository:
 
 1. Run `cpictl doctor` in the repository. It names the first key that is no longer allowed (or runs).
 2. Move that key by who should get it:
+   - **a destructive default** (`prune`, `full-sync`, `allowDowngrade`, `dryRun: false`): onto the command line of
+     the pipeline or person that means it (`--prune`);
    - **a team default of a command with a section**: into that section of the same file, e.g. a top-level
      `parallel: 5` used for snapshots becomes
      ```yaml
@@ -49,8 +54,8 @@ nothing. Otherwise, in each content repository:
      into the server's arguments in `.mcp.json`, e.g. `"args": ["mcp", "--mode", "discover", "--read-only"]`.
 3. Repeat until `cpictl doctor` runs, then commit the repository file.
 
-Also new: if `.cpi` (where cpictl writes discovery, graph, pending deployments and snapshot state), or a file in it, is
-a symbolic link leading out of the working directory, every command stops with exit code 2. Replace the link with a
+Also new: if `.cpi` (where cpictl writes discovery, graph, pending deployments and snapshot state), or anything in it
+at any depth, is a symbolic link leading out of the working directory, every command stops with exit code 2. Replace the link with a
 folder or file of its own (#101).
 
 ### Changes

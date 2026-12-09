@@ -145,6 +145,22 @@ func TestProjectConfig(t *testing.T) {
 			{"snapshot:\n  stateFile: linked/state.json\n", "leads outside the repository"},
 			{"configure:\n  configPath: victim.yml\n", "leads outside the repository"},
 			{"orchestrator:\n  configPattern: linked/*.yml\n", "leads outside the repository"},
+			// every string of a section is a path unless it is free text
+			{"snapshot:\n  dirGitRepo: /home/victim\n", "only name a path inside the repository"},
+			{"restore:\n  dirWork: /\n", "only name a path inside the repository"},
+			{"update:\n  artifact:\n    fileManifest: /etc/passwd\n", "only name a path inside the repository"},
+			{"sync:\n  idsInclude: [../x]\n", "only name a path inside the repository"},
+			{"snapshot:\n  dirGitRepo: $HOME/x\n", "may not use variables"},
+			{"oauth-host: $EVIL\n", "may not use variables"},
+			// plain http only to the local machine
+			{"oauth-host: http://evil.example.com\n", "must use https://"},
+			// destructive defaults come from the person running the command
+			{"snapshot:\n  prune: true\n", "may not switch on a setting that deletes"},
+			{"pd-deploy:\n  full-sync: true\n", "may not switch on a setting that deletes"},
+			{"deploy:\n  allowDowngrade: true\n", "may not switch on a setting that deletes"},
+			{"snapshot:\n  prune: \"true\"\n", "may not switch on a setting that deletes"},
+			{"deploy:\n  allowDowngrade: 1\n", "may not switch on a setting that deletes"},
+			{"configure:\n  dryRun: false\n", "may not switch on a setting that deletes"},
 		} {
 			repo := t.TempDir()
 			if err := os.Symlink(outside, filepath.Join(repo, "linked")); err != nil {
@@ -170,7 +186,8 @@ func TestProjectConfig(t *testing.T) {
 		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "read-retries: 2\nversioning: patch\n"+
 			"orchestrator:\n  packagesDir: ./packages\n  parallelDeployments: 3\n  configPattern: config/*.yml\n"+
 			"configure:\n  pull:\n    outputDir: config\n    packageIds: [A, B]\n"+
-			"sync:\n  gitCommitMsg: \"sync dev/qa\"\n  apiproxy:\n    dirArtifacts: apis\n"+
+			"sync:\n  gitCommitMsg: \"sync dev/qa from ../old\"\n  apiproxy:\n    dirArtifacts: apis\n"+
+			"snapshot:\n  prune: false\n  dryRun: true\n"+
 			"undeploy:\n  artifactIds: [A]\n", 0o644)
 		code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
 		assert.Equal(t, 0, code, stderr)
@@ -182,7 +199,7 @@ func TestProjectConfig(t *testing.T) {
 		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "tmn-host: http://127.0.0.1:1\n", 0o644)
 		code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
 		assert.Equal(t, 2, code)
-		assert.Contains(t, stderr, "only sent to its own hosts")
+		assert.Contains(t, stderr, "a repository file cannot change a host you set")
 		assert.NotContains(t, stderr, "secret\"")
 	})
 
@@ -232,6 +249,38 @@ func TestProjectHostKeychainSecret(t *testing.T) {
 	writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "tmn-host: http://127.0.0.1:1\n", 0o644)
 	code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A", "--profile", "dev")
 	assert.Equal(t, 2, code, stderr)
-	assert.Contains(t, stderr, "only sent to its own hosts")
+	assert.Contains(t, stderr, "a repository file cannot change a host you set")
 	assert.NotContains(t, stderr, "keychain-secret")
+}
+
+// A host the user pinned at home is not retargeted by a repository file,
+// also when the credentials come from the environment; credentials from the
+// home file go only to its hosts (cpicli#101).
+func TestProjectHostPinned(t *testing.T) {
+	mock := cpitest.NewTenant(t, map[string]*cpitest.Artifact{"A": {}})
+	host, port := mock.HostPort()
+	tenant := fmt.Sprintf("http://%s:%d", host, port)
+	for _, k := range append(credentialConfigKeys, hostConfigKeys...) {
+		t.Setenv(envKey(k), "")
+	}
+	home, repo := t.TempDir(), t.TempDir()
+	writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "tmn-host: http://127.0.0.1:1\n", 0o644)
+
+	// host at home, credentials from the environment
+	t.Setenv(envKey("tmn-userid"), "user")
+	t.Setenv(envKey("tmn-password"), "env-secret")
+	writeModeFile(t, filepath.Join(home, "cpictl.yaml"), "tmn-host: "+tenant+"\n", 0o600)
+	code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
+	assert.Equal(t, 2, code, stderr)
+	assert.Contains(t, stderr, "a repository file cannot change a host you set")
+	assert.NotContains(t, stderr, "env-secret")
+
+	// credentials at home, no host there
+	t.Setenv(envKey("tmn-userid"), "")
+	t.Setenv(envKey("tmn-password"), "")
+	writeModeFile(t, filepath.Join(home, "cpictl.yaml"), "tmn-userid: user\ntmn-password: home-secret\n", 0o600)
+	code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
+	assert.Equal(t, 2, code, stderr)
+	assert.Contains(t, stderr, "only sent to its own hosts")
+	assert.NotContains(t, stderr, "home-secret")
 }

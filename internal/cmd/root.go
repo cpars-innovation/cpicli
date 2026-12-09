@@ -711,6 +711,15 @@ func checkProjectConfig(files []configFile) error {
 	if home == nil {
 		return nil
 	}
+	// a host the user pinned at home stays, wherever the credentials come
+	// from (the environment included): a repository file cannot retarget it
+	for _, k := range hostConfigKeys {
+		if home.v.InConfig(k) && project.v.InConfig(k) && project.v.GetString(k) != home.v.GetString(k) {
+			return fmt.Errorf("%s sets %s to %q, but %s sets it to %q: a repository file cannot change a host you set. "+
+				"Remove %s from %s, or use a profile or CPICTL_CONFIG for this tenant",
+				project.path, k, project.v.GetString(k), home.path, home.v.GetString(k), k, project.path)
+		}
+	}
 	var homeCreds []string
 	for _, k := range credentialConfigKeys {
 		// IsSet: secrets a profile keeps in the OS keychain are set, not in the file
