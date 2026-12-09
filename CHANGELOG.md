@@ -25,7 +25,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
   they replace a value from your profile or home file with a wider one. `events` and `summary` there may only name a
   relative path inside the repository. Directory listings of the confined `discover_tenant` walk also go through the
   root (#101).
-- Built with Go 1.26.11.
+- Built with Go 1.27.5 (CI and release workflows on 1.27; go.mod still requires only Go 1.26). Dependencies updated:
+  golang.org/x/crypto 0.61, x/net 0.65, x/oauth2 0.38, go-git 5.19.4 and others; no new modules.
 - Credential descriptions: the shared-variable check also walks array fields of the credentials file (none today, #96).
 
 ## 0.43.0

@@ -100,7 +100,7 @@ jobs:
         with:
           # the latest patch release: go.mod's "go 1.26.0" would install an old
           # standard library with known vulnerabilities (govulncheck)
-          go-version: '1.26'
+          go-version: '1.27'
           check-latest: true
 
       # Same checks as CI: nothing is released that would not pass them
