@@ -30,6 +30,21 @@ var mergedGraphs struct {
 // missing local graph is left out when there are extras; a missing extra
 // graph is an error.
 func LoadGraphs(local string, extras []string) (*Graph, error) {
+	named := make([]ExtraGraph, len(extras))
+	for i, f := range extras {
+		named[i] = ExtraGraph{Name: f, Path: f}
+	}
+	return LoadNamedGraphs(local, named)
+}
+
+// ExtraGraph is an extra graph's file and the name its nodes carry (the
+// file, or the URL of a graph fetched from the gateway, cpicli#104).
+type ExtraGraph struct {
+	Name, Path string
+}
+
+// LoadNamedGraphs is LoadGraphs with a name per extra graph.
+func LoadNamedGraphs(local string, extras []ExtraGraph) (*Graph, error) {
 	if len(extras) == 0 {
 		return LoadGraph(local)
 	}
@@ -40,15 +55,15 @@ func LoadGraphs(local string, extras []string) (*Graph, error) {
 	} else if _, statErr := os.Stat(local); !os.IsNotExist(statErr) {
 		return nil, err
 	}
-	for _, file := range extras {
-		if _, err := os.Stat(file); err != nil {
-			return nil, fmt.Errorf("extra graph %s: %w", file, err)
+	for _, x := range extras {
+		if _, err := os.Stat(x.Path); err != nil {
+			return nil, fmt.Errorf("extra graph %s: %w", x.Name, err)
 		}
-		g, err := LoadGraph(file)
+		g, err := LoadGraph(x.Path)
 		if err != nil {
-			return nil, fmt.Errorf("extra graph %s: %w", file, err)
+			return nil, fmt.Errorf("extra graph %s: %w", x.Name, err)
 		}
-		parts, names = append(parts, g), append(names, file)
+		parts, names = append(parts, g), append(names, x.Name)
 	}
 	// the loaded graphs are cached and shared: merge into a new one, and
 	// reuse it while none of them changed

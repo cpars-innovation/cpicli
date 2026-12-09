@@ -1053,3 +1053,10 @@ func plainText(s string) string {
 	}
 	return s
 }
+
+// ForgetGraph drops the cached copy of a graph file that was replaced.
+func ForgetGraph(file string) {
+	graphCache.Lock()
+	defer graphCache.Unlock()
+	delete(graphCache.entries, file)
+}

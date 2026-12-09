@@ -65,6 +65,10 @@ type Config struct {
 	// allowed) that the graph tools join to the local graph (cpicli#99).
 	// Set by whoever starts the server, never by a tool argument.
 	ExtraGraphs []string
+	// ResolveGraphs, when set, returns the extra graphs per graph tool call
+	// instead of ExtraGraphs: files, and graphs fetched from the gateway
+	// (refreshed when older than --graph-max-age, cpicli#104).
+	ResolveGraphs func(ctx context.Context) []ops.ExtraGraph
 }
 
 // Tools returns the CPI tool set.

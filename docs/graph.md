@@ -151,6 +151,29 @@ graphs add the rest. Every node says where it came from (`graph`: `local` or the
 are read only, and only from the command line or the configuration: a tool argument cannot name a
 file outside `--root`.
 
+### From the cpictl gateway
+
+When the cpictl gateway serves the shared graph, give its URL instead of a file. Every developer then
+reads the same graph with the login they already use, and nobody keeps a copy current by hand:
+
+```
+cpictl graph search billing --gateway https://gw.example.com/t/dev --graph https://gw.example.com/catalog/graph.json
+cpictl mcp --root . --gateway https://gw.example.com/t/dev --graph https://gw.example.com/catalog/graph.json
+```
+
+- The graph is fetched with your gateway token (`cpictl auth login`, else `CPICTL_GATEWAY_TOKEN`), and **only**
+  from the gateway's own origin (scheme, host and port of `gateway`). A URL on any other host is refused
+  before any request: it gets neither the token nor a request. Redirects are not followed. `https://` is
+  required (plain `http://` only for localhost).
+- The graph is cached per user (`<user cache dir>/cpictl/graphs`, readable by you only). Within
+  `--graph-max-age` (default 15m) it is used without a request; after that cpictl asks the gateway again with
+  `If-None-Match`, and a `304` keeps the copy. `cpictl mcp` fetches at start and refreshes when a graph
+  tool runs after the max age, without a restart.
+- Gateway not reachable: the cached copy is used, with a warning. No copy either: the graph is left out with
+  a warning and the local graph still works.
+- The response must be a graph (JSON with `nodes`) of at most 256 MiB. Nodes say where they came from with the
+  URL (`graph` attribute).
+
 ## Limits
 
 - The graph shows what the last discovery saw. Run discover again after changes; on a shared

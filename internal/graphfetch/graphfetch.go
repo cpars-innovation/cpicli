@@ -1,0 +1,317 @@
+// Package graphfetch reads extra graphs (--graph) from an https URL: a
+// shared graph that the cpictl gateway serves behind the login developers
+// already use (cpicli#104).
+//
+// The gateway's token is sent only to the gateway: a URL on any other
+// origin (scheme, host, port) is refused before a request is made. A graph
+// is cached per user with its ETag; within MaxAge no request is made, after
+// it a conditional GET. When the gateway cannot be reached the cached copy
+// is used with a warning; without one the graph is left out with a warning
+// and the local graph still works.
+package graphfetch
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cpars-innovation/cpicli/pkg/cpi"
+	"github.com/cpars-innovation/cpicli/pkg/ops"
+	"github.com/rs/zerolog/log"
+)
+
+// Defaults.
+const (
+	DefaultMaxAge   = 15 * time.Minute
+	DefaultMaxBytes = 256 << 20
+	requestTimeout  = 60 * time.Second
+)
+
+// IsURL tells a --graph value that is a URL from a file.
+func IsURL(s string) bool {
+	l := strings.ToLower(strings.TrimSpace(s))
+	return strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "http://")
+}
+
+// Fetcher fetches and caches remote graphs.
+type Fetcher struct {
+	// Gateway is the cpictl gateway URL (gateway: / --gateway); only URLs
+	// of its origin are fetched.
+	Gateway string
+	// Token returns the gateway token (login or CPICTL_GATEWAY_TOKEN); ""
+	// sends no Authorization header.
+	Token func(ctx context.Context) (string, error)
+	// CacheDir holds the copies (default: the user cache dir,
+	// cpictl/graphs).
+	CacheDir string
+	// MaxAge: a copy younger than this is used without a request.
+	MaxAge time.Duration
+	// MaxBytes limits a graph's size.
+	MaxBytes int64
+	// Client makes the requests (redirects are not followed).
+	Client *http.Client
+	Now    func() time.Time
+
+	mu    sync.Mutex
+	locks map[string]*sync.Mutex
+}
+
+type meta struct {
+	URL     string    `json:"url"`
+	ETag    string    `json:"etag,omitempty"`
+	Fetched time.Time `json:"fetched"`
+}
+
+// Resolve turns --graph values into the graphs to join: files as given
+// (absolute), URLs as their cached copy named by the URL. A URL that cannot
+// be read and has no copy is left out with a warning.
+func (f *Fetcher) Resolve(ctx context.Context, values []string) []ops.ExtraGraph {
+	var out []ops.ExtraGraph
+	for _, v := range values {
+		if !IsURL(v) {
+			abs, err := filepath.Abs(v)
+			if err != nil {
+				abs = v
+			}
+			out = append(out, ops.ExtraGraph{Name: abs, Path: abs})
+			continue
+		}
+		p, err := f.Path(ctx, v)
+		if err != nil {
+			log.Warn().Msgf("graph %s left out: %v", v, err)
+			continue
+		}
+		out = append(out, ops.ExtraGraph{Name: v, Path: p})
+	}
+	return out
+}
+
+// Path returns the local copy of the graph at rawURL, fetching it when the
+// copy is missing or older than MaxAge.
+func (f *Fetcher) Path(ctx context.Context, rawURL string) (string, error) {
+	u, err := f.check(rawURL)
+	if err != nil {
+		return "", err
+	}
+	key := u.String()
+	lock := f.lock(key)
+	lock.Lock()
+	defer lock.Unlock()
+
+	dir, err := f.cacheDir()
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(key))
+	base := filepath.Join(dir, hex.EncodeToString(sum[:12]))
+	file, metaFile := base+".json", base+".meta.json"
+	var m meta
+	cached := false
+	if data, err := os.ReadFile(metaFile); err == nil && json.Unmarshal(data, &m) == nil && m.URL == key {
+		if _, err := os.Stat(file); err == nil {
+			cached = true
+		}
+	}
+	now := f.now()
+	if cached && now.Sub(m.Fetched) < f.maxAge() {
+		return file, nil
+	}
+	etag := ""
+	if cached {
+		etag = m.ETag
+	}
+	newTag, body, err := f.get(ctx, u, etag)
+	switch {
+	case err != nil && cached:
+		log.Warn().Msgf("graph %s: %v; using the copy from %s", key, err, m.Fetched.Local().Format(time.DateTime))
+		return file, nil
+	case err != nil:
+		return "", err
+	case body == nil: // 304
+		m.Fetched = now
+	default:
+		if err := writeFile(file, body); err != nil {
+			return "", err
+		}
+		m = meta{URL: key, ETag: newTag, Fetched: now}
+		ops.ForgetGraph(file)
+	}
+	data, _ := json.Marshal(m)
+	if err := writeFile(metaFile, data); err != nil {
+		return "", err
+	}
+	return file, nil
+}
+
+// check refuses URLs the token must not go to.
+func (f *Fetcher) check(rawURL string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return nil, fmt.Errorf("not a URL: %w", err)
+	}
+	if u.User != nil || u.Fragment != "" {
+		return nil, errors.New("a graph URL may not carry user info or a fragment")
+	}
+	scheme, host, port := origin(u)
+	if scheme != "https" && !(scheme == "http" && loopback(host)) {
+		return nil, errors.New("a graph URL must use https:// (plain http only for localhost)")
+	}
+	if f.Gateway == "" {
+		return nil, errors.New("graph URLs are read from the cpictl gateway: set gateway (--gateway) first")
+	}
+	gs, gh, gp, _ := cpi.ParseGateway(f.Gateway)
+	if !strings.EqualFold(gh, host) || gp != port || gs != scheme {
+		return nil, fmt.Errorf("graph URLs are only read from the gateway (%s://%s): %s gets neither your token nor a request",
+			gs, net.JoinHostPort(gh, strconv.Itoa(gp)), net.JoinHostPort(host, strconv.Itoa(port)))
+	}
+	return u, nil
+}
+
+func origin(u *url.URL) (scheme, host string, port int) {
+	scheme, host = strings.ToLower(u.Scheme), u.Hostname()
+	port = 443
+	if scheme == "http" {
+		port = 80
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.Atoi(p); err == nil {
+			port = n
+		}
+	}
+	return scheme, host, port
+}
+
+func loopback(host string) bool {
+	return host == "localhost" || net.ParseIP(host).IsLoopback()
+}
+
+// get fetches the graph; a nil body with no error is a 304.
+func (f *Fetcher) get(ctx context.Context, u *url.URL, etag string) (string, []byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return "", nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	if f.Token != nil {
+		tok, err := f.Token(ctx)
+		if err != nil {
+			return "", nil, fmt.Errorf("gateway token: %w", err)
+		}
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+	}
+	client := f.Client
+	if client == nil {
+		client = &http.Client{}
+	}
+	// a redirect could lead the token elsewhere: never follow one
+	c := *client
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := c.Do(req)
+	if err != nil {
+		return "", nil, err
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNotModified && etag != "":
+		return etag, nil, nil
+	case resp.StatusCode != http.StatusOK:
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return "", nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	limit := f.MaxBytes
+	if limit <= 0 {
+		limit = DefaultMaxBytes
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return "", nil, err
+	}
+	if int64(len(body)) > limit {
+		return "", nil, fmt.Errorf("larger than %d bytes", limit)
+	}
+	var g ops.Graph
+	if err := json.Unmarshal(body, &g); err != nil {
+		return "", nil, fmt.Errorf("not a graph: %w", err)
+	}
+	if g.Nodes == nil && g.Edges == nil {
+		return "", nil, errors.New("not a graph: no nodes")
+	}
+	return resp.Header.Get("ETag"), body, nil
+}
+
+func (f *Fetcher) lock(key string) *sync.Mutex {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.locks == nil {
+		f.locks = map[string]*sync.Mutex{}
+	}
+	if f.locks[key] == nil {
+		f.locks[key] = &sync.Mutex{}
+	}
+	return f.locks[key]
+}
+
+func (f *Fetcher) cacheDir() (string, error) {
+	dir := f.CacheDir
+	if dir == "" {
+		base, err := os.UserCacheDir()
+		if err != nil {
+			return "", fmt.Errorf("no cache directory for graph URLs: %w", err)
+		}
+		dir = filepath.Join(base, "cpictl", "graphs")
+	}
+	return dir, os.MkdirAll(dir, 0o700)
+}
+
+func (f *Fetcher) maxAge() time.Duration {
+	if f.MaxAge <= 0 {
+		return DefaultMaxAge
+	}
+	return f.MaxAge
+}
+
+func (f *Fetcher) now() time.Time {
+	if f.Now != nil {
+		return f.Now()
+	}
+	return time.Now()
+}
+
+// writeFile replaces path atomically (a temp file in the same folder).
+func writeFile(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(data)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
+}

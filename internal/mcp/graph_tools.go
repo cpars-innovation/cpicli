@@ -14,13 +14,16 @@ const defaultGraphFile = ".cpi/graph.json"
 // local file only.
 func graphTools(cfg Config) []Tool {
 	annotations := map[string]any{"readOnlyHint": true, "openWorldHint": false}
-	load := func(file string) (*ops.Graph, error) {
+	load := func(ctx context.Context, file string) (*ops.Graph, error) {
 		if file == "" {
 			file = defaultGraphFile
 		}
 		p, err := resolvePath(cfg.Root, file)
 		if err != nil {
 			return nil, err
+		}
+		if cfg.ResolveGraphs != nil {
+			return ops.LoadNamedGraphs(p, cfg.ResolveGraphs(ctx))
 		}
 		return ops.LoadGraphs(p, cfg.ExtraGraphs)
 	}
@@ -61,7 +64,7 @@ func graphTools(cfg Config) []Tool {
 				if err := decode(raw, &a); err != nil {
 					return nil, err
 				}
-				g, err := load(a.File)
+				g, err := load(ctx, a.File)
 				if err != nil {
 					return nil, err
 				}
@@ -97,7 +100,7 @@ func graphTools(cfg Config) []Tool {
 				if err := decode(raw, &a); err != nil {
 					return nil, err
 				}
-				g, err := load(a.File)
+				g, err := load(ctx, a.File)
 				if err != nil {
 					return nil, err
 				}
@@ -128,7 +131,7 @@ func graphTools(cfg Config) []Tool {
 				if err := decode(raw, &a); err != nil {
 					return nil, err
 				}
-				g, err := load(a.File)
+				g, err := load(ctx, a.File)
 				if err != nil {
 					return nil, err
 				}

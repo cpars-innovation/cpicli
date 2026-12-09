@@ -1,13 +1,18 @@
 package cmd
 
 import (
+	"context"
+	"os"
 	"strings"
+	"sync"
 
 	"github.com/cpars-innovation/cpicli/internal/config"
+	"github.com/cpars-innovation/cpicli/internal/graphfetch"
 	"github.com/cpars-innovation/cpicli/internal/output"
 	"github.com/cpars-innovation/cpicli/pkg/ops"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"golang.org/x/oauth2"
 )
 
 func NewGraphCommand() *cobra.Command {
@@ -31,7 +36,8 @@ graph.json, discovery.json in the same folder is used.`,
 		Annotations: map[string]string{annotationOffline: "true"},
 	}
 	c.PersistentFlags().String("file", ".cpi/graph.json", "Graph file")
-	c.PersistentFlags().StringArray("graph", nil, "Also read this graph file (repeatable, read-only; e.g. a shared catalogue of every team's content): search, neighbors and path work on the joined graphs, --file winning for the nodes it has")
+	c.PersistentFlags().StringArray("graph", nil, "Also read this graph (repeatable, read-only): a file (e.g. a shared catalogue of every team's content), or an https:// URL on the cpictl gateway (--gateway), fetched with your gateway login and cached (--graph-max-age): search, neighbors and path work on the joined graphs, --file winning for the nodes it has")
+	c.PersistentFlags().Duration("graph-max-age", graphfetch.DefaultMaxAge, "Use a fetched --graph URL without asking the gateway again for this long (then a conditional request)")
 
 	search := &cobra.Command{
 		Use:          "search QUERY",
@@ -186,8 +192,32 @@ func sourceNote(source string) string {
 	return " [" + source + "]"
 }
 
-// loadGraphs reads --file joined with the --graph files.
+// loadGraphs reads --file joined with the --graph files and URLs.
 func loadGraphs(cmd *cobra.Command) (*ops.Graph, error) {
 	extras, _ := cmd.Flags().GetStringArray("graph")
-	return ops.LoadGraphs(config.GetString(cmd, "file"), extras)
+	return ops.LoadNamedGraphs(config.GetString(cmd, "file"), graphFetcher(cmd).Resolve(cmd.Context(), extras))
+}
+
+// graphFetcher reads --graph URLs from the gateway with the gateway token
+// (cpictl auth login, else CPICTL_GATEWAY_TOKEN), never from another host
+// (cpicli#104).
+func graphFetcher(cmd *cobra.Command) *graphfetch.Fetcher {
+	maxAge, _ := cmd.Flags().GetDuration("graph-max-age")
+	var src oauth2.TokenSource
+	var once sync.Once
+	return &graphfetch.Fetcher{
+		Gateway: config.GetString(cmd, "gateway"),
+		MaxAge:  maxAge,
+		Token: func(context.Context) (string, error) {
+			once.Do(func() { src = gatewayTokenSource(cmd) })
+			if src == nil {
+				return os.Getenv(gatewayTokenEnv), nil
+			}
+			tok, err := src.Token()
+			if err != nil {
+				return "", err
+			}
+			return tok.AccessToken, nil
+		},
+	}
 }

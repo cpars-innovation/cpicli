@@ -5,6 +5,13 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- `--graph` (`cpictl graph`, `cpictl mcp`, and `graph:` in your profile) also takes an `https://` URL on the cpictl
+  gateway: a shared graph built centrally and served behind the login developers already use. It is fetched with
+  the gateway token only from the gateway's own origin (any other host is refused before a request; redirects are
+  not followed), cached per user with its ETag, used without a request within `--graph-max-age` (default 15m) and
+  revalidated after it; `cpictl mcp` refreshes it without a restart. If the gateway cannot be reached, the cached
+  copy is used with a warning; without one the graph is left out and the local graph works. See
+  [docs/graph.md](docs/graph.md#from-the-cpictl-gateway) (#104).
 - Graph: a script's file header comment is also found after the `package` and `import` lines (Groovy scripts usually
   put it there), so `header` is set and `graph search` matches its words. A line like `@Field final X = ...` is a
   declaration: a comment above it is the file's, not the next function's. JavaScript skips `"use strict"` and

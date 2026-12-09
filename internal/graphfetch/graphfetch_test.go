@@ -1,0 +1,208 @@
+package graphfetch
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/cpars-innovation/cpicli/pkg/ops"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const graphV1 = `{"nodes":[{"id":"iflow:Billing_In","type":"iflow","key":"Billing_In","name":"Billing_In"}],"edges":[]}`
+
+type gateway struct {
+	srv      *httptest.Server
+	requests atomic.Int32
+	body     atomic.Value // string
+	etag     atomic.Value // string
+	status   atomic.Int32 // 0: normal
+	auth     atomic.Value // last Authorization
+	inm      atomic.Value // last If-None-Match
+}
+
+func newGateway(t *testing.T, tls bool) *gateway {
+	g := &gateway{}
+	g.body.Store(graphV1)
+	g.etag.Store(`"v1"`)
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		g.requests.Add(1)
+		g.auth.Store(r.Header.Get("Authorization"))
+		g.inm.Store(r.Header.Get("If-None-Match"))
+		if s := g.status.Load(); s != 0 {
+			if s == http.StatusFound {
+				http.Redirect(w, r, "https://elsewhere.example.com/graph.json", http.StatusFound)
+				return
+			}
+			w.WriteHeader(int(s))
+			return
+		}
+		etag := g.etag.Load().(string)
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", etag)
+		_, _ = w.Write([]byte(g.body.Load().(string)))
+	})
+	if tls {
+		g.srv = httptest.NewTLSServer(h)
+	} else {
+		g.srv = httptest.NewServer(h)
+	}
+	t.Cleanup(g.srv.Close)
+	return g
+}
+
+func fetcher(t *testing.T, gw *gateway, now *time.Time) *Fetcher {
+	return &Fetcher{
+		Gateway:  gw.srv.URL + "/t/dev",
+		Token:    func(context.Context) (string, error) { return "gw-token", nil },
+		CacheDir: t.TempDir(),
+		MaxAge:   10 * time.Minute,
+		Client:   gw.srv.Client(),
+		Now:      func() time.Time { return *now },
+	}
+}
+
+func TestFetchCachesAndRevalidates(t *testing.T) {
+	gw := newGateway(t, true)
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	f := fetcher(t, gw, &now)
+	f.CacheDir = filepath.Join(t.TempDir(), "cpictl", "graphs") // created, for this user only
+	url := gw.srv.URL + "/catalog/graph.json"
+	ctx := context.Background()
+
+	p, err := f.Path(ctx, url)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), gw.requests.Load())
+	assert.Equal(t, "Bearer gw-token", gw.auth.Load())
+	data, _ := os.ReadFile(p)
+	assert.JSONEq(t, graphV1, string(data))
+	info, _ := os.Stat(filepath.Dir(p))
+	if info != nil && os.PathSeparator == '/' {
+		assert.Equal(t, os.FileMode(0o700), info.Mode().Perm(), "a per-user cache")
+	}
+
+	// within the max age: no request
+	now = now.Add(5 * time.Minute)
+	_, err = f.Path(ctx, url)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), gw.requests.Load())
+
+	// after it: a conditional request, answered with 304
+	now = now.Add(10 * time.Minute)
+	p2, err := f.Path(ctx, url)
+	require.NoError(t, err)
+	assert.Equal(t, p, p2)
+	assert.Equal(t, int32(2), gw.requests.Load())
+	assert.Equal(t, `"v1"`, gw.inm.Load())
+
+	// the 304 renewed the copy: no request again
+	now = now.Add(5 * time.Minute)
+	_, err = f.Path(ctx, url)
+	require.NoError(t, err)
+	assert.Equal(t, int32(2), gw.requests.Load())
+
+	// a new graph on the gateway
+	gw.body.Store(strings.Replace(graphV1, "Billing_In", "Billing_V2", -1))
+	gw.etag.Store(`"v2"`)
+	now = now.Add(time.Hour)
+	p, err = f.Path(ctx, url)
+	require.NoError(t, err)
+	g, err := ops.LoadGraph(p)
+	require.NoError(t, err)
+	_, ok := g.Node("iflow:Billing_V2")
+	assert.True(t, ok, "the cached graph was replaced")
+
+	// gateway down: the copy, with a warning
+	gw.status.Store(http.StatusServiceUnavailable)
+	now = now.Add(time.Hour)
+	p3, err := f.Path(ctx, url)
+	require.NoError(t, err)
+	assert.Equal(t, p, p3)
+}
+
+// The token goes to the gateway's origin only: another host, port or
+// scheme gets no request at all, and a redirect is not followed.
+func TestTokenOnlyToTheGateway(t *testing.T) {
+	gw := newGateway(t, true)
+	other := newGateway(t, true)
+	now := time.Now()
+	f := fetcher(t, gw, &now)
+	ctx := context.Background()
+
+	for _, u := range []string{
+		other.srv.URL + "/graph.json",                                        // other port
+		strings.Replace(gw.srv.URL, "127.0.0.1", "localhost", 1) + "/g.json", // other host name
+		"https://evil.example.com/graph.json",
+		"http://evil.example.com/graph.json",
+		strings.Replace(gw.srv.URL, "https://", "https://user:pw@", 1) + "/g.json",
+	} {
+		_, err := f.Path(ctx, u)
+		assert.Error(t, err, u)
+	}
+	assert.Equal(t, int32(0), other.requests.Load())
+	assert.Equal(t, int32(0), gw.requests.Load())
+
+	// no gateway configured: nothing is fetched
+	f.Gateway = ""
+	_, err := f.Path(ctx, gw.srv.URL+"/g.json")
+	assert.ErrorContains(t, err, "set gateway")
+	assert.Equal(t, int32(0), gw.requests.Load())
+
+	// a redirect from the gateway is an error, not followed
+	f.Gateway = gw.srv.URL
+	gw.status.Store(http.StatusFound)
+	_, err = f.Path(ctx, gw.srv.URL+"/g.json")
+	assert.ErrorContains(t, err, "HTTP 302")
+}
+
+func TestFetchRefusesBadGraphs(t *testing.T) {
+	gw := newGateway(t, true)
+	now := time.Now()
+	f := fetcher(t, gw, &now)
+	ctx := context.Background()
+
+	gw.body.Store("<html>login</html>")
+	_, err := f.Path(ctx, gw.srv.URL+"/a.json")
+	assert.ErrorContains(t, err, "not a graph")
+
+	gw.body.Store(`{"other":1}`)
+	_, err = f.Path(ctx, gw.srv.URL+"/b.json")
+	assert.ErrorContains(t, err, "not a graph")
+
+	gw.body.Store(graphV1)
+	f.MaxBytes = 10
+	_, err = f.Path(ctx, gw.srv.URL+"/c.json")
+	assert.ErrorContains(t, err, "larger than")
+
+	gw.status.Store(http.StatusUnauthorized)
+	_, err = f.Path(ctx, gw.srv.URL+"/d.json")
+	assert.ErrorContains(t, err, "HTTP 401")
+}
+
+// Resolve keeps files, names a fetched graph by its URL and leaves out one
+// that cannot be read.
+func TestResolve(t *testing.T) {
+	gw := newGateway(t, false) // plain http on the loopback
+	now := time.Now()
+	f := fetcher(t, gw, &now)
+	file := filepath.Join(t.TempDir(), "catalogue.json")
+	require.NoError(t, os.WriteFile(file, []byte(graphV1), 0o644))
+	gw.status.Store(0)
+	url := gw.srv.URL + "/catalog/graph.json"
+	got := f.Resolve(context.Background(), []string{file, url, "https://evil.example.com/g.json"})
+	require.Len(t, got, 2, "the evil URL is left out")
+	assert.Equal(t, ops.ExtraGraph{Name: file, Path: file}, got[0])
+	assert.Equal(t, url, got[1].Name)
+	assert.True(t, IsURL(url))
+	assert.False(t, IsURL(file))
+}
