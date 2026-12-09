@@ -55,6 +55,9 @@ folder or file of its own (#101).
 
 ### Changes
 
+- Security: a profile secret kept in the OS keychain was sent to the host a repository `cpictl.yaml` named when the
+  profile file itself held no other credential (for example the user ID from the environment). Keychain secrets now
+  count as the profile's credentials, and a repository host that differs from the profile's stops cpictl (#101).
 - `cpictl mcp --graph <file>` and `cpictl graph ... --graph <file>` (repeatable; for the MCP server also `graph:` in the
   config file): read-only extra graphs, also outside `--root`, joined to the local graph. Search, neighbours and paths
   run on the union (the local graph wins for its nodes; each node names its graph in `graph`), so a path from a team's

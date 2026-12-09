@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cpars-innovation/cpicli/internal/auth"
 	"github.com/cpars-innovation/cpicli/internal/cpitest"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
@@ -209,4 +210,28 @@ func TestProjectConfig(t *testing.T) {
 		code, stderr = projectRun(t, home, inHome, "undeploy", "--artifact-ids", "A")
 		assert.Equal(t, 0, code, "home's cpictl.yaml is the home file, not a project file: %s", stderr)
 	})
+}
+
+// A profile whose only credential is in the OS keychain still keeps a
+// repository file from sending it to another host (cpicli#101).
+func TestProjectHostKeychainSecret(t *testing.T) {
+	mock := cpitest.NewTenant(t, map[string]*cpitest.Artifact{"A": {}})
+	host, port := mock.HostPort()
+	tenant := fmt.Sprintf("http://%s:%d", host, port)
+	for _, k := range append(credentialConfigKeys, hostConfigKeys...) {
+		t.Setenv(envKey(k), "")
+	}
+	t.Setenv(envKey("tmn-userid"), "user") // the account from the environment, the secret from the keychain
+	home, repo := t.TempDir(), t.TempDir()
+	writeModeFile(t, filepath.Join(home, ".cpictl", "dev.yaml"), "tmn-host: "+tenant+"\nkeychain-secrets: [tmn-password]\n", 0o600)
+	withKeyring(t, memKeyring{auth.KeyringService + "/" + profileKeychainUser("dev", "tmn-password"): "keychain-secret"})
+
+	code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A", "--profile", "dev")
+	require.Equal(t, 0, code, stderr)
+
+	writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "tmn-host: http://127.0.0.1:1\n", 0o644)
+	code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A", "--profile", "dev")
+	assert.Equal(t, 2, code, stderr)
+	assert.Contains(t, stderr, "only sent to its own hosts")
+	assert.NotContains(t, stderr, "keychain-secret")
 }

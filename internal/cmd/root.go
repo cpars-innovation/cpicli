@@ -713,7 +713,8 @@ func checkProjectConfig(files []configFile) error {
 	}
 	var homeCreds []string
 	for _, k := range credentialConfigKeys {
-		if home.v.InConfig(k) && os.Getenv(envKey(k)) == "" {
+		// IsSet: secrets a profile keeps in the OS keychain are set, not in the file
+		if home.v.IsSet(k) && os.Getenv(envKey(k)) == "" {
 			homeCreds = append(homeCreds, k)
 		}
 	}
