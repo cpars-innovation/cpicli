@@ -2,7 +2,7 @@ module github.com/cpars-innovation/cpicli
 
 go 1.26.0
 
-toolchain go1.26.8
+toolchain go1.26.11
 
 require (
 	github.com/beevik/etree v1.8.1

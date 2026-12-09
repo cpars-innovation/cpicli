@@ -101,6 +101,15 @@ func TestProjectConfig(t *testing.T) {
 		}
 	})
 
+	t.Run("a project file adds no graphs from outside the root", func(t *testing.T) {
+		home, repo := t.TempDir(), t.TempDir()
+		writeModeFile(t, filepath.Join(home, "cpictl.yaml"), "tmn-host: "+tenant+"\ntmn-userid: user\ntmn-password: secret\n", 0o600)
+		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "graph:\n  - /etc/other/graph.json\n", 0o644)
+		code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
+		assert.Equal(t, 2, code)
+		assert.Contains(t, stderr, "contains graph")
+	})
+
 	t.Run("home credentials are not sent to a host from the project file", func(t *testing.T) {
 		home, repo := t.TempDir(), t.TempDir()
 		writeModeFile(t, filepath.Join(home, "cpictl.yaml"), "tmn-host: "+tenant+"\ntmn-userid: user\ntmn-password: secret\n", 0o600)

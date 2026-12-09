@@ -181,3 +181,47 @@ func TestCopyIFlowTool(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(root, "content", "Sales", "NoAddress"))
 	assert.Empty(t, mock.Requests(), "a local copy does not contact the tenant")
 }
+
+// discover_tenant stays below --root: a linked package folder, a linked
+// flow file and a linked package description that lead outside are not
+// read (cpicli#101).
+func TestDiscoverTenantStaysBelowRoot(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	write := func(dir, name, content string) {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(content), 0o644))
+	}
+	model := func(text string) string {
+		return `<definitions><collaboration><documentation>` + text + `</documentation></collaboration></definitions>`
+	}
+	write(root, "content/Pkg/Flow_In/META-INF/MANIFEST.MF", "Bundle-SymbolicName: Flow_In\nSAP-BundleType: IntegrationFlow\n")
+	write(root, "content/Pkg/Flow_In/src/main/resources/scenarioflows/integrationflow/Flow_In.iflw", model("inside"))
+	write(outside, "Secret_Pkg/Flow_Out/META-INF/MANIFEST.MF", "Bundle-SymbolicName: Flow_Out\nSAP-BundleType: IntegrationFlow\n")
+	write(outside, "Secret_Pkg/Flow_Out/src/main/resources/scenarioflows/integrationflow/Flow_Out.iflw", model("OUTSIDE-SECRET"))
+	write(outside, "Pkg.json", `{"d":{"Name":"OUTSIDE-NAME","Description":"OUTSIDE-SECRET"}}`)
+	write(outside, "Linked.iflw", model("OUTSIDE-SECRET"))
+	write(root, "content/Pkg/Flow_Link/META-INF/MANIFEST.MF", "Bundle-SymbolicName: Flow_Link\nSAP-BundleType: IntegrationFlow\n")
+	linkedFlow := filepath.Join(root, "content/Pkg/Flow_Link/src/main/resources/scenarioflows/integrationflow/Flow_Link.iflw")
+	require.NoError(t, os.MkdirAll(filepath.Dir(linkedFlow), 0o755))
+	if err := os.Symlink(filepath.Join(outside, "Linked.iflw"), linkedFlow); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	require.NoError(t, os.Symlink(filepath.Join(outside, "Secret_Pkg"), filepath.Join(root, "content", "Secret_Pkg")))
+	require.NoError(t, os.Symlink(filepath.Join(outside, "Pkg.json"), filepath.Join(root, "content", "Pkg", "Pkg.json")))
+	// a link that stays below the root is followed
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "shared"), 0o755))
+	require.NoError(t, os.Rename(filepath.Join(root, "content", "Pkg"), filepath.Join(root, "shared", "Pkg")))
+	require.NoError(t, os.Symlink(filepath.Join(root, "shared", "Pkg"), filepath.Join(root, "content", "Pkg")))
+
+	resp := session(t, cpitest.NewTenant(t, nil), root, call(1, "discover_tenant", map[string]any{"local_dir": "content"}))
+	res := toolResult(t, resp["1"])
+	require.False(t, res.IsError, res.Content[0].Text)
+	data, err := os.ReadFile(filepath.Join(root, ".cpi", "discovery.json"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "OUTSIDE")
+	assert.NotContains(t, string(data), "Flow_Out")
+	assert.Contains(t, string(data), "Flow_In")
+	assert.Contains(t, string(data), "leads outside the root")
+	assert.NotContains(t, res.Content[0].Text, "OUTSIDE")
+}

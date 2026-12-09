@@ -700,6 +700,11 @@ func checkProjectConfig(files []configFile) error {
 	if project.v.InConfig("login") {
 		return fmt.Errorf("%s contains login: set it in the profile or $HOME/cpictl.yaml (a repository file must not choose where you sign in)", project.path)
 	}
+	// extra graphs are read from outside --root: only the user chooses
+	// which files the MCP server reads there (cpicli#101)
+	if project.v.InConfig("graph") {
+		return fmt.Errorf("%s contains graph: set it in the profile, $HOME/cpictl.yaml or with --graph (a repository file must not make the server read files outside --root)", project.path)
+	}
 	if home == nil {
 		return nil
 	}

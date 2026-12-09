@@ -308,6 +308,23 @@ func archiveRoot(zr *zip.Reader) (fs.FS, error) {
 // META-INF/MANIFEST.MF of an integration flow. The package is taken from the
 // parent directory when the flow is two levels below dir.
 func DiscoverDir(ctx context.Context, dir string) (*Discovery, error) {
+	return discoverDir(ctx, dir, nil)
+}
+
+// DiscoverDirWithin is DiscoverDir confined to root (the MCP server's
+// --root, cpicli#101): a symbolic link, to a directory or to a file, is
+// followed only when its target stays below root; one leading outside is
+// reported in Errors and not read.
+func DiscoverDirWithin(ctx context.Context, dir, root string) (*Discovery, error) {
+	c, err := newConfinement(root)
+	if err != nil {
+		return nil, err
+	}
+	defer c.root.Close()
+	return discoverDir(ctx, dir, c)
+}
+
+func discoverDir(ctx context.Context, dir string, c *confinement) (*Discovery, error) {
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
 		return nil, output.Usagef("%s is not a directory", dir)
@@ -315,13 +332,14 @@ func DiscoverDir(ctx context.Context, dir string) (*Discovery, error) {
 	d := &Discovery{GeneratedAt: time.Now().UTC().Truncate(time.Second), Source: dir, Packages: []DiscoveredPackage{}, IFlows: []IFlowFacts{}}
 	packages := map[string]*DiscoveredPackage{}
 	found := 0
-	err = WalkLocalArtifactsFollow(ctx, dir, func(a LocalArtifact) {
+	err = walkLocalArtifacts(ctx, dir, true, c, func(a LocalArtifact) {
 		found++
 		if a.PackageID != "" {
 			if packages[a.PackageID] == nil {
 				p := &DiscoveredPackage{ID: a.PackageID, Artifacts: map[string]int{}}
 				pkgDir := filepath.Dir(a.Dir)
-				if details, err := cpi.GetPackageDetails(filepath.Join(pkgDir, filepath.Base(pkgDir)+".json")); err == nil && details != nil {
+				var details cpi.PackageSingleData
+				if data, err := c.readFile(filepath.Join(pkgDir, filepath.Base(pkgDir)+".json")); err == nil && json.Unmarshal(data, &details) == nil {
 					p.Name, p.ShortText, p.Description = details.Root.Name, details.Root.ShortText, details.Root.Description
 				}
 				packages[a.PackageID] = p
@@ -333,7 +351,11 @@ func DiscoverDir(ctx context.Context, dir string) (*Discovery, error) {
 			return
 		}
 		if a.Type == "Integration" {
-			facts, err := AnalyzeIFlow(os.DirFS(a.Dir))
+			fsys, err := c.dirFS(a.Dir)
+			var facts *IFlowFacts
+			if err == nil {
+				facts, err = AnalyzeIFlow(fsys)
+			}
 			if facts == nil {
 				facts = &IFlowFacts{ID: path.Base(a.Rel)}
 			}
@@ -345,7 +367,11 @@ func DiscoverDir(ctx context.Context, dir string) (*Discovery, error) {
 			d.IFlows = append(d.IFlows, *facts)
 		}
 		if a.Type == "ScriptCollection" {
-			facts, err := AnalyzeScriptCollection(os.DirFS(a.Dir))
+			fsys, err := c.dirFS(a.Dir)
+			facts := &ScriptCollectionFacts{}
+			if err == nil {
+				facts, err = AnalyzeScriptCollection(fsys)
+			}
 			facts.PackageID, facts.Path = a.PackageID, a.Rel
 			if facts.ID == "" {
 				facts.ID = path.Base(a.Rel)
@@ -393,7 +419,7 @@ type LocalArtifact struct {
 // are reported to onErr. Symbolic links are not followed (see
 // WalkLocalArtifactsFollow).
 func WalkLocalArtifacts(ctx context.Context, dir string, fn func(LocalArtifact), onErr func(error)) error {
-	return walkLocalArtifacts(ctx, dir, false, fn, onErr)
+	return walkLocalArtifacts(ctx, dir, false, nil, fn, onErr)
 }
 
 // WalkLocalArtifactsFollow is WalkLocalArtifacts that also follows symbolic
@@ -401,10 +427,73 @@ func WalkLocalArtifacts(ctx context.Context, dir string, fn func(LocalArtifact),
 // repositories, cpicli#98). A directory reached twice (a link loop, or two
 // links to one folder) is walked once; Rel is the path through the link.
 func WalkLocalArtifactsFollow(ctx context.Context, dir string, fn func(LocalArtifact), onErr func(error)) error {
-	return walkLocalArtifacts(ctx, dir, true, fn, onErr)
+	return walkLocalArtifacts(ctx, dir, true, nil, fn, onErr)
 }
 
-func walkLocalArtifacts(ctx context.Context, root string, follow bool, fn func(LocalArtifact), onErr func(error)) error {
+// confinement keeps a walk and its reads below a root: paths are resolved,
+// checked against the resolved root and then read through os.Root, which
+// refuses a link leading out of it (cpicli#101). A nil confinement reads
+// the file system directly.
+type confinement struct {
+	root *os.Root
+	real string
+}
+
+func newConfinement(root string) (*confinement, error) {
+	real, err := filepath.EvalSymlinks(root)
+	if err == nil {
+		real, err = filepath.Abs(real)
+	}
+	if err != nil {
+		return nil, err
+	}
+	r, err := os.OpenRoot(real)
+	if err != nil {
+		return nil, err
+	}
+	return &confinement{root: r, real: real}, nil
+}
+
+// rel is p's resolved path relative to the root, or an error when it leads
+// outside.
+func (c *confinement) rel(p string) (string, error) {
+	real, err := filepath.EvalSymlinks(p)
+	if err == nil {
+		real, err = filepath.Abs(real)
+	}
+	if err != nil {
+		return "", err
+	}
+	r, err := filepath.Rel(c.real, real)
+	if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) || filepath.IsAbs(r) {
+		return "", fmt.Errorf("%s leads outside the root %s: not followed", p, c.real)
+	}
+	return filepath.ToSlash(r), nil
+}
+
+func (c *confinement) readFile(p string) ([]byte, error) {
+	if c == nil {
+		return os.ReadFile(p)
+	}
+	r, err := c.rel(p)
+	if err != nil {
+		return nil, err
+	}
+	return fs.ReadFile(c.root.FS(), r)
+}
+
+func (c *confinement) dirFS(p string) (fs.FS, error) {
+	if c == nil {
+		return os.DirFS(p), nil
+	}
+	r, err := c.rel(p)
+	if err != nil {
+		return nil, err
+	}
+	return fs.Sub(c.root.FS(), r)
+}
+
+func walkLocalArtifacts(ctx context.Context, root string, follow bool, c *confinement, fn func(LocalArtifact), onErr func(error)) error {
 	seen := map[string]bool{}
 	var walk func(p, rel string) error
 	walk = func(p, rel string) error {
@@ -422,7 +511,13 @@ func walkLocalArtifacts(ctx context.Context, root string, follow bool, fn func(L
 			}
 			seen[real] = true
 		}
-		if mf, err := os.ReadFile(filepath.Join(p, "META-INF", "MANIFEST.MF")); err == nil {
+		if c != nil {
+			if _, err := c.rel(p); err != nil {
+				onErr(err)
+				return nil
+			}
+		}
+		if mf, err := c.readFile(filepath.Join(p, "META-INF", "MANIFEST.MF")); err == nil {
 			if rel == "" {
 				rel = "." // the root is an artifact
 			}

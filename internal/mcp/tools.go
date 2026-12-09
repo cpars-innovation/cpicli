@@ -1799,7 +1799,7 @@ func toolList(cfg Config, readOnly map[string]any, tenant ops.Tenant, endpoints 
 					if err != nil {
 						return nil, err
 					}
-					d, err = ops.DiscoverDir(ctx, dir)
+					d, err = ops.DiscoverDirWithin(ctx, dir, cfg.Root)
 					if err != nil {
 						return nil, err
 					}

@@ -8,7 +8,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - `cpictl mcp --graph <file>` and `cpictl graph ... --graph <file>` (repeatable; for the MCP server also `graph:` in the
   config file): read-only extra graphs, also outside `--root`, joined to the local graph. Search, neighbours and paths
   run on the union (the local graph wins for its nodes; each node names its graph in `graph`), so a path from a team's
-  flow into a shared catalogue is found. A tool argument still cannot read outside `--root` (#99).
+  flow into a shared catalogue is found. A tool argument still cannot read outside `--root`, and a repository's
+  `cpictl.yaml` cannot set `graph` (#99, #101).
 - `discover --dir` is repeatable (`--dir team-a=../team-a/packages --dir team-b=../team-b/packages`): one discovery
   and graph over several repositories, with the label as `source` on packages, flows and collection scripts. Flows are
   linked across them. `graph search --source` and the MCP `graph_search` `source` argument filter by it; `graph
@@ -17,7 +18,9 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - Graph search finds what content says it is for: script nodes carry the file header comment (`header`; also for
   JavaScript), package nodes `name`, `shortText` and `description`, iflow nodes the flow's `description` (#100).
 - `discover --dir` follows symbolic links to package and artifact folders (a loop is walked once), and fails when a
-  folder with content holds no artifact instead of writing an empty discovery (#98).
+  folder with content holds no artifact instead of writing an empty discovery (#98). The MCP `discover_tenant`
+  `local_dir` follows a link, to a folder or a file, only when its target stays below `--root` (#101).
+- Built with Go 1.26.11.
 - Credential descriptions: the shared-variable check also walks array fields of the credentials file (none today, #96).
 
 ## 0.43.0
