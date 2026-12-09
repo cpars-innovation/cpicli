@@ -45,9 +45,13 @@ type Discovery struct {
 
 // DiscoveredPackage is a package with its artifact counts per type.
 type DiscoveredPackage struct {
-	ID        string         `json:"id"`
-	Name      string         `json:"name,omitempty"`
-	Artifacts map[string]int `json:"artifacts"`
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	// ShortText and Description are what the package says it is for (local
+	// discovery: from <package>/<package>.json, as sync and snapshot write it).
+	ShortText   string         `json:"shortText,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Artifacts   map[string]int `json:"artifacts"`
 }
 
 // Count is a value and how often it occurs.
@@ -178,7 +182,7 @@ func DiscoverTenant(ctx context.Context, exe *httpclnt.HTTPExecuter, source stri
 			d.Errors = append(d.Errors, fmt.Sprintf("package %s: %v", p.Root.Id, err))
 			continue
 		}
-		dp := DiscoveredPackage{ID: p.Root.Id, Name: p.Root.Name, Artifacts: map[string]int{}}
+		dp := DiscoveredPackage{ID: p.Root.Id, Name: p.Root.Name, ShortText: p.Root.ShortText, Description: p.Root.Description, Artifacts: map[string]int{}}
 		for _, a := range arts {
 			dp.Artifacts[a.ArtifactType]++
 			if a.ArtifactType == "Integration" && strings.HasPrefix(a.Id, testtools.IDPrefix) {
@@ -312,7 +316,12 @@ func DiscoverDir(ctx context.Context, dir string) (*Discovery, error) {
 		found++
 		if a.PackageID != "" {
 			if packages[a.PackageID] == nil {
-				packages[a.PackageID] = &DiscoveredPackage{ID: a.PackageID, Artifacts: map[string]int{}}
+				p := &DiscoveredPackage{ID: a.PackageID, Artifacts: map[string]int{}}
+				pkgDir := filepath.Dir(a.Dir)
+				if details, err := cpi.GetPackageDetails(filepath.Join(pkgDir, filepath.Base(pkgDir)+".json")); err == nil && details != nil {
+					p.Name, p.ShortText, p.Description = details.Root.Name, details.Root.ShortText, details.Root.Description
+				}
+				packages[a.PackageID] = p
 			}
 			packages[a.PackageID].Artifacts[a.Type]++
 		}

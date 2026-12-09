@@ -27,6 +27,9 @@ type IFlowFacts struct {
 	Name      string `json:"name,omitempty"`
 	PackageID string `json:"packageId,omitempty"`
 	Version   string `json:"version,omitempty"`
+	// Description is what the flow says it is for (the documentation of
+	// its collaboration: the Description of the Web UI).
+	Description string `json:"description,omitempty"`
 	// Path is the local directory (local discovery only).
 	Path          string `json:"path,omitempty"`
 	RuntimeStatus string `json:"runtimeStatus,omitempty"`
@@ -116,6 +119,9 @@ type ScriptFacts struct {
 	CustomHeaders []string `json:"customHeaders,omitempty"`
 	// LogsAttachments is true when the script adds log attachments.
 	LogsAttachments bool `json:"logsAttachments,omitempty"`
+	// Header is the comment at the top of the file (what the script is
+	// for), without comment markers.
+	Header string `json:"header,omitempty"`
 	// Summary is what the script says it does (its file comment, else the
 	// first documented function); Functions are its top-level functions
 	// with their doc comments (Groovy).
@@ -318,6 +324,7 @@ func analyzeScript(name string, data []byte, collection bool) ScriptFacts {
 	s.Shape = ScriptShape(data)
 	if s.Language == "groovy" {
 		doc := ParseScriptDoc(data)
+		s.Header = doc.Header
 		s.Summary, s.Functions, s.Keywords = doc.Summary, doc.Functions, doc.Keywords()
 		s.Reads, s.Writes = ScriptAccess(data)
 		s.DocIssues = CheckScriptDoc(data, collection)
@@ -331,6 +338,9 @@ func analyzeScript(name string, data []byte, collection bool) ScriptFacts {
 			public = 1
 		}
 		s.DocStatus = DocStatusOf(s.DocIssues, public)
+	} else if s.Language == "javascript" {
+		s.Header = leadingComment(strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n"), false)
+		s.Summary = summaryOf(s.Header)
 	}
 	return s
 }
@@ -368,7 +378,7 @@ func (f *IFlowFacts) addModel(data []byte) error {
 			}
 			stack = append(stack, el)
 		case xml.CharData:
-			if n := len(stack); n > 0 && (stack[n-1].name == "key" || stack[n-1].name == "value" || stack[n-1].name == "conditionExpression") {
+			if n := len(stack); n > 0 && (stack[n-1].name == "key" || stack[n-1].name == "value" || stack[n-1].name == "conditionExpression" || stack[n-1].name == "documentation") {
 				stack[n-1].text.Write(t)
 			}
 		case xml.EndElement:
@@ -378,6 +388,10 @@ func (f *IFlowFacts) addModel(data []byte) error {
 			}
 			el := stack[n-1]
 			stack = stack[:n-1]
+			// the flow's description: the documentation of its collaboration
+			if el.name == "documentation" && len(stack) > 0 && stack[len(stack)-1].name == "collaboration" && f.Description == "" {
+				f.Description = strings.TrimSpace(el.text.String())
+			}
 			switch {
 			case el.name == "conditionExpression" && n >= 2:
 				f.addIDocTypes("condition "+stack[n-2].label, idocTypesIn(el.text.String()))

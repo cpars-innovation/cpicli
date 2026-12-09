@@ -5,6 +5,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Graph search finds what content says it is for: script nodes carry the file header comment (`header`; also for
+  JavaScript), package nodes `name`, `shortText` and `description`, iflow nodes the flow's `description` (#100).
 - `discover --dir` follows symbolic links to package and artifact folders (a loop is walked once), and fails when a
   folder with content holds no artifact instead of writing an empty discovery (#98).
 - Credential descriptions: the shared-variable check also walks array fields of the credentials file (none today, #96).

@@ -3,10 +3,12 @@ package ops
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -173,7 +175,8 @@ func (b *graphBuilder) edge(e GraphEdge) {
 func BuildGraph(d *Discovery) *Graph {
 	b := &graphBuilder{g: &Graph{GeneratedAt: d.GeneratedAt, Source: d.Source, index: map[string]int{}}, edges: map[string]bool{}}
 	for _, p := range d.Packages {
-		b.node(NodePackage, p.ID, firstNonEmpty(p.Name, p.ID), nil)
+		b.node(NodePackage, p.ID, firstNonEmpty(p.Name, p.ID), map[string]string{
+			"name": p.Name, "shortText": plainText(p.ShortText), "description": plainText(p.Description)})
 	}
 	// scripts of script collections: one node per collection script, with
 	// what it says it does (summary, functions) so that search finds it
@@ -198,7 +201,7 @@ func BuildGraph(d *Discovery) *Graph {
 	}
 	for _, f := range d.IFlows {
 		flow := b.node(NodeIFlow, f.ID, firstNonEmpty(f.Name, f.ID), map[string]string{
-			"package": f.PackageID, "version": f.Version, "runtimeStatus": f.RuntimeStatus, "path": f.Path,
+			"package": f.PackageID, "version": f.Version, "runtimeStatus": f.RuntimeStatus, "path": f.Path, "description": plainText(f.Description),
 			"logLevel": f.LogLevel, "triggers": triggerSummary(f.Triggers), "error": f.Error, "idocTypes": idocTypeSummary(f.IDocTypes),
 		})
 		if f.PackageID != "" {
@@ -854,6 +857,7 @@ func scriptAttrs(s ScriptFacts, collection bool) map[string]string {
 	set("reads", strings.Join(s.Reads, ", "))
 	set("writes", strings.Join(s.Writes, ", "))
 	set("docStatus", s.DocStatus)
+	set("header", plainText(s.Header))
 	return a
 }
 
@@ -1006,4 +1010,19 @@ func BuildGraphFor(d *Discovery, discoveryFile string) *Graph {
 		g.MarkOfferedVersions(c)
 	}
 	return g
+}
+
+var reHTMLTag = regexp.MustCompile(`<[^>]*>`)
+
+// maxDescription is the length of a description in a graph attribute.
+const maxDescription = 500
+
+// plainText is a description as one line of text for search: tags removed,
+// entities decoded, white space collapsed, at most maxDescription runes.
+func plainText(s string) string {
+	s = strings.Join(strings.Fields(html.UnescapeString(reHTMLTag.ReplaceAllString(s, " "))), " ")
+	if r := []rune(s); len(r) > maxDescription {
+		s = string(r[:maxDescription-1]) + "…"
+	}
+	return s
 }

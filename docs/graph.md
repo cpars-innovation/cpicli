@@ -30,12 +30,12 @@ or a unique name.
 
 | Type | Key | Example |
 |------|-----|---------|
-| `package` | package ID | `package:SalesOrders` |
-| `iflow` | flow ID; attributes: package, version, runtime status, triggers, log level, IDoc types | `iflow:Orders_In` |
+| `package` | package ID; attributes: `name`, `shortText`, `description` (HTML removed, at most 500 characters; local discovery reads them from `<package>/<package>.json` as sync and snapshot write it) | `package:SalesOrders` |
+| `iflow` | flow ID; attributes: package, version, `description` (the flow's Description), runtime status, triggers, log level, IDoc types | `iflow:Orders_In` |
 | `endpoint` | `<adapter>:<address>` of a sender, or of a ProcessDirect / JMS receiver | `endpoint:ProcessDirect:/billing/in`, `endpoint:HTTPS:/orders/in`, `endpoint:JMS:Q.Invoices` |
 | `system` | host of a receiver URL (HTTP, SOAP, OData, ...) | `system:s4.example.com` |
 | `credential` | credential name or key alias | `credential:SFTP_User` |
-| `script` | a flow's script: content hash (identical copies in several flows are one node), name the file name; a script collection's script: `<collection>/<file>` with `collection`, `package` and `functions` (public functions with the first sentence of their doc comments), linked by `uses_script` from each flow that calls it (`via` is the function). Both carry what reuse needs ([script-docs.md](script-docs.md)): `reusable` (`true` for script collections), `summary`, `keywords`, `reads` and `writes` (headers and properties by name), `docStatus` (`ok`, `incomplete`, `missing`), `usages` (flows using it) and `shape` (equal for scripts that differ only in comments and formatting) | `script:3f2a9c0d1e4b`, `script:Orders_Scripts/Headers.groovy` |
+| `script` | a flow's script: content hash (identical copies in several flows are one node), name the file name; a script collection's script: `<collection>/<file>` with `collection`, `package` and `functions` (public functions with the first sentence of their doc comments), linked by `uses_script` from each flow that calls it (`via` is the function). Both carry what reuse needs ([script-docs.md](script-docs.md)): `reusable` (`true` for script collections), `summary` (the first sentence of the file header, else of the first documented function), `header` (the file header comment), `keywords`, `reads` and `writes` (headers and properties by name), `docStatus` (`ok`, `incomplete`, `missing`), `usages` (flows using it) and `shape` (equal for scripts that differ only in comments and formatting) | `script:3f2a9c0d1e4b`, `script:Orders_Scripts/Headers.groovy` |
 | `header`, `property` | name set by a Content Modifier | `header:SAP_ApplicationID` |
 | `customheader` | custom header property a script writes to the message log | `customheader:OrderId` |
 | `pd` | literal Partner Directory parameter `PID:ID` (`:ID` when only the ID is literal) | `pd:SAP_SYSTEM_001:Identity` |

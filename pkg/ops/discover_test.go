@@ -297,3 +297,61 @@ func TestDiscoverDirFollowsSymlinks(t *testing.T) {
 	_, err = DiscoverDir(context.Background(), empty)
 	assert.ErrorContains(t, err, "no artifact folder")
 }
+
+// Search finds what a package, a flow and a script say they are for: the
+// package's short text and description, the flow's description and the
+// script's file header beyond its first sentence (cpicli#100).
+func TestDiscoverIndexesDescriptions(t *testing.T) {
+	root := t.TempDir()
+	model := `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:ifl="http:///com.sap.ifl.model/Ifl.xsd">
+<bpmn2:collaboration id="C"><bpmn2:documentation id="D" textFormat="text/plain">Replicates customer master data to the CRM.</bpmn2:documentation></bpmn2:collaboration>
+<bpmn2:process id="P"><bpmn2:subProcess id="S"><bpmn2:documentation>not the flow's</bpmn2:documentation></bpmn2:subProcess></bpmn2:process>
+</bpmn2:definitions>`
+	writeFlow(t, filepath.Join(root, "Customers", "Customer_Sync"), map[string]string{
+		"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nBundle-SymbolicName: Customer_Sync\nBundle-Version: 1.0.0\nSAP-BundleType: IntegrationFlow\n",
+		"src/main/resources/scenarioflows/integrationflow/Customer_Sync.iflw": model,
+		"src/main/resources/script/check.groovy": "/**\n * Validates the payload.\n * Rejects orders without a deliverable incoterm.\n */\nimport com.sap.gateway.ip.core.customdev.util.Message\n\n" +
+			"/** Processes the message. */\ndef Message processData(Message message) { message }\n",
+		"src/main/resources/script/util.js": "// Converts timestamps between epoch and ISO formats.\nfunction f() {}\n",
+	})
+	require.NoError(t, os.WriteFile(filepath.Join(root, "Customers", "Customers.json"),
+		[]byte(`{"d":{"Id":"Customers","Name":"Customer Master","ShortText":"Golden record","Description":"<p>Owned by the <b>MDM</b> team &amp; friends</p>"}}`), 0o644))
+
+	d, err := DiscoverDir(context.Background(), root)
+	require.NoError(t, err)
+	require.Len(t, d.IFlows, 1)
+	assert.Equal(t, "Replicates customer master data to the CRM.", d.IFlows[0].Description)
+	assert.Equal(t, DiscoveredPackage{ID: "Customers", Name: "Customer Master", ShortText: "Golden record",
+		Description: "<p>Owned by the <b>MDM</b> team &amp; friends</p>", Artifacts: map[string]int{"Integration": 1}}, d.Packages[0])
+
+	g := BuildGraph(d)
+	for query, want := range map[string]string{
+		"deliverable incoterm": "script:",           // the header, beyond the summary
+		"epoch":                "script:",           // a JavaScript header
+		"golden record":        "package:Customers", // short text
+		"mdm team & friends":   "package:Customers", // description, tags removed
+		"crm":                  "iflow:Customer_Sync",
+	} {
+		res, err := g.Search(query, nil, 10)
+		require.NoError(t, err)
+		require.NotEmpty(t, res.Matches, query)
+		assert.Contains(t, res.Matches[0].ID, want, query)
+	}
+	pkg, _ := g.Node("package:Customers")
+	assert.Equal(t, "Owned by the MDM team & friends", pkg.Attrs["description"])
+	res, _ := g.Search("not the flow's", nil, 10)
+	assert.Empty(t, res.Matches, "a subprocess's documentation is not the flow's")
+	for _, n := range g.Nodes {
+		if n.Type == NodeScript && n.Name == "check.groovy" {
+			assert.Equal(t, "Validates the payload.", n.Attrs["summary"])
+		}
+	}
+}
+
+func TestPlainText(t *testing.T) {
+	assert.Equal(t, "a b", plainText("<p>a</p>\n\n<p>b</p>"))
+	long := plainText(strings.Repeat("ä", 600))
+	assert.Equal(t, maxDescription, len([]rune(long)))
+	assert.True(t, strings.HasSuffix(long, "…"))
+}

@@ -86,7 +86,12 @@ func ParseScriptDoc(data []byte) ScriptDoc {
 
 // headerComment is the first comment of the file when it comes before any
 // code (a comment directly above the first function is that function's).
-func headerComment(lines []string) string {
+func headerComment(lines []string) string { return leadingComment(lines, true) }
+
+// leadingComment is the first comment of the file when it comes before any
+// code; with funcCheck not when it is directly above a Groovy function
+// declaration.
+func leadingComment(lines []string, funcCheck bool) string {
 	i := 0
 	for i < len(lines) && strings.TrimSpace(lines[i]) == "" {
 		i++
@@ -115,7 +120,7 @@ func headerComment(lines []string) string {
 	for next < len(lines) && (strings.TrimSpace(lines[next]) == "" || strings.HasPrefix(strings.TrimSpace(lines[next]), "@")) {
 		next++
 	}
-	if next < len(lines) && next-end <= 2 {
+	if funcCheck && next < len(lines) && next-end <= 2 {
 		if loc := reGroovyFunc.FindStringIndex(strings.Join(lines[next:min(next+2, len(lines))], "\n")); loc != nil && loc[0] == 0 {
 			return ""
 		}
