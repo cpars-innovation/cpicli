@@ -414,6 +414,10 @@ func isOffline(cmd *cobra.Command) bool {
 	case strings.HasPrefix(a, "!"):
 		return !config.GetBool(cmd, a[1:])
 	}
+	if f := cmd.Flags().Lookup(a); f != nil && f.Value.Type() == "stringArray" {
+		v, _ := cmd.Flags().GetStringArray(a)
+		return len(v) > 0
+	}
 	return config.GetString(cmd, a) != ""
 }
 

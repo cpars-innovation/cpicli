@@ -42,18 +42,20 @@ func graphTools(cfg Config) []Tool {
 				"Faster and smaller than reading discovery.json. Node types: " + strings.Join(ops.GraphNodeTypes, ", ") + ". Reads a local file only; " +
 				"the graph reflects the last discovery.",
 			InputSchema: object(props{
-				"query": str("Text to find (case-insensitive); empty lists all nodes of the given types"),
-				"types": strArray("Only these node types"),
-				"limit": integer("Maximum number of matches (default 50)"),
-				"file":  fileProp,
+				"query":  str("Text to find (case-insensitive); empty lists all nodes of the given types"),
+				"types":  strArray("Only these node types"),
+				"source": strArray("Only nodes of these sources: the labels of a discovery of several content folders (discover --dir team-a=... --dir team-b=...), on packages, flows and collection scripts as attribute source"),
+				"limit":  integer("Maximum number of matches (default 50)"),
+				"file":   fileProp,
 			}),
 			Annotations: annotations,
 			Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 				var a struct {
-					Query string   `json:"query"`
-					Types []string `json:"types"`
-					Limit int      `json:"limit"`
-					File  string   `json:"file"`
+					Query  string   `json:"query"`
+					Types  []string `json:"types"`
+					Source []string `json:"source"`
+					Limit  int      `json:"limit"`
+					File   string   `json:"file"`
 				}
 				if err := decode(raw, &a); err != nil {
 					return nil, err
@@ -62,7 +64,7 @@ func graphTools(cfg Config) []Tool {
 				if err != nil {
 					return nil, err
 				}
-				return g.Search(a.Query, a.Types, a.Limit)
+				return g.SearchIn(a.Query, a.Types, a.Source, a.Limit)
 			},
 		},
 		{

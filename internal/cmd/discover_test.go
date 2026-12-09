@@ -154,3 +154,40 @@ func TestIFlowCopyOffline(t *testing.T) {
 	assert.Equal(t, 2, r.code)
 	assert.Contains(t, r.stderr, "no tenant configured")
 }
+
+// Several --dir make one discovery: offline, with the labels as sources,
+// and graph search filters by them (cpicli#97).
+func TestDiscoverSeveralDirs(t *testing.T) {
+	root := t.TempDir()
+	for _, id := range []string{"Flow_A", "Flow_B"} {
+		flow := filepath.Join(root, "repo_"+id, "Pkg_"+id, id)
+		require.NoError(t, os.MkdirAll(filepath.Join(flow, "META-INF"), 0o755))
+		require.NoError(t, os.MkdirAll(filepath.Join(flow, "src/main/resources/scenarioflows/integrationflow"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(flow, "META-INF/MANIFEST.MF"), []byte("Bundle-SymbolicName: "+id+"\nSAP-BundleType: IntegrationFlow\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(flow, "src/main/resources/scenarioflows/integrationflow/"+id+".iflw"), []byte("<definitions/>"), 0o644))
+	}
+	out := filepath.Join(root, "out", "discovery.json")
+	r := runMain(t, "discover", "--dir", "a="+filepath.Join(root, "repo_Flow_A"), "--dir", "b="+filepath.Join(root, "repo_Flow_B"),
+		"--output-file", out, "--components", "-", "--output", "json")
+	require.Equal(t, 0, r.code, r.stderr)
+	var env struct {
+		Result struct{ Summary struct{ IFlows int } }
+	}
+	require.NoError(t, json.Unmarshal([]byte(r.stdout), &env))
+	assert.Equal(t, 2, env.Result.Summary.IFlows)
+
+	r = runMain(t, "graph", "search", "Flow", "--source", "b", "--types", "iflow", "--file", filepath.Join(root, "out", "graph.json"), "--output", "json")
+	require.Equal(t, 0, r.code, r.stderr)
+	var res struct {
+		Result struct {
+			Matches []struct {
+				ID    string
+				Attrs map[string]string
+			}
+		}
+	}
+	require.NoError(t, json.Unmarshal([]byte(r.stdout), &res))
+	require.Len(t, res.Result.Matches, 1)
+	assert.Equal(t, "iflow:Flow_B", res.Result.Matches[0].ID)
+	assert.Equal(t, "b", res.Result.Matches[0].Attrs["source"])
+}

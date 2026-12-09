@@ -47,13 +47,13 @@ graph.json, discovery.json in the same folder is used.`,
 			if len(args) > 0 {
 				query = args[0]
 			}
-			res, err := g.Search(query, config.GetStringSlice(cmd, "types"), config.GetInt(cmd, "limit"))
+			res, err := g.SearchIn(query, config.GetStringSlice(cmd, "types"), config.GetStringSlice(cmd, "source"), config.GetInt(cmd, "limit"))
 			if err != nil {
 				return err
 			}
 			output.SetResult(cmd.Context(), res)
 			for _, m := range res.Matches {
-				log.Info().Msgf("%-50s %-30s %d edge(s)", m.ID, m.Name, m.Degree)
+				log.Info().Msgf("%-50s %-30s %d edge(s)%s", m.ID, m.Name, m.Degree, sourceNote(m.Attrs["source"]))
 			}
 			if res.Total > len(res.Matches) {
 				log.Info().Msgf("%d of %d matches", len(res.Matches), res.Total)
@@ -63,6 +63,7 @@ graph.json, discovery.json in the same folder is used.`,
 	}
 	search.Flags().StringSlice("types", nil, "Only these node types")
 	search.Flags().Int("limit", 50, "Maximum number of matches")
+	search.Flags().StringSlice("source", nil, "Only nodes of these sources (the --dir labels of a discovery of several folders)")
 
 	neighbors := &cobra.Command{
 		Use:          "neighbors NODE",
@@ -81,7 +82,7 @@ graph.json, discovery.json in the same folder is used.`,
 				return err
 			}
 			output.SetResult(cmd.Context(), sub)
-			logEdges(sub.Edges)
+			logEdges(sub.Edges, sub.Nodes)
 			if sub.Truncated {
 				log.Warn().Msg("result truncated: narrow with --edge-types or raise --limit")
 			}
@@ -116,7 +117,7 @@ messages move between flows); --edge-types widens it, e.g. uses_credential.`,
 				log.Info().Msgf("no connection between %s and %s", args[0], args[1])
 				return nil
 			}
-			logEdges(res.Edges)
+			logEdges(res.Edges, res.Nodes)
 			return nil
 		},
 	}
@@ -158,7 +159,13 @@ Directory references: run discover again for the full graph.`,
 	return c
 }
 
-func logEdges(edges []ops.GraphEdge) {
+// logEdges prints edges; a node of a source (discover with several --dir)
+// is followed by [source], so an edge between sources shows as such.
+func logEdges(edges []ops.GraphEdge, nodes []ops.GraphNode) {
+	source := map[string]string{}
+	for _, n := range nodes {
+		source[n.ID] = n.Attrs["source"]
+	}
 	for _, e := range edges {
 		via := ""
 		if e.Via != "" {
@@ -167,6 +174,13 @@ func logEdges(edges []ops.GraphEdge) {
 		if e.Version != "" {
 			via += "  version " + e.Version
 		}
-		log.Info().Msgf("%s -%s-> %s%s", e.From, e.Type, e.To, via)
+		log.Info().Msgf("%s%s -%s-> %s%s%s", e.From, sourceNote(source[e.From]), e.Type, e.To, sourceNote(source[e.To]), via)
 	}
+}
+
+func sourceNote(source string) string {
+	if source == "" {
+		return ""
+	}
+	return " [" + source + "]"
 }

@@ -114,6 +114,27 @@ An address that cannot be resolved (no value, or computed at runtime with `${...
 endpoint node of its own flow (`endpoint:ProcessDirect:{{X}}@Orders_In`, attribute
 `unresolved`). Two flows are never linked just because they use the same parameter name.
 
+## Several repositories
+
+Teams that keep their content in separate repositories get one graph over all of them with a
+repeated `--dir`, without copying anything:
+
+```
+cpictl discover --dir team-a=../team-a/packages --dir team-b=../team-b/packages
+```
+
+- Each package, flow and collection script carries its folder's label as attribute `source`
+  (also `source` per package and flow in `discovery.json`). Without a label (`--dir ../team-a/packages`)
+  the label is the folder name of the repository (the nearest parent with `.git`). A single `--dir`
+  without a label has no sources, as before.
+- Flows of different sources are linked like any others (`sends_to` through ProcessDirect and JMS
+  addresses), so a path or a caller in another team's repository shows up.
+- `cpictl graph search --source team-a` (MCP: `graph_search {source: ["team-a"]}`) lists only the nodes
+  of those sources; `graph neighbors` and `graph path` print `[source]` after each node of one.
+- A package or flow ID that two sources have stops the discovery, naming them. `--allow-duplicates`
+  keeps both: the graph then names those nodes `<source>/<id>` (`iflow:team-a/Orders_In`).
+- Symbolic links to package folders are followed, so a folder of links works as well.
+
 ## Limits
 
 - The graph shows what the last discovery saw. Run discover again after changes; on a shared

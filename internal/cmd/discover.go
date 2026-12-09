@@ -31,14 +31,17 @@ which flows share credentials, scripts, Partner Directory parameters and headers
 and which systems they call. --graph=false skips it.`,
 		Example: `  cpictl discover --output-file .cpi/discovery.json
   cpictl discover --package-ids SalesOrders,Finance
-  cpictl discover --dir ./content   # local repository from 'sync' or 'snapshot', offline`,
+  cpictl discover --dir ./content   # local repository from 'sync' or 'snapshot', offline
+  cpictl discover --dir team-a=../team-a/packages --dir team-b=../team-b/packages   # one graph over several repositories`,
 		SilenceUsage: true,
 		Annotations:  map[string]string{annotationOffline: "dir"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var d *ops.Discovery
 			var err error
-			if dir := config.GetString(cmd, "dir"); dir != "" {
-				d, err = ops.DiscoverDir(cmd.Context(), dir)
+			dirs, _ := cmd.Flags().GetStringArray("dir")
+			if len(dirs) > 0 {
+				allowDup, _ := cmd.Flags().GetBool("allow-duplicates")
+				d, err = ops.DiscoverDirs(cmd.Context(), ops.ParseDirSources(dirs), allowDup)
 			} else {
 				d, err = ops.DiscoverTenant(cmd.Context(), tenantExecuter(cmd), tenantTarget(cmd), ops.DiscoverOptions{
 					PackageIDs: config.GetStringSlice(cmd, "package-ids"), MaxIFlows: config.GetInt(cmd, "max-iflows"),
@@ -66,7 +69,7 @@ and which systems they call. --graph=false skips it.`,
 			}
 			if components != "-" {
 				tenant := ""
-				if config.GetString(cmd, "dir") == "" {
+				if len(dirs) == 0 {
 					tenant = tenantTarget(cmd)
 				}
 				cat, err := ops.LearnComponents(d, components, tenant)
@@ -87,7 +90,10 @@ and which systems they call. --graph=false skips it.`,
 	c.Flags().String("output-file", ".cpi/discovery.json", "JSON file to write")
 	c.Flags().StringSlice("package-ids", nil, "Only these packages (default: all)")
 	c.Flags().Int("max-iflows", 0, "Stop after this many integration flows (0: all)")
-	c.Flags().String("dir", "", "Analyse this local directory instead of the tenant (symbolic links to package folders are followed)")
+	c.Flags().StringArray("dir", nil, "Analyse this local directory instead of the tenant (symbolic links to package folders are followed). "+
+		"Repeatable, as [label=]<folder>: several folders make one discovery whose packages and flows carry the label as source "+
+		"(default label: the repository's folder name), so flows are linked across them")
+	c.Flags().Bool("allow-duplicates", false, "With several --dir: keep a package or flow ID that more than one folder has (the graph names them <source>/<id>) instead of failing")
 	c.Flags().Bool("graph", true, "Also write graph.json next to the output file")
 	c.Flags().String("components", "", "Add the variants the flows use to this component catalogue (default: components.json next to the output file; -: skip; see 'cpictl components')")
 	return c

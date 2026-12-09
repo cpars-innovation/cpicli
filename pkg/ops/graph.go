@@ -174,9 +174,18 @@ func (b *graphBuilder) edge(e GraphEdge) {
 // the same parameter name alone.
 func BuildGraph(d *Discovery) *Graph {
 	b := &graphBuilder{g: &Graph{GeneratedAt: d.GeneratedAt, Source: d.Source, index: map[string]int{}}, edges: map[string]bool{}}
+	// a package or flow ID that several sources have (discover
+	// --allow-duplicates) is <source>/<id> in the graph
+	dupPkg, dupFlow := duplicateIDs(d)
+	pkgKey := func(source, id string) string {
+		if id != "" && dupPkg[id] {
+			return source + "/" + id
+		}
+		return id
+	}
 	for _, p := range d.Packages {
-		b.node(NodePackage, p.ID, firstNonEmpty(p.Name, p.ID), map[string]string{
-			"name": p.Name, "shortText": plainText(p.ShortText), "description": plainText(p.Description)})
+		b.node(NodePackage, pkgKey(p.Source, p.ID), firstNonEmpty(p.Name, p.ID), map[string]string{
+			"name": p.Name, "shortText": plainText(p.ShortText), "description": plainText(p.Description), "source": p.Source})
 	}
 	// scripts of script collections: one node per collection script, with
 	// what it says it does (summary, functions) so that search finds it
@@ -192,7 +201,10 @@ func BuildGraph(d *Discovery) *Graph {
 				}
 			}
 			attrs := scriptAttrs(s, true)
-			attrs["collection"], attrs["package"], attrs["functions"] = c.ID, c.PackageID, strings.Join(fns, "; ")
+			attrs["collection"], attrs["package"], attrs["functions"] = c.ID, pkgKey(c.Source, c.PackageID), strings.Join(fns, "; ")
+			if c.Source != "" {
+				attrs["source"] = c.Source
+			}
 			script := b.node(NodeScript, c.ID+"/"+s.Name, c.ID+"/"+s.Name, attrs)
 			for _, h := range s.CustomHeaders {
 				b.edge(GraphEdge{From: script, To: b.node(NodeCustomHeader, h, h, nil), Type: EdgeLogsHeader})
@@ -200,9 +212,15 @@ func BuildGraph(d *Discovery) *Graph {
 		}
 	}
 	for _, f := range d.IFlows {
-		flow := b.node(NodeIFlow, f.ID, firstNonEmpty(f.Name, f.ID), map[string]string{
+		name := firstNonEmpty(f.Name, f.ID)
+		if dupFlow[f.ID] {
+			f.ID = f.Source + "/" + f.ID // also for the flow's own endpoints and entities
+		}
+		f.PackageID = pkgKey(f.Source, f.PackageID)
+		flow := b.node(NodeIFlow, f.ID, name, map[string]string{
 			"package": f.PackageID, "version": f.Version, "runtimeStatus": f.RuntimeStatus, "path": f.Path, "description": plainText(f.Description),
 			"logLevel": f.LogLevel, "triggers": triggerSummary(f.Triggers), "error": f.Error, "idocTypes": idocTypeSummary(f.IDocTypes),
+			"source": f.Source,
 		})
 		if f.PackageID != "" {
 			b.edge(GraphEdge{From: b.node(NodePackage, f.PackageID, f.PackageID, nil), To: flow, Type: EdgeContains})
@@ -582,6 +600,13 @@ type GraphSearchResult struct {
 // (case-insensitive); exact and prefix matches come first. types limits the
 // node types (empty: all).
 func (g *Graph) Search(query string, types []string, limit int) (*GraphSearchResult, error) {
+	return g.SearchIn(query, types, nil, limit)
+}
+
+// SearchIn is Search limited to the nodes of the given sources (the source
+// attribute of packages, flows and collection scripts of a discovery of
+// several folders; empty: all nodes).
+func (g *Graph) SearchIn(query string, types, sources []string, limit int) (*GraphSearchResult, error) {
 	if err := checkTypes(types, GraphNodeTypes, "node"); err != nil {
 		return nil, err
 	}
@@ -596,6 +621,9 @@ func (g *Graph) Search(query string, types []string, limit int) (*GraphSearchRes
 	var hits []hit
 	for _, n := range g.Nodes {
 		if len(types) > 0 && !slices.Contains(types, n.Type) {
+			continue
+		}
+		if len(sources) > 0 && !slices.Contains(sources, n.Attrs["source"]) {
 			continue
 		}
 		rank := matchRank(q, n)

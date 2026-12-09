@@ -49,6 +49,9 @@ type DiscoveredPackage struct {
 	Name string `json:"name,omitempty"`
 	// ShortText and Description are what the package says it is for (local
 	// discovery: from <package>/<package>.json, as sync and snapshot write it).
+	// Source is the label of the content folder (discover with several
+	// --dir), empty for a single folder or a tenant.
+	Source      string         `json:"source,omitempty"`
 	ShortText   string         `json:"shortText,omitempty"`
 	Description string         `json:"description,omitempty"`
 	Artifacts   map[string]int `json:"artifacts"`

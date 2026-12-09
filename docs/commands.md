@@ -1270,8 +1270,9 @@ and which systems they call. --graph=false skips it.
 **Flags:**
 
 ```
+      --allow-duplicates      With several --dir: keep a package or flow ID that more than one folder has (the graph names them <source>/<id>) instead of failing
       --components string     Add the variants the flows use to this component catalogue (default: components.json next to the output file; -: skip; see 'cpictl components')
-      --dir string            Analyse this local directory instead of the tenant (symbolic links to package folders are followed)
+      --dir stringArray       Analyse this local directory instead of the tenant (symbolic links to package folders are followed). Repeatable, as [label=]<folder>: several folders make one discovery whose packages and flows carry the label as source (default label: the repository's folder name), so flows are linked across them
       --graph                 Also write graph.json next to the output file (default true)
       --max-iflows int        Stop after this many integration flows (0: all)
       --output-file string    JSON file to write (default ".cpi/discovery.json")
@@ -1284,6 +1285,7 @@ and which systems they call. --graph=false skips it.
   cpictl discover --output-file .cpi/discovery.json
   cpictl discover --package-ids SalesOrders,Finance
   cpictl discover --dir ./content   # local repository from 'sync' or 'snapshot', offline
+  cpictl discover --dir team-a=../team-a/packages --dir team-b=../team-b/packages   # one graph over several repositories
 ```
 
 ## doctor
@@ -1479,8 +1481,9 @@ Find nodes by key, name or attribute
 **Flags:**
 
 ```
-      --limit int       Maximum number of matches (default 50)
-      --types strings   Only these node types
+      --limit int        Maximum number of matches (default 50)
+      --source strings   Only nodes of these sources (the --dir labels of a discovery of several folders)
+      --types strings    Only these node types
 ```
 
 ## guidelines

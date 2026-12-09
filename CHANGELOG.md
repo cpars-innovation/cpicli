@@ -5,6 +5,11 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- `discover --dir` is repeatable (`--dir team-a=../team-a/packages --dir team-b=../team-b/packages`): one discovery
+  and graph over several repositories, with the label as `source` on packages, flows and collection scripts. Flows are
+  linked across them. `graph search --source` and the MCP `graph_search` `source` argument filter by it; `graph
+  neighbors` and `graph path` show the source of each node. A package or flow ID in two sources is an error unless
+  `--allow-duplicates` (the graph then names them `<source>/<id>`) (#97).
 - Graph search finds what content says it is for: script nodes carry the file header comment (`header`; also for
   JavaScript), package nodes `name`, `shortText` and `description`, iflow nodes the flow's `description` (#100).
 - `discover --dir` follows symbolic links to package and artifact folders (a loop is walked once), and fails when a

@@ -29,6 +29,9 @@ type IFlowFacts struct {
 	Version   string `json:"version,omitempty"`
 	// Description is what the flow says it is for (the documentation of
 	// its collaboration: the Description of the Web UI).
+	// Source is the label of the content folder (discover with several
+	// --dir).
+	Source      string `json:"source,omitempty"`
 	Description string `json:"description,omitempty"`
 	// Path is the local directory (local discovery only).
 	Path          string `json:"path,omitempty"`
@@ -583,6 +586,7 @@ type ScriptCollectionFacts struct {
 	Name      string        `json:"name,omitempty"`
 	Version   string        `json:"version,omitempty"`
 	PackageID string        `json:"packageId,omitempty"`
+	Source    string        `json:"source,omitempty"`
 	Path      string        `json:"path,omitempty"`
 	Scripts   []ScriptFacts `json:"scripts"`
 	Error     string        `json:"error,omitempty"`
