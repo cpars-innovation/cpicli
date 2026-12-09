@@ -284,7 +284,7 @@ func startEvents(cmd *cobra.Command, stderr io.Writer) error {
 	case "-":
 		output.StartEvents(cmd.Context(), nopCloser{stderr}, commandName(cmd))
 	default:
-		f, err := os.Create(dest)
+		f, err := openOutput(cmd, "events", dest, os.O_TRUNC)
 		if err != nil {
 			return output.Usagef("--events: %v", err)
 		}
@@ -669,6 +669,7 @@ func checkProjectConfig(files []configFile) error {
 		}
 	}
 	if project == nil {
+		projectOutputs, projectOutputRoot = map[string]string{}, ""
 		return nil
 	}
 	for _, k := range secretConfigKeys {

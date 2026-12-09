@@ -20,12 +20,13 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - `discover --dir` follows symbolic links to package and artifact folders (a loop is walked once), and fails when a
   folder with content holds no artifact instead of writing an empty discovery (#98). The MCP `discover_tenant`
   `local_dir` follows a link, to a folder or a file, only when its target stays below `--root` (#101).
-- A repository `cpictl.yaml` can no longer widen `cpictl mcp`: `root` and `opt-in` are refused; `mode`, `tools`,
-  `toolset`, `disable-tools`, `mask-pattern`, `branch-policy`, `loop-required` and the `loop-max-*` caps only when
-  they replace a value from your profile or home file with a wider one. `events` and `summary` there may only name a
-  relative path inside the repository. Directory listings of the confined `discover_tenant` walk also go through the
+- A repository `cpictl.yaml` can no longer widen `cpictl mcp` or answer a confirmation: `root`, `opt-in` and
+  `confirm` are refused; `mode`, `tools`, `toolset`, `disable-tools`, `mask-pattern`, `branch-policy`, `read-only`,
+  `loop-required`, `redact` and the `loop-max-*` caps only when they replace a value from your profile or home file
+  with a wider one. `events`, `summary` and `branch-policy` there may only name a relative path inside the
+  repository; links do not lead out of it, and the events or summary file is appended to, not truncated. Directory listings of the confined `discover_tenant` walk also go through the
   root (#101).
-- Built with Go 1.27.5 (CI and release workflows on 1.27; go.mod still requires only Go 1.26). Dependencies updated:
+- Built with Go 1.27.5 (CI and release workflows on 1.27; go.mod requires Go 1.27). Dependencies updated:
   golang.org/x/crypto 0.61, x/net 0.65, x/oauth2 0.38, go-git 5.19.4 and others; no new modules.
 - Credential descriptions: the shared-variable check also walks array fields of the credentials file (none today, #96).
 

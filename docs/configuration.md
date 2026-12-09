@@ -95,12 +95,15 @@ Rules, because the file comes with the repository:
 - It may not loosen guards set by you: `tier`, `allow-production`, the masking keys (`no-redact`,
   `send-payloads`, `redact-payloads`, `masking-control`, `mask-config`), `gateway`, `login` and
   `graph` are refused (exit code 2).
+- It may not confirm a destructive command: `confirm` is refused.
 - It may not widen the MCP server: `root` and `opt-in` are refused. `mode`, `tools`/`toolset`,
-  `disable-tools`, `mask-pattern`, `branch-policy`, `loop-required` and the `loop-max-*` caps are
-  accepted when your profile or home file does not set them, or when the repository value is at
-  least as narrow (a narrower mode, a lower cap, the same list).
-- `events` and `summary` may only name a relative path inside the repository (no `..`), or `-`
-  and `off`.
+  `disable-tools`, `mask-pattern`, `branch-policy`, `read-only`, `loop-required`, `redact` and the
+  `loop-max-*` caps are accepted when your profile or home file does not set them, or when the
+  repository value is at least as narrow (a narrower mode, a lower cap, the same list, a guard
+  left on).
+- `events`, `summary` and `branch-policy` may only name a relative path inside the repository (no
+  `..`), or `-` and `off`. Links are not followed out of the repository, and a file named there is
+  only appended to.
 
 `--debug` logs which config files were read.
 

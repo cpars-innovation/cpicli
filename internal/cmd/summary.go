@@ -50,7 +50,7 @@ func writeSummary(cmd *cobra.Command, result any, code int, elapsed time.Duratio
 		icon = "❌"
 	}
 	text := fmt.Sprintf("### %s cpictl %s (exit code %d, %s)\n\n%s\n", icon, commandName(cmd), code, formatElapsed(elapsed), s.MarkdownSummary())
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := openOutput(cmd, "summary", path, os.O_APPEND)
 	if err == nil {
 		_, err = f.WriteString(text)
 		if cerr := f.Close(); err == nil {
