@@ -1,6 +1,7 @@
 package cpi
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -81,3 +82,34 @@ func TestGatewayExecuter(t *testing.T) {
 	assert.Equal(t, "/t/dev/api/v1/IntegrationPackages", path.Load())
 	assert.Equal(t, "BEARER", exe.AuthType)
 }
+
+// The token server keeps its own scheme and port: a tenant host with plain
+// http or another port must not take the client secret there (cpicli#101).
+func TestTokenURLOwnSchemeAndPort(t *testing.T) {
+	old := ReadRetries
+	ReadRetries = 0
+	t.Cleanup(func() { ReadRetries = old })
+	for _, c := range []struct{ tenant, oauth, want string }{
+		{"http://localhost:80", "auth.example.com", "https://auth.example.com:443/oauth/token"},
+		{"tenant.example.com:8443", "auth.example.com", "https://auth.example.com:443/oauth/token"},
+		{"tenant.example.com", "http://auth.example.com:8080", "https://auth.example.com:8080/oauth/token"},
+		{"tenant.example.com", "https://auth.example.com:9443", "https://auth.example.com:9443/oauth/token"},
+		{"http://127.0.0.1:5000", "127.0.0.1:5000", "http://127.0.0.1:5000/oauth/token"},
+		{"http://127.0.0.1:5000", "127.0.0.1", "http://127.0.0.1:5000/oauth/token"}, // a local mock
+		{"http://127.0.0.1:5000", "http://127.0.0.1:6000", "http://127.0.0.1:6000/oauth/token"},
+	} {
+		var first atomic.Value
+		tr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			first.CompareAndSwap(nil, r.URL.String())
+			return nil, errors.New("stop")
+		})
+		exe := InitHTTPExecuter(&ServiceDetails{Host: c.tenant, OauthHost: c.oauth, OauthPath: "/oauth/token",
+			OauthClientId: "id", OauthClientSecret: "s", HTTPClient: &http.Client{Transport: tr}})
+		_, _ = exe.Exec(http.MethodGet, "/api/v1/x", nil, nil)
+		assert.Equal(t, c.want, first.Load(), c.tenant+" + "+c.oauth)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

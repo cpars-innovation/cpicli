@@ -14,9 +14,10 @@
 #     through symbolic links);
 #   - no secrets: tmn-password, oauth-clientsecret, runtime-oauth-clientsecret
 #     and runtime-password are refused;
-#   - if it sets tmn-host / oauth-host, they must match the hosts of the
-#     profile or home file the credentials come from, otherwise cpictl stops
-#     instead of sending your credentials to another host.
+#   - if it sets tmn-host / oauth-host / runtime-oauth-host, they must match
+#     the hosts you set yourself (profile, home file, CPICTL_TMN_HOST, ...),
+#     otherwise cpictl stops instead of sending your credentials elsewhere;
+#     with the secret in the environment, set the host there too.
 # Leave the hosts out if the repository is used with several tenants.
 
 # tmn-host: mytenant-dev.it-cpi018.cfapps.eu10-003.hana.ondemand.com

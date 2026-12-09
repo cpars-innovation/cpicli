@@ -54,13 +54,27 @@ func InitHTTPExecuter(serviceDetails *ServiceDetails) *httpclnt.HTTPExecuter {
 		return exe.RetryReads(ReadRetries, ReadBackoff)
 	}
 	scheme, host, port := ParseHost(serviceDetails.Host)
-	oauthHost := serviceDetails.OauthHost
+	// the token server has its own scheme and port (https and 443 unless
+	// oauth-host names them): never the tenant host's, which could send the
+	// client secret over plain http or to another port (cpicli#101)
+	oauthHost, oauthScheme, oauthPort := serviceDetails.OauthHost, "", 0
 	if oauthHost != "" {
-		// The token server shares scheme and port with the tenant host
-		_, oauthHost, _ = ParseHost(oauthHost)
+		raw := strings.TrimSpace(serviceDetails.OauthHost)
+		var s string
+		var p int
+		s, oauthHost, p = ParseHost(raw)
+		rest := raw
+		if _, after, ok := strings.Cut(raw, "://"); ok {
+			oauthScheme, rest = s, after
+		}
+		if hostPort, _, _ := strings.Cut(rest, "/"); hostPort != "" {
+			if _, _, err := net.SplitHostPort(hostPort); err == nil {
+				oauthPort = p
+			}
+		}
 	}
 	exe := httpclnt.NewWithOptions(httpclnt.Options{Host: host, Scheme: scheme, Port: port,
-		OAuthHost: oauthHost, OAuthPath: serviceDetails.OauthPath, ClientID: serviceDetails.OauthClientId, ClientSecret: serviceDetails.OauthClientSecret,
+		OAuthHost: oauthHost, OAuthScheme: oauthScheme, OAuthPort: oauthPort, OAuthPath: serviceDetails.OauthPath, ClientID: serviceDetails.OauthClientId, ClientSecret: serviceDetails.OauthClientSecret,
 		BasicUserID: serviceDetails.Userid, BasicPassword: serviceDetails.Password, HTTPClient: serviceDetails.HTTPClient, ShowLogs: true})
 	return exe.RetryReads(ReadRetries, ReadBackoff)
 }

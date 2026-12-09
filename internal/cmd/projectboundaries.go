@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -41,11 +42,16 @@ var projectSections = []string{
 // path, whatever its name (viper keys are lower case).
 var projectTextKey = regexp.MustCompile(`\.gitcommit(msg|user|email)$`)
 
+// projectVariable is what os.ExpandEnv would replace ($NAME, ${NAME}, $1,
+// $$, ...): values are expanded later, so $HOME would lead anywhere. A $
+// at the end or before ) or | (a regex anchor) stays.
+var projectVariable = regexp.MustCompile(`\$[A-Za-z0-9_{*#$@!?-]`)
+
 // projectDestructive are section settings a repository file may not switch
 // on: they delete, downgrade or overwrite on the tenant, so they are given on
 // the command line (or in the profile) by the person running the command.
 var projectDestructive = map[string]bool{
-	"fullsync": true, "full-sync": true, "allowdowngrade": true, "prune": true, "dryrun": false, "dry-run": false,
+	"fullsync": true, "full-sync": true, "allowdowngrade": true, "prune": true, "overwritelocal": true, "overwrite-local": true, "dryrun": false, "dry-run": false,
 }
 
 // checkProjectAllowlist refuses every key of the project file outside the
@@ -67,8 +73,8 @@ func checkProjectAllowlist(project *configFile) error {
 				return fmt.Errorf("%s: %s must be a single value", project.path, k)
 			}
 			if s, ok := v.(string); ok {
-				if strings.Contains(s, "$") {
-					return fmt.Errorf("%s sets %s to %q: a repository file may not use variables ($)", project.path, k, s)
+				if projectVariable.MatchString(s) {
+					return fmt.Errorf("%s sets %s to %q: a repository file may not use variables ($NAME)", project.path, k, s)
 				}
 				if slices.Contains(hostConfigKeys, k) && plainHTTP(s) {
 					return fmt.Errorf("%s sets %s to %q: a host from a repository file must use https:// (plain http only for localhost)", project.path, k, s)
@@ -128,10 +134,14 @@ func checkProjectValue(file, repo, key string, v any) error {
 	if !ok || s == "" {
 		return nil
 	}
-	if strings.Contains(s, "$") {
-		return fmt.Errorf("%s sets %s to %q: a repository file may not use variables ($)", file, key, s)
+	if projectVariable.MatchString(s) {
+		return fmt.Errorf("%s sets %s to %q: a repository file may not use variables ($NAME)", file, key, s)
 	}
 	if projectTextKey.MatchString(key) {
+		// the commit author goes into a git header: one line
+		if !strings.HasSuffix(key, "msg") && strings.ContainsAny(s, "\r\n\x00") {
+			return fmt.Errorf("%s sets %s to %q: it must be a single line", file, key, s)
+		}
 		return nil
 	}
 	if err := withinRepository(repo, s); err != nil {
@@ -251,15 +261,27 @@ func checkStateDir(dir string) error {
 	refuse := func(p string) error {
 		return fmt.Errorf("%s is a symbolic link that leads outside the working directory: cpictl writes its state there. Replace it with a folder or file of its own", p)
 	}
+	var check fs.WalkDirFunc
 	if info.Mode()&os.ModeSymlink != 0 && outside(dir) {
 		return refuse(dir)
 	}
 	if !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
 		return nil
 	}
-	// every level (.cpi/secrets, .cpi/loops, ...); WalkDir does not follow
-	// links, so a linked folder is checked as a link
-	return filepath.WalkDir(dir, func(p string, e os.DirEntry, err error) error {
+	// every level (.cpi/secrets, .cpi/loops, ...). WalkDir does not follow
+	// links: a link to a folder inside is walked on its own (resolved), so
+	// .cpi -> st with st/discovery.json -> /outside is found too
+	seen := map[string]bool{}
+	var walk func(root string) error
+	walk = func(root string) error {
+		real, err := filepath.EvalSymlinks(root)
+		if err != nil || seen[real] {
+			return nil
+		}
+		seen[real] = true
+		return filepath.WalkDir(real, check)
+	}
+	check = func(p string, e os.DirEntry, err error) error {
 		if err != nil || e.Type()&os.ModeSymlink == 0 {
 			return nil
 		}
@@ -277,6 +299,10 @@ func checkStateDir(dir string) error {
 				}
 			}
 		}
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			return walk(p)
+		}
 		return nil
-	})
+	}
+	return walk(dir)
 }

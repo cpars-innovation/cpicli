@@ -658,14 +658,12 @@ func fileExists(p string) bool {
 
 // checkProjectConfig enforces the rules for project files, which are usually
 // committed and come with the repository: they hold no secrets, and they
-// cannot send the credentials of the home file to other hosts.
+// set only what the allowlist allows (hosts: see checkProjectHosts).
 func checkProjectConfig(files []configFile) error {
-	var home, project *configFile
+	var project *configFile
 	for i := range files {
 		if files[i].project {
 			project = &files[i]
-		} else {
-			home = &files[i]
 		}
 	}
 	if project == nil {
@@ -708,33 +706,64 @@ func checkProjectConfig(files []configFile) error {
 	if err := checkProjectAllowlist(project); err != nil {
 		return err
 	}
-	if home == nil {
-		return nil
-	}
-	// a host the user pinned at home stays, wherever the credentials come
-	// from (the environment included): a repository file cannot retarget it
-	for _, k := range hostConfigKeys {
-		if home.v.InConfig(k) && project.v.InConfig(k) && project.v.GetString(k) != home.v.GetString(k) {
-			return fmt.Errorf("%s sets %s to %q, but %s sets it to %q: a repository file cannot change a host you set. "+
-				"Remove %s from %s, or use a profile or CPICTL_CONFIG for this tenant",
-				project.path, k, project.v.GetString(k), home.path, home.v.GetString(k), k, project.path)
+	return nil
+}
+
+// checkProjectHosts refuses a host from the project file that changes where
+// a credential or token goes. The credentials come from outside the
+// repository (profile, $HOME/cpictl.yaml, the OS keychain, the environment
+// or a flag), so their hosts must too: a project host is accepted only when
+// it is the host they would go to without the project file, or when no
+// secret is configured at all (cpicli#101).
+func checkProjectHosts(cmd *cobra.Command, files []configFile) error {
+	var home, project *configFile
+	for i := range files {
+		if files[i].project {
+			project = &files[i]
+		} else {
+			home = &files[i]
 		}
 	}
-	var homeCreds []string
-	for _, k := range credentialConfigKeys {
-		// IsSet: secrets a profile keeps in the OS keychain are set, not in the file
-		if home.v.IsSet(k) && os.Getenv(envKey(k)) == "" {
-			homeCreds = append(homeCreds, k)
+	if project == nil {
+		return nil
+	}
+	// the host a setting has without the project file: a flag or the
+	// environment, else the home file
+	outside := func(k string) string {
+		if v := flagOrEnv(cmd, k); v != "" {
+			return v
+		}
+		if home != nil {
+			return home.v.GetString(k)
+		}
+		return ""
+	}
+	var secrets []string
+	for _, k := range secretConfigKeys {
+		if fromFlagOrEnv(cmd, k) || (home != nil && home.v.IsSet(k)) {
+			secrets = append(secrets, k)
 		}
 	}
-	if len(homeCreds) == 0 {
+	if len(secrets) == 0 {
 		return nil
 	}
 	for _, k := range hostConfigKeys {
-		if project.v.InConfig(k) && project.v.GetString(k) != home.v.GetString(k) {
-			return fmt.Errorf("%s sets %s to %q, but the credentials (%s) come from %s, which is configured for %q. "+
-				"Credentials from your home config are only sent to its own hosts: put this tenant's connection into its own file (CPICTL_CONFIG / --config) or the environment, or remove %s from %s",
-				project.path, k, project.v.GetString(k), strings.Join(homeCreds, ", "), home.path, home.v.GetString(k), k, project.path)
+		if !project.v.InConfig(k) || fromFlagOrEnv(cmd, k) {
+			continue // not set, or overridden by a flag or the environment
+		}
+		want := outside(k)
+		if want == "" && k == "runtime-oauth-host" {
+			want = outside("oauth-host") // the runtime key's token server falls back to oauth-host
+		}
+		if got := project.v.GetString(k); got != want {
+			where := fmt.Sprintf("is %q outside the repository", want)
+			if want == "" {
+				where = "is not set outside the repository"
+			}
+			return fmt.Errorf("%s sets %s to %q, but %s %s and your credentials (%s) come from outside it: "+
+				"a repository file cannot choose where your credentials go. Set %s in your profile, $HOME/cpictl.yaml, %s or --%s, "+
+				"or remove it from %s",
+				project.path, k, got, k, where, strings.Join(secrets, ", "), k, envKey(k), k, project.path)
 		}
 	}
 	return nil
@@ -800,6 +829,9 @@ func initializeConfig(cmd *cobra.Command) error {
 	files, err := loadConfigFiles(cfgFile, profile, isOffline(cmd))
 	if err != nil {
 		return output.Usage(err)
+	}
+	if err := checkProjectHosts(cmd, files); err != nil {
+		return err
 	}
 	if err := checkCredentialMix(cmd, files); err != nil {
 		return output.Usage(err)

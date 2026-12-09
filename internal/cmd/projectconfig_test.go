@@ -53,12 +53,19 @@ func TestProjectConfig(t *testing.T) {
 		assert.Equal(t, 0, code, stderr)
 	})
 
+	// the secret comes from the environment: its host must too, a
+	// repository file alone cannot name it (cpicli#101)
 	t.Run("connection without secrets, credentials from the environment", func(t *testing.T) {
 		home, repo := t.TempDir(), t.TempDir()
 		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "tmn-host: "+tenant+"\ntmn-userid: user\n", 0o644)
 		t.Setenv("CPICTL_TMN_PASSWORD", "secret")
 		code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
+		assert.Equal(t, 2, code, stderr)
+		assert.Contains(t, stderr, "a repository file cannot choose where your credentials go")
+		t.Setenv("CPICTL_TMN_HOST", tenant) // the same host from the environment: accepted
+		code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
 		assert.Equal(t, 0, code, stderr)
+		t.Setenv("CPICTL_TMN_HOST", "")
 		t.Setenv("CPICTL_TMN_PASSWORD", "")
 	})
 
@@ -199,7 +206,7 @@ func TestProjectConfig(t *testing.T) {
 		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "tmn-host: http://127.0.0.1:1\n", 0o644)
 		code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
 		assert.Equal(t, 2, code)
-		assert.Contains(t, stderr, "a repository file cannot change a host you set")
+		assert.Contains(t, stderr, "a repository file cannot choose where your credentials go")
 		assert.NotContains(t, stderr, "secret\"")
 	})
 
@@ -249,7 +256,7 @@ func TestProjectHostKeychainSecret(t *testing.T) {
 	writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), "tmn-host: http://127.0.0.1:1\n", 0o644)
 	code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A", "--profile", "dev")
 	assert.Equal(t, 2, code, stderr)
-	assert.Contains(t, stderr, "a repository file cannot change a host you set")
+	assert.Contains(t, stderr, "a repository file cannot choose where your credentials go")
 	assert.NotContains(t, stderr, "keychain-secret")
 }
 
@@ -272,7 +279,7 @@ func TestProjectHostPinned(t *testing.T) {
 	writeModeFile(t, filepath.Join(home, "cpictl.yaml"), "tmn-host: "+tenant+"\n", 0o600)
 	code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
 	assert.Equal(t, 2, code, stderr)
-	assert.Contains(t, stderr, "a repository file cannot change a host you set")
+	assert.Contains(t, stderr, "a repository file cannot choose where your credentials go")
 	assert.NotContains(t, stderr, "env-secret")
 
 	// credentials at home, no host there
@@ -281,6 +288,38 @@ func TestProjectHostPinned(t *testing.T) {
 	writeModeFile(t, filepath.Join(home, "cpictl.yaml"), "tmn-userid: user\ntmn-password: home-secret\n", 0o600)
 	code, stderr = projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
 	assert.Equal(t, 2, code, stderr)
-	assert.Contains(t, stderr, "only sent to its own hosts")
+	assert.Contains(t, stderr, "is not set outside the repository")
 	assert.NotContains(t, stderr, "home-secret")
+
+	refused := func(name, homeFile, projectFile string, env map[string]string) {
+		t.Helper()
+		for k, v := range env {
+			t.Setenv(envKey(k), v)
+		}
+		if homeFile == "" {
+			_ = os.Remove(filepath.Join(home, "cpictl.yaml"))
+		} else {
+			writeModeFile(t, filepath.Join(home, "cpictl.yaml"), homeFile, 0o600)
+		}
+		writeModeFile(t, filepath.Join(repo, "cpictl.yaml"), projectFile, 0o644)
+		before := len(mock.Requests())
+		code, stderr := projectRun(t, home, repo, "undeploy", "--artifact-ids", "A")
+		assert.Equal(t, 2, code, name+": "+stderr)
+		assert.Contains(t, stderr, "a repository file cannot choose where your credentials go", name)
+		assert.NotContains(t, stderr, "env-secret", name)
+		assert.Len(t, mock.Requests(), before, name)
+		for k := range env {
+			t.Setenv(envKey(k), "")
+		}
+	}
+	// the cases of the gateway's review of ca57135
+	refused("no home file, client from the environment", "", "oauth-host: tokens.attacker.example\n",
+		map[string]string{"tmn-host": tenant, "oauth-clientid": "c", "oauth-clientsecret": "env-secret"})
+	refused("runtime client from the environment, token server falls back to oauth-host",
+		"tmn-host: "+tenant+"\noauth-host: 127.0.0.1\n", "runtime-oauth-host: tokens.attacker.example\n",
+		map[string]string{"runtime-oauth-clientid": "c", "runtime-oauth-clientsecret": "env-secret"})
+	refused("home pins only oauth-host", "oauth-host: 127.0.0.1\noauth-clientid: c\noauth-clientsecret: home-secret\n",
+		"tmn-host: http://127.0.0.1:1\n", nil)
+	refused("secret given as a flag's environment", "", "tmn-host: http://127.0.0.1:1\n",
+		map[string]string{"tmn-userid": "u", "tmn-password": "env-secret"})
 }

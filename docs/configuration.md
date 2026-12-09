@@ -118,11 +118,12 @@ is always a block (`orchestrator:` followed by indented keys).
 `configPath`, `dirGitRepo`, `dirWork`, `fileManifest`, IDs, ...) except the commit message and
 author (`gitCommitMsg`, `gitCommitUser`, `gitCommitEmail`) must be relative and without `..`
 (`./packages`, `config/dev.yml`), and must not lead out of the repository through a symbolic link
-(`packages -> /home/me` is refused). No value may use variables (`$HOME/x` is refused).
+(`packages -> /home/me` is refused). No value may use variables (`$HOME/x`, `${USER}` are refused; a `$` at the end of a regular
+expression such as `^/api/v1$` is fine). The commit author and e-mail must be a single line.
 
 **2a. No destructive defaults.** A repository file may not switch on a setting that deletes,
-downgrades or overwrites on the tenant: `prune: true`, `full-sync: true`, `allowDowngrade: true`
-and `dryRun: false` in any section are refused. Give them on the command line (`--prune`,
+downgrades or overwrites on the tenant: `prune: true`, `full-sync: true`, `allowDowngrade: true`,
+`overwriteLocal: true` and `dryRun: false` in any section are refused. Give them on the command line (`--prune`,
 `--full-sync`, `--allow-downgrade`) or in your profile when you mean them. The opposite values
 (`prune: false`, `dryRun: true`) are fine.
 
@@ -131,13 +132,26 @@ and `dryRun: false` in any section are refused. Give them on the command line (`
 (`CPICTL_OAUTH_CLIENTSECRET`, for example from a git-ignored `.envrc` with direnv), a profile or
 a personal file (`CPICTL_CONFIG`).
 
-**4. Your credentials only go to your hosts.** A host you set in your profile or
-`$HOME/cpictl.yaml` cannot be changed by the project file, wherever the credentials come from
-(the file, the OS keychain or the environment): a different `tmn-host`, `oauth-host` or
-`runtime-oauth-host` stops cpictl with exit code 2. If your file holds credentials but no host,
-the project file may not set one either. Hosts in a project file must use `https://` (plain
-`http://` only for localhost). Credentials and hosts that both come from the environment or
-`--config` are used as given.
+**4. Your credentials only go to your hosts.** Your secrets come from outside the repository
+(profile, `$HOME/cpictl.yaml`, the OS keychain, the environment or a flag), so the hosts they
+are sent to must too. As soon as a secret is configured, a `tmn-host`, `oauth-host` or
+`runtime-oauth-host` in the project file must be the host you set yourself (in the profile, the
+home file, `CPICTL_TMN_HOST` and so on, or `--tmn-host`); `runtime-oauth-host` is compared with
+your `oauth-host` when you set no runtime host. A project host that differs, or that you set
+nowhere else, stops cpictl with exit code 2:
+
+```
+<repo>/cpictl.yaml sets tmn-host to "https://other.example.com", but tmn-host is not set outside the
+repository and your credentials (tmn-password) come from outside it: a repository file cannot choose
+where your credentials go. Set tmn-host in your profile, $HOME/cpictl.yaml, CPICTL_TMN_HOST or
+--tmn-host, or remove it from <repo>/cpictl.yaml
+```
+
+So if you keep the secret in the environment (`CPICTL_TMN_PASSWORD`), also set the host there
+(`CPICTL_TMN_HOST`) or in your profile. A host in the project file then only documents the
+tenant, and is used by commands that need no secret. Hosts in a project file must use
+`https://` (plain `http://` only for localhost). The token server (`oauth-host`) is always reached
+with its own scheme and port, https and 443 unless `oauth-host` names others.
 
 #### Moving a key that is no longer allowed (0.44.0)
 

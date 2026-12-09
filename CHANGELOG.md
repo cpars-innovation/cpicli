@@ -22,10 +22,13 @@ a project file may set only:
 
 Values are a single string, number or bool or a list of them. Every text value in a section except the commit
 message and author (`gitCommitMsg`, `gitCommitUser`, `gitCommitEmail`) is treated as a path: relative, without `..`,
-no variables (`$HOME`), and not leading out of the repository through a symbolic link. A repository file may not
-switch on `prune: true`, `full-sync: true`, `allowDowngrade: true` or `dryRun: false` (give them on the command
-line), may not change a host set in your profile or home file (whatever the source of the credentials), and its
-hosts must use `https://`. Any other key stops every command in the repository with exit code 2:
+no variables (`$HOME`, `${USER}`; a regex's closing `$` is fine), and not leading out of the repository through a
+symbolic link. A repository file may not switch on `prune: true`, `full-sync: true`, `allowDowngrade: true`,
+`overwriteLocal: true` or `dryRun: false` (give them on the command line), and its hosts must use `https://`.
+**Hosts and credentials:** once a secret is configured (profile, home file, keychain, environment or flag), a
+`tmn-host`, `oauth-host` or `runtime-oauth-host` in the repository file must equal the host you set yourself; one
+you set nowhere else is refused. If you keep the secret in the environment, set the host there too
+(`CPICTL_TMN_HOST`, `CPICTL_OAUTH_HOST`) or in your profile. Any other key stops every command in the repository with exit code 2:
 
 ```
 <repo>/cpictl.yaml contains output-file, which a repository file may not set: put it in your profile,
@@ -38,8 +41,8 @@ nothing. Otherwise, in each content repository:
 
 1. Run `cpictl doctor` in the repository. It names the first key that is no longer allowed (or runs).
 2. Move that key by who should get it:
-   - **a destructive default** (`prune`, `full-sync`, `allowDowngrade`, `dryRun: false`): onto the command line of
-     the pipeline or person that means it (`--prune`);
+   - **a destructive default** (`prune`, `full-sync`, `allowDowngrade`, `overwriteLocal`,
+     `dryRun: false`): onto the command line of the pipeline or person that means it (`--prune`);
    - **a team default of a command with a section**: into that section of the same file, e.g. a top-level
      `parallel: 5` used for snapshots becomes
      ```yaml
@@ -60,6 +63,10 @@ folder or file of its own (#101).
 
 ### Changes
 
+- Security: the OAuth token server took its scheme and port from `tmn-host`, so `tmn-host: http://localhost:80`
+  sent the client secret over plain http to port 80 of the real token server. The token server now has its own
+  scheme and port: https and 443 unless `oauth-host` names others (only a local token server for tests follows a
+  local tenant) (#101).
 - Security: a profile secret kept in the OS keychain was sent to the host a repository `cpictl.yaml` named when the
   profile file itself held no other credential (for example the user ID from the environment). Keychain secrets now
   count as the profile's credentials, and a repository host that differs from the profile's stops cpictl (#101).

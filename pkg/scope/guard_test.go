@@ -1023,7 +1023,7 @@ func TestGuardArtifactMapRebuilds(t *testing.T) {
 	lists.Store(0)
 	var wg sync.WaitGroup
 	for range 20 {
-		wg.Go(func() { ; assert.NoError(t, g.Before(deploy)) })
+		wg.Go(func() { assert.NoError(t, g.Before(deploy)) })
 	}
 	wg.Wait()
 	assert.EqualValues(t, 1, lists.Load())

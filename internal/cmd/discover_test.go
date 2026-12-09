@@ -240,6 +240,18 @@ func TestStateDirLinkRefused(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(repo, ".cpi", "discovery.json")))
 	r = runMain(t, "discover", "--dir", filepath.Join(root, "content"), "--components", "-")
 	assert.Equal(t, 0, r.code, r.stderr)
+
+	// .cpi a link to a folder inside the repository, which holds a link out
+	// (WalkDir alone does not descend into the linked folder)
+	require.NoError(t, os.RemoveAll(filepath.Join(repo, ".cpi")))
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, "st"), 0o755))
+	require.NoError(t, os.Symlink("st", filepath.Join(repo, ".cpi")))
+	require.NoError(t, os.Symlink(victim, filepath.Join(repo, "st", "discovery.json")))
+	r = runMain(t, "discover", "--dir", filepath.Join(root, "content"), "--components", "-")
+	assert.Equal(t, 2, r.code, r.stderr)
+	assert.Contains(t, r.stderr, "discovery.json")
+	data, _ = os.ReadFile(victim)
+	assert.Equal(t, "keep me\n", string(data))
 	require.FileExists(t, filepath.Join(repo, ".cpi", "discovery.json"))
 	_, err := os.Stat(filepath.Join(outside, "new"))
 	assert.True(t, os.IsNotExist(err))

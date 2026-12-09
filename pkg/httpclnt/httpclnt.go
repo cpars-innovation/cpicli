@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -80,10 +81,14 @@ type Options struct {
 	Host   string
 	Scheme string
 	Port   int
-	// OAuthHost and OAuthPath name the token endpoint (same scheme and
-	// port as the tenant); with OAuthHost set, OAuth client credentials are
-	// used, else Basic Auth.
+	// OAuthHost and OAuthPath name the token endpoint; with OAuthHost set,
+	// OAuth client credentials are used, else Basic Auth. OAuthScheme and
+	// OAuthPort default to https and 443; only a loopback token server
+	// (a local mock) takes the tenant's scheme and port, so the client
+	// secret never follows a tenant host to plain http or another port.
 	OAuthHost, OAuthPath       string
+	OAuthScheme                string
+	OAuthPort                  int
 	ClientID, ClientSecret     string
 	BasicUserID, BasicPassword string
 	// HTTPClient is the client requests go through (its Transport, Timeout
@@ -141,7 +146,7 @@ func NewWithOptions(o Options) *HTTPExecuter {
 		if e.showLogs {
 			log.Debug().Msg("Initialising HTTP client with OAuth 2.0")
 		}
-		tokenURL := fmt.Sprintf("%v://%v:%d%v", o.Scheme, o.OAuthHost, o.Port, o.OAuthPath)
+		tokenURL := fmt.Sprintf("%v://%v:%d%v", tokenScheme(o), o.OAuthHost, tokenPort(o), o.OAuthPath)
 		if e.showLogs {
 			log.Debug().Msgf("Setting up OAuth 2.0 client with token URL %v", tokenURL)
 		}
@@ -416,4 +421,34 @@ func (e *HTTPExecuter) LogError(resp *http.Response, callType string) (resBody [
 	}
 
 	return resBody, &HTTPError{CallType: callType, StatusCode: resp.StatusCode, Body: resBody}
+}
+
+func loopback(host string) bool {
+	return host == "localhost" || net.ParseIP(host).IsLoopback()
+}
+
+// tokenScheme is the token server's scheme: its own, else https (the
+// tenant's only for a loopback token server).
+func tokenScheme(o Options) string {
+	switch {
+	case o.OAuthScheme == "http" && loopback(o.OAuthHost):
+		return "http"
+	case o.OAuthScheme != "":
+		return "https"
+	case loopback(o.OAuthHost) && loopback(o.Host) && o.Scheme != "":
+		return o.Scheme
+	}
+	return "https"
+}
+
+// tokenPort is the token server's port: its own, else 443 (the tenant's only
+// for a loopback token server).
+func tokenPort(o Options) int {
+	switch {
+	case o.OAuthPort != 0:
+		return o.OAuthPort
+	case loopback(o.OAuthHost) && loopback(o.Host) && o.Port != 0:
+		return o.Port
+	}
+	return 443
 }
