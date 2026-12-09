@@ -153,8 +153,10 @@ file outside `--root`.
 
 ### From the cpictl gateway
 
-When the cpictl gateway serves the shared graph, give its URL instead of a file. Every developer then
-reads the same graph with the login they already use, and nobody keeps a copy current by hand:
+A gateway that serves the shared graph can be read directly: give the URL instead of a file. Every
+developer then reads the same graph with the login they already use, and nobody keeps a copy current
+by hand. This is the cpictl side: the gateway needs an endpoint that serves the graph (the path below
+is an example, not one the gateway has today).
 
 ```
 cpictl graph search billing --gateway https://gw.example.com/t/dev --graph https://gw.example.com/catalog/graph.json

@@ -6,7 +6,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 ## Unreleased
 
 - `--graph` (`cpictl graph`, `cpictl mcp`, and `graph:` in your profile) also takes an `https://` URL on the cpictl
-  gateway: a shared graph built centrally and served behind the login developers already use. It is fetched with
+  gateway: a shared graph built centrally and served behind the login developers already use (once the gateway has an
+  endpoint that serves one; this is the cpictl side). It is fetched with
   the gateway token only from the gateway's own origin (any other host is refused before a request; redirects are
   not followed), cached per user with its ETag, used without a request within `--graph-max-age` (default 15m) and
   revalidated after it; `cpictl mcp` refreshes it without a restart. If the gateway cannot be reached, the cached
