@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.45.1
+
+Verified by the cpictl gateway's independent verifier before the tag.
 
 - `--graph` URLs: a gateway that does not answer no longer makes every MCP graph tool wait a minute. With a cached
   copy cpictl waits at most 5 s for the gateway to answer (a large graph then has up to 60 s to download), and
