@@ -298,3 +298,89 @@ func TestIPv6Gateway(t *testing.T) {
 	_, err = f.check("https://[2001:db8::1]/catalog/graph.json")
 	assert.Error(t, err, "another port")
 }
+
+// The short wait with a copy at hand covers the headers only: a changed
+// graph whose download takes longer still replaces the copy (verifier
+// repro on 4487eee: headers at once, body after more than 5 s).
+func TestSlowBodyIsNotCutOff(t *testing.T) {
+	oldCached, oldRequest := cachedTimeout, requestTimeout
+	cachedTimeout, requestTimeout = 200*time.Millisecond, 10*time.Second
+	t.Cleanup(func() { cachedTimeout, requestTimeout = oldCached, oldRequest })
+	gw := newGateway(t, true)
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	f := fetcher(t, gw, &now)
+	url := gw.srv.URL + "/catalog/graph.json"
+	ctx := context.Background()
+	_, err := f.Path(ctx, url)
+	require.NoError(t, err)
+
+	graphV2 := strings.Replace(graphV1, "Billing_In", "Billing_V2", -1)
+	gw.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gw.requests.Add(1)
+		w.Header().Set("ETag", `"v2"`)
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		time.Sleep(4 * cachedTimeout) // the body takes longer than the header wait
+		_, _ = w.Write([]byte(graphV2))
+	})
+	now = now.Add(time.Hour)
+	p, err := f.Path(ctx, url)
+	require.NoError(t, err)
+	data, err := os.ReadFile(p)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "Billing_V2", "the new graph, not the old copy")
+	_, failed := f.lastFailure(url)
+	assert.False(t, failed)
+}
+
+// A call given up by its caller (a cancelled MCP request) does not stop
+// the next call from asking the gateway.
+func TestCancelledCallSetsNoBackoff(t *testing.T) {
+	gw := newGateway(t, true)
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	f := fetcher(t, gw, &now)
+	url := gw.srv.URL + "/catalog/graph.json"
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := f.Path(ctx, url)
+	require.Error(t, err)
+	_, failed := f.lastFailure(url)
+	assert.False(t, failed)
+	_, err = f.Path(context.Background(), url)
+	require.NoError(t, err)
+}
+
+// The copy is hashed once while it is unchanged, read without following a
+// link, and the cache folder must be the user's own.
+func TestCopyChecksumAndOpen(t *testing.T) {
+	gw := newGateway(t, true)
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	f := fetcher(t, gw, &now)
+	url := gw.srv.URL + "/catalog/graph.json"
+	ctx := context.Background()
+	p, err := f.Path(ctx, url)
+	require.NoError(t, err)
+	f.mu.Lock()
+	remembered, ok := f.sums[p]
+	f.mu.Unlock()
+	require.True(t, ok, "the checksum of the fetched copy is remembered")
+	sum, err := f.sum(p)
+	require.NoError(t, err)
+	assert.Equal(t, remembered.sum, sum)
+
+	// a remembered sum is only used for the same file: a link in its place
+	// is refused
+	other := filepath.Join(t.TempDir(), "g.json")
+	require.NoError(t, os.WriteFile(other, []byte(graphV1), 0o600))
+	require.NoError(t, os.Remove(p))
+	if os.Symlink(other, p) == nil {
+		_, err = f.sum(p)
+		assert.Error(t, err)
+		_, _, err = readRegular(p)
+		assert.Error(t, err)
+	}
+
+	info, err := os.Lstat(f.CacheDir)
+	require.NoError(t, err)
+	assert.False(t, ownedByOther(info))
+}

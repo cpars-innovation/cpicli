@@ -167,13 +167,14 @@ cpictl mcp --root . --gateway https://gw.example.com/t/dev --graph https://gw.ex
   from the gateway's own origin (scheme, host and port of `gateway`). A URL on any other host is refused
   before any request: it gets neither the token nor a request. Redirects are not followed. `https://` is
   required (plain `http://` only for localhost).
-- The graph is cached per user (`<user cache dir>/cpictl/graphs`, readable by you only). Within
-  `--graph-max-age` (default 15m) it is used without a request; after that cpictl asks the gateway again with
-  `If-None-Match`, and a `304` keeps the copy. `cpictl mcp` fetches at start and refreshes when a graph
-  tool runs after the max age, without a restart.
-- Gateway not reachable: the cached copy is used, with a warning (cpictl waits at most 5 s when it has one). No
-  copy either: the graph is left out with a warning and the local graph still works. After a failed request the
-  gateway is not asked again for a minute. A URL with a query string is refused.
+- The graph is cached per user (`<user cache dir>/cpictl/graphs`, readable by you only; a folder that belongs to
+  another user is refused). Within `--graph-max-age` (default 15m) it is used without a request; after that cpictl
+  asks the gateway again with `If-None-Match`, and a `304` keeps the copy. `cpictl mcp` fetches at start and
+  refreshes when a graph tool runs after the max age, without a restart.
+- Gateway not reachable: the cached copy is used, with a warning (cpictl waits at most 5 s for the gateway to
+  answer when it has one; once it answers, a large graph has up to 60 s to download). No copy either: the graph is
+  left out with a warning and the local graph still works. After a failed request the gateway is not asked again
+  for a minute. A URL with a query string is refused.
 - The response must be a graph (JSON with `nodes`) of at most 256 MiB. Nodes say where they came from with the
   URL (`graph` attribute).
 

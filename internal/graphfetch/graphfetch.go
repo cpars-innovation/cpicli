@@ -76,6 +76,14 @@ type Fetcher struct {
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
 	failed map[string]failure
+	sums   map[string]copySum
+}
+
+// copySum remembers a copy's checksum by the file it was computed from, so
+// a graph tool call does not hash the copy again while it is unchanged.
+type copySum struct {
+	info os.FileInfo
+	sum  string
 }
 
 type failure struct {
@@ -137,8 +145,8 @@ func (f *Fetcher) Path(ctx context.Context, rawURL string) (string, error) {
 	file, metaFile := base+".json", base+".meta.json"
 	var m meta
 	cached := false
-	if data, err := readRegular(metaFile); err == nil && json.Unmarshal(data, &m) == nil && m.URL == key {
-		if g, err := readRegular(file); err == nil && sha(g) == m.SHA256 {
+	if data, _, err := readRegular(metaFile); err == nil && json.Unmarshal(data, &m) == nil && m.URL == key {
+		if sum, err := f.sum(file); err == nil && sum == m.SHA256 {
 			cached = true
 		}
 	}
@@ -157,7 +165,9 @@ func (f *Fetcher) Path(ctx context.Context, rawURL string) (string, error) {
 		etag, timeout = m.ETag, cachedTimeout
 	}
 	newTag, body, err := f.get(ctx, u, etag, timeout)
-	if err != nil {
+	if err != nil && ctx.Err() == nil {
+		// a cancelled call (an MCP request given up) says nothing about
+		// the gateway: no back-off for it
 		f.setFailure(key, failure{at: now, err: err})
 	}
 	switch {
@@ -173,6 +183,9 @@ func (f *Fetcher) Path(ctx context.Context, rawURL string) (string, error) {
 			return "", err
 		}
 		m = meta{URL: key, ETag: newTag, Fetched: now, SHA256: sha(body)}
+		if info, err := os.Lstat(file); err == nil {
+			f.setSum(file, copySum{info: info, sum: m.SHA256})
+		}
 		ops.ForgetGraph(file)
 	}
 	data, _ := json.Marshal(m)
@@ -225,10 +238,24 @@ func loopback(host string) bool {
 	return host == "localhost" || net.ParseIP(host).IsLoopback()
 }
 
-// get fetches the graph; a nil body with no error is a 304.
-func (f *Fetcher) get(ctx context.Context, u *url.URL, etag string, timeout time.Duration) (string, []byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+// get fetches the graph; a nil body with no error is a 304. headers limits
+// the wait for the response headers only: a large graph may take up to
+// requestTimeout to download.
+func (f *Fetcher) get(ctx context.Context, u *url.URL, etag string, headers time.Duration) (_ string, _ []byte, err error) {
+	ctx, cancelAll := context.WithTimeoutCause(ctx, requestTimeout,
+		fmt.Errorf("no complete answer within %s", requestTimeout))
+	defer cancelAll()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	defer func() {
+		if err != nil && ctx.Err() != nil {
+			err = context.Cause(ctx)
+		}
+	}()
+	var timer *time.Timer
+	if headers < requestTimeout {
+		timer = time.AfterFunc(headers, func() { cancel(fmt.Errorf("no answer within %s", headers)) })
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return "", nil, err
@@ -254,6 +281,9 @@ func (f *Fetcher) get(ctx context.Context, u *url.URL, etag string, timeout time
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := c.Do(req)
+	if timer != nil {
+		timer.Stop() // the headers are in: the body has the rest of requestTimeout
+	}
 	if err != nil {
 		return "", nil, err
 	}
@@ -319,6 +349,9 @@ func (f *Fetcher) cacheDir() (string, error) {
 	if !info.IsDir() {
 		return "", fmt.Errorf("graph cache %s is not a folder (a symbolic link?)", dir)
 	}
+	if ownedByOther(info) {
+		return "", fmt.Errorf("graph cache %s belongs to another user", dir)
+	}
 	if info.Mode().Perm()&0o022 != 0 {
 		if err := os.Chmod(dir, 0o700); err != nil {
 			return "", fmt.Errorf("graph cache %s is writable by others: %w", dir, err)
@@ -343,16 +376,68 @@ func (f *Fetcher) setFailure(key string, x failure) {
 	f.failed[key] = x
 }
 
-// readRegular reads a regular file, not through a symbolic link.
-func readRegular(path string) ([]byte, error) {
+func (f *Fetcher) setSum(path string, s copySum) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.sums == nil {
+		f.sums = map[string]copySum{}
+	}
+	f.sums[path] = s
+}
+
+// sum returns the checksum of the copy at path, hashing it only when the
+// file changed (another file, size or time) since the last time.
+func (f *Fetcher) sum(path string) (string, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
+	f.mu.Lock()
+	last, ok := f.sums[path]
+	f.mu.Unlock()
+	if ok && info.Mode().IsRegular() && os.SameFile(last.info, info) &&
+		last.info.Size() == info.Size() && last.info.ModTime().Equal(info.ModTime()) {
+		return last.sum, nil
 	}
-	return os.ReadFile(path)
+	data, opened, err := readRegular(path)
+	if err != nil {
+		return "", err
+	}
+	s := copySum{info: opened, sum: sha(data)}
+	f.setSum(path, s)
+	return s.sum, nil
+}
+
+// readRegular reads a regular file in the cache folder, not through a
+// symbolic link: opened inside the folder (os.Root) without following a
+// link, and it must be the file looked at before the open.
+func readRegular(path string) ([]byte, os.FileInfo, error) {
+	before, err := os.Lstat(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer root.Close()
+	fh, err := root.OpenFile(filepath.Base(path), os.O_RDONLY|openFlags, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer fh.Close()
+	info, err := fh.Stat()
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() || !os.SameFile(before, info) {
+		return nil, nil, fmt.Errorf("%s changed while it was read", path)
+	}
+	data, err := io.ReadAll(fh)
+	return data, info, err
 }
 
 func sha(data []byte) string {
