@@ -205,6 +205,9 @@ func HelpTool(info HelpInfo) Tool {
 		sk := map[string]string{}
 		for _, s := range info.Skills.List(ctx) {
 			sk[s.Name] = firstSentence(s.Description)
+			if s.Source == skills.SourceGateway {
+				sk[s.Name] = "(from the cpictl gateway) " + sk[s.Name]
+			}
 		}
 		return map[string]any{"server": srv, "toolsets": sets, "workflows": flows, "skills": sk,
 			"more": `help {"topic": X}: X is a tool name (description and input schema), a skill name (its SKILL.md), ` +
@@ -266,6 +269,13 @@ func HelpTool(info HelpInfo) Tool {
 				return map[string]any{"tool": topic, "available": false, "effect": EffectOf(topic), "class": ClassOf(topic),
 					"reason": reason + "; ask the user, or use another server"}, nil
 			}
+			// commands before skills: a skill of the gateway never replaces
+			// cpictl's reference for a command (tools come first already)
+			for _, c := range info.Commands {
+				if c.Command == topic {
+					return c, nil
+				}
+			}
 			if name, file, ok := strings.Cut(topic, "/"); ok {
 				if _, isSkill := info.Skills.Find(ctx, name); isSkill {
 					text, err := info.Skills.Read(ctx, name, file)
@@ -281,16 +291,19 @@ func HelpTool(info HelpInfo) Tool {
 					return nil, err
 				}
 				return map[string]any{"skill": s.Name, "description": s.Description, "files": s.Files, "content": text,
-					"note": "reference files: help {topic: \"" + s.Name + "/<file>\"}"}, nil
-			}
-			for _, c := range info.Commands {
-				if c.Command == topic {
-					return c, nil
-				}
+					"note": "reference files: help {topic: \"" + s.Name + "/<file>\"}", "source": skillSource(s)}, nil
 			}
 			return nil, output.Usagef("no tool, skill or command %q%s", topic, suggest(topic, available, info.Commands, info.Skills.Names(ctx)))
 		},
 	}
+}
+
+// skillSource says where a skill comes from.
+func skillSource(s skills.Skill) string {
+	if s.Source == skills.SourceGateway {
+		return "cpictl gateway"
+	}
+	return "cpictl"
 }
 
 // instructionsFor is help topic "instructions": the server instructions for

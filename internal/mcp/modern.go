@@ -1,18 +1,15 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/cpars-innovation/cpicli/internal/skills"
-	"gopkg.in/yaml.v3"
 )
 
 // MCP 2026-07-28 ("modern") has no initialize handshake and no session:
@@ -289,24 +286,9 @@ func (s *Server) skillEntryOf(ctx context.Context, sk skills.Skill) (skillEntry,
 	return e, nil
 }
 
-// frontmatterOf returns the YAML frontmatter of a SKILL.md as an object.
-func frontmatterOf(data []byte) (map[string]any, error) {
-	rest, ok := bytes.CutPrefix(data, []byte("---\n"))
-	if !ok {
-		return nil, errNoFrontmatter
-	}
-	end := bytes.Index(rest, []byte("\n---"))
-	if end < 0 {
-		return nil, errNoFrontmatter
-	}
-	fm := map[string]any{}
-	if err := yaml.Unmarshal(rest[:end], &fm); err != nil {
-		return nil, err
-	}
-	return fm, nil
-}
-
-var errNoFrontmatter = errors.New("SKILL.md has no frontmatter")
+// frontmatterOf returns the YAML frontmatter of a SKILL.md as an object (the
+// strict parser the gateway skills are checked with).
+func frontmatterOf(data []byte) (map[string]any, error) { return skills.ParseFrontmatter(data) }
 
 // listResourcesModern lists the server's resources with the skills under
 // skill:// (the extension's scheme) instead of cpictl://skills/.
@@ -322,6 +304,9 @@ func (s *Server) listResourcesModern(ctx context.Context) []Resource {
 			r := Resource{URI: skillURI(sk, f), Name: sk.Name + "/" + f, MIMEType: mimeType(f)}
 			if f == "SKILL.md" {
 				r.Name, r.Title, r.Description = sk.Name, "Skill "+sk.Name, sk.Description
+				if sk.Source == skills.SourceGateway {
+					r.Title += " (cpictl gateway)"
+				}
 			}
 			res = append(res, r)
 		}

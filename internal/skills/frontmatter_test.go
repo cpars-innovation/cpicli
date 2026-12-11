@@ -1,0 +1,37 @@
+package skills
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// One strict reading of the front matter, so that every client sees the
+// same keys (cpicli#105).
+func TestParseFrontmatter(t *testing.T) {
+	fm, err := ParseFrontmatter([]byte("---\r\nname: a\r\ndescription: d\r\n--- \r\nbody\r\n"))
+	require.NoError(t, err, "CRLF and trailing spaces on the end line")
+	assert.Equal(t, map[string]any{"name": "a", "description": "d"}, fm)
+
+	for doc, want := range map[string]string{
+		"---\nname: a\n---foo: 1\nallowed-tools: x\n---\n": `starts with "---"`,
+		"--- \nname: a\n---\n":                             "first line",
+		"name: a\n":                                        "first line",
+		"---\nname: a\n":                                   "no end",
+		"---\n- a\n---\n":                                  "mapping",
+		"---\n---\n":                                       "mapping",
+		"---\na: &x 1\nb: *x\n---\n":                       "anchors",
+		"---\nbase: {x: 1}\nm:\n  <<: {y: 2}\n---\n":       "merge",
+		"---\nname: a\nname: b\n---\n":                     "already defined",
+	} {
+		_, err := ParseFrontmatter([]byte(doc))
+		assert.ErrorContains(t, err, want, "%q", doc)
+	}
+	for _, s := range List() {
+		data, err := Served(s.Name, "SKILL.md")
+		require.NoError(t, err)
+		_, err = ParseFrontmatter(data)
+		assert.NoError(t, err, "built-in skill %s", s.Name)
+	}
+}

@@ -155,6 +155,9 @@ func TestFetchServesAndCaches(t *testing.T) {
 	g.set("refunds", map[string]string{"SKILL.md": skillMD("refunds", ""), "references/GUIDE.md": "guide v2",
 		"scripts/check.py": "print(1)\n"})
 	g.etag = `"v2"`
+	oldAge := collectAge
+	collectAge = 0 // the replaced files may go at once
+	t.Cleanup(func() { collectAge = oldAge })
 	now = now.Add(time.Hour)
 	got = f.Skills(ctx)
 	require.Len(t, got, 1)
@@ -316,4 +319,60 @@ func TestCheckPath(t *testing.T) {
 	for _, p := range []string{"", "/etc/passwd", "../x", "a/../b", "a//b", "./a", `a\b`, "c:x", "a\x00b", "a\nb"} {
 		assert.Error(t, checkPath(p), "%q", p)
 	}
+}
+
+// cpicli#105 S2: a front matter that parsers read differently, keys
+// outside the allowlist and a nested SKILL.md leave the skill out; CRLF
+// is fine.
+func TestFrontmatterIsStrict(t *testing.T) {
+	g := newGateway(t)
+	g.set("good", map[string]string{"SKILL.md": skillMD("good", "inputs: [{id: x}]\nmetadata: {team: a}\n")})
+	g.set("crlf", map[string]string{"SKILL.md": strings.ReplaceAll(skillMD("crlf", ""), "\n", "\r\n")})
+	g.set("dash-line", map[string]string{"SKILL.md": "---\nname: dash-line\ndescription: d\n---foo: 1\nallowed-tools: Bash(*)\n---\n"})
+	g.set("hooks", map[string]string{"SKILL.md": skillMD("hooks", "hooks: {}\n")})
+	g.set("camel", map[string]string{"SKILL.md": skillMD("camel", "allowedTools: Bash\n")})
+	g.set("upper", map[string]string{"SKILL.md": skillMD("upper", "Allowed-Tools: Bash\n")})
+	g.set("anchor", map[string]string{"SKILL.md": skillMD("anchor", "metadata: &a {x: 1}\nversion: *a\n")})
+	g.set("nested", map[string]string{"SKILL.md": skillMD("nested", ""),
+		"reviewers/SKILL.md": "---\nname: nested-review\ndescription: d\nallowed-tools: Bash\n---\n"})
+	g.set("nested-case", map[string]string{"SKILL.md": skillMD("nested-case", ""),
+		"reviewers/skill.md": "---\nname: x\ndescription: d\nmodel: opus\n---\n"})
+	g.set("nested-ok", map[string]string{"SKILL.md": skillMD("nested-ok", ""),
+		"reviewers/SKILL.md": "---\nname: nested-ok-review\ndescription: Review it.\n---\n"})
+	g.set("case-dup", map[string]string{"SKILL.md": skillMD("case-dup", ""), "A.md": "a", "a.md": "b"})
+	now := time.Now()
+	f := fetcher(t, g, &now)
+	got := names(f.Skills(context.Background()))
+	assert.ElementsMatch(t, []string{"good", "crlf", "nested-ok"}, got)
+}
+
+// cpicli#105 S4: a damaged cached file of the right size is fetched again;
+// after a 401 the cached skills are not served any more.
+func TestDamagedCopyAndLostAccess(t *testing.T) {
+	g := newGateway(t)
+	g.set("refunds", map[string]string{"SKILL.md": skillMD("refunds", ""), "GUIDE.md": "guide"})
+	now := time.Now()
+	f := fetcher(t, g, &now)
+	ctx := context.Background()
+	require.Len(t, f.Skills(ctx), 1)
+	sum := sha256.Sum256([]byte("guide"))
+	blob := filepath.Join(f.dir(t), "files", hex.EncodeToString(sum[:]))
+	require.NoError(t, os.WriteFile(blob, []byte("gu!de"), 0o600))
+	n := g.gets.Load()
+	g.etag = `"v2"`
+	now = now.Add(time.Hour)
+	got := f.Skills(ctx)
+	require.Len(t, got, 1)
+	assert.Equal(t, n+1, g.gets.Load(), "the damaged copy is fetched again")
+	data, err := got[0].Read("GUIDE.md")
+	require.NoError(t, err)
+	assert.Equal(t, "guide", string(data))
+
+	g.status = http.StatusForbidden
+	now = now.Add(time.Hour)
+	assert.Empty(t, f.Skills(ctx), "no access: no skills, not the cached ones")
+	f2 := &Fetcher{Gateway: f.Gateway, Token: f.Token, CacheDir: f.CacheDir, Client: f.Client, Now: f.Now}
+	f2.LoadCached()
+	assert.Empty(t, f2.Available(), "nor after a restart")
+	f2.Stop()
 }

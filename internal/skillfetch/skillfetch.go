@@ -30,8 +30,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -43,7 +45,6 @@ import (
 	"github.com/cpars-innovation/cpicli/internal/graphfetch"
 	"github.com/cpars-innovation/cpicli/internal/skills"
 	"github.com/rs/zerolog/log"
-	"gopkg.in/yaml.v3"
 )
 
 // Limits: per skill those of the MCP Skills extension; the gateway
@@ -64,7 +65,18 @@ var (
 	cachedTimeout = 5 * time.Second
 	// after a failed request the gateway is not asked again for this long
 	failBackoff = time.Minute
+	// Stop waits at most this long for a background refresh
+	stopWait = 2 * time.Second
+	// collect leaves files younger than this alone: another cpictl process
+	// may have fetched them for a list it has not saved yet
+	collectAge = time.Hour
 )
+
+// allowedKeys are the front matter keys a gateway skill may have (exact,
+// case-sensitive; the gateway enforces the same list when it loads its
+// bundle). Anything else, allowed-tools above all, refuses the skill.
+var allowedKeys = []string{"name", "description", "license", "compatibility", "metadata", "version",
+	"disable-model-invocation", "user-invocable", "argument-hint", "inputs"}
 
 var (
 	reName   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -109,7 +121,13 @@ func (f *Fetcher) Stop() {
 	}
 	f.background()
 	f.bgStop()
-	f.bg.Wait()
+	done := make(chan struct{})
+	go func() { f.bg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(stopWait):
+		// a token refresh takes no context: it ends with the process
+	}
 }
 
 func (f *Fetcher) background() context.Context {
@@ -258,6 +276,14 @@ func (f *Fetcher) refresh(ctx context.Context, dir string, origin *url.URL, now 
 		log.Debug().Msg("gateway skills: the gateway serves none (no /v1/skills)")
 		f.set(dir, &index{Origin: origin.String(), Fetched: now})
 		return nil
+	case errors.As(err, &status) && (status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden):
+		// the gateway refuses this user now: the cached skills are not
+		// served any more (they may be another org's after a change)
+		if len(f.built) > 0 || f.idx != nil {
+			f.idx, f.built = nil, nil
+			_ = os.Remove(filepath.Join(dir, "index.json"))
+		}
+		return err
 	case err != nil:
 		return err
 	case body == nil: // 304
@@ -335,10 +361,10 @@ func checkEntry(e entry) error {
 		if err := checkPath(fl.Path); err != nil {
 			return fmt.Errorf("file %q: %w", fl.Path, err)
 		}
-		if paths[fl.Path] {
+		if paths[strings.ToLower(fl.Path)] {
 			return fmt.Errorf("file %s listed twice", fl.Path)
 		}
-		paths[fl.Path] = true
+		paths[strings.ToLower(fl.Path)] = true
 		if !reDigest.MatchString(fl.Digest) {
 			return fmt.Errorf("file %s: digest must be sha256:<64 lowercase hex>", fl.Path)
 		}
@@ -346,7 +372,7 @@ func checkEntry(e entry) error {
 			return fmt.Errorf("file %s: size out of range", fl.Path)
 		}
 	}
-	if !paths["SKILL.md"] {
+	if !slices.ContainsFunc(e.Files, func(fl file) bool { return fl.Path == "SKILL.md" }) {
 		return errors.New("no SKILL.md")
 	}
 	if entrySize(e) > maxSkillBytes {
@@ -434,6 +460,26 @@ func (f *Fetcher) build(dir string) {
 			log.Warn().Msgf("gateway skill %s left out: SKILL.md: %v", e.Name, err)
 			continue
 		}
+		// a nested SKILL.md is content, but a client may load it as a
+		// skill: the same checks (any case of the name)
+		nested := ""
+		for _, fl := range e.Files {
+			if fl.Path == "SKILL.md" || !strings.EqualFold(path.Base(fl.Path), "SKILL.md") {
+				continue
+			}
+			doc, err := read(fl.Path)
+			if err == nil {
+				_, err = checkFrontmatter(doc, "")
+			}
+			if err != nil {
+				nested = fl.Path + ": " + err.Error()
+				break
+			}
+		}
+		if nested != "" {
+			log.Warn().Msgf("gateway skill %s left out: %s", e.Name, nested)
+			continue
+		}
 		names := []string{"SKILL.md"}
 		for _, fl := range e.Files {
 			if fl.Path != "SKILL.md" {
@@ -452,25 +498,16 @@ func (f *Fetcher) build(dir string) {
 // the description. The front matter is passed on to clients as data (the
 // Skills extension); these checks keep it from carrying more than that.
 func checkFrontmatter(doc []byte, name string) (string, error) {
-	text := strings.ReplaceAll(string(doc), "\r\n", "\n")
-	rest, ok := strings.CutPrefix(text, "---\n")
-	if !ok {
-		return "", errors.New("no front matter")
-	}
-	end := strings.Index(rest, "\n---")
-	if end < 0 {
-		return "", errors.New("no end of the front matter")
-	}
-	var fm map[string]any
-	if err := yaml.Unmarshal([]byte(rest[:end]), &fm); err != nil {
-		return "", fmt.Errorf("front matter is not a YAML mapping: %w", err)
+	fm, err := skills.ParseFrontmatter(doc)
+	if err != nil {
+		return "", err
 	}
 	for k, v := range fm {
-		if strings.IndexFunc(k, unicode.IsControl) >= 0 || !utf8.ValidString(k) {
-			return "", fmt.Errorf("front matter key %q has control characters", k)
-		}
-		if k == "allowed-tools" {
-			return "", errors.New("allowed-tools is not accepted from the gateway (a gateway skill does not pre-approve tools)")
+		if !slices.Contains(allowedKeys, k) {
+			if strings.EqualFold(strings.NewReplacer("-", "", "_", "").Replace(k), "allowedtools") {
+				return "", fmt.Errorf("%s is not accepted from the gateway (a gateway skill does not pre-approve tools)", k)
+			}
+			return "", fmt.Errorf("front matter key %q is not one of %s", k, strings.Join(allowedKeys, ", "))
 		}
 		data, err := json.Marshal(v)
 		if err != nil {
@@ -480,12 +517,16 @@ func checkFrontmatter(doc []byte, name string) (string, error) {
 			return "", fmt.Errorf("front matter %s is larger than %d KiB", k, maxValueBytes>>10)
 		}
 	}
-	if got, _ := fm["name"].(string); got != name {
+	got, _ := fm["name"].(string)
+	if name != "" && got != name {
 		return "", fmt.Errorf("name %q does not match the listed name %s", got, name)
 	}
+	if got != "" && (!reName.MatchString(got) || len(got) > 64) {
+		return "", fmt.Errorf("name %q is not a skill name", got)
+	}
 	description, _ := fm["description"].(string)
-	if description == "" || len(description) > 1024 || strings.IndexFunc(description, unicode.IsControl) >= 0 {
-		return "", errors.New("description must be 1 to 1024 characters without control characters")
+	if description == "" || len(description) > 1024 || !utf8.ValidString(description) || strings.IndexFunc(description, unicode.IsControl) >= 0 {
+		return "", errors.New("description must be 1 to 1024 bytes of text without control characters")
 	}
 	return description, nil
 }
@@ -502,10 +543,19 @@ func (f *Fetcher) complete(dir string, idx *index) bool {
 	return true
 }
 
-// have reports whether the cache holds fl (a regular file of its size).
+// have reports whether the cache holds fl: a regular file with its size
+// and digest. A damaged copy is removed, so it is fetched again.
 func (f *Fetcher) have(dir string, fl file) bool {
-	info, err := os.Lstat(f.blob(dir, fl.Digest))
-	return err == nil && info.Mode().IsRegular() && info.Size() == fl.Size
+	p := f.blob(dir, fl.Digest)
+	data, _, err := graphfetch.ReadRegular(p)
+	if err != nil {
+		return false
+	}
+	if verify(data, fl) != nil {
+		_ = os.Remove(p)
+		return false
+	}
+	return true
 }
 
 func (f *Fetcher) blob(dir, digest string) string {
@@ -548,9 +598,11 @@ func (f *Fetcher) collect(dir string) {
 	}
 	entries, _ := os.ReadDir(filepath.Join(dir, "files"))
 	for _, de := range entries {
-		if !keep[de.Name()] {
-			_ = os.Remove(filepath.Join(dir, "files", de.Name()))
+		info, err := de.Info()
+		if keep[de.Name()] || err != nil || time.Since(info.ModTime()) < collectAge {
+			continue
 		}
+		_ = os.Remove(filepath.Join(dir, "files", de.Name()))
 	}
 }
 

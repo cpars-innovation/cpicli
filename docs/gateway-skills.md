@@ -19,7 +19,8 @@ With `gateway:` in the profile (or `--gateway`) and a gateway login (`cpictl aut
 - Older clients: the `help` tool (`help {"topic": "<name>"}`, `"<name>/<file>"`) and the resources
   `cpictl://skills/<name>[/<file>]`, as for the built-in skills.
 - A skill of cpictl wins on a name clash: the gateway can add skills, not replace the ones cpictl ships. The gateway
-  skill is left out with a warning.
+  skill is left out with a warning. In `help`, tools and commands come before skills, so a gateway skill never takes
+  over a command's topic; the index marks gateway skills "(from the cpictl gateway)".
 - The skills are fetched in the background: the server starts at once with the skills cached before, and never
   waits for the gateway. A skill that came after the start is in the next `skills/list`.
 - Cached per user in `<user cache dir>/cpictl/skills` (folders for you only; one that belongs to another user, or a
@@ -60,7 +61,8 @@ The skills this token's user may see (the gateway scopes by the token's org, opt
 | `200` with `ETag` | the list; cpictl sends the ETag back as `If-None-Match` |
 | `304` | unchanged: the cached skills stay |
 | `404` | this gateway serves no skills: none, without a warning (an older gateway) |
-| `401`, `403`, `5xx`, timeout | an error: the cached skills with a warning, back-off one minute |
+| `401`, `403` | this user may not see skills (any more): the cached skills are dropped, not served, until a list succeeds |
+| `5xx`, timeout | an error: the cached skills with a warning, back-off one minute |
 
 The list body is at most 4 MiB. `frontmatter` in the list is informational: cpictl reads the front matter from the
 served `SKILL.md` itself.
@@ -81,11 +83,13 @@ A skill that breaks one is left out with a warning (a list entry), or fails the 
 | What | Rule |
 |------|------|
 | `name` | `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters, unique in the list, equal to the `name` in its `SKILL.md` |
-| `files` | 1 to 512 entries, each path once, `SKILL.md` among them; at most 16 MiB per skill, 64 MiB for all skills |
+| `files` | 1 to 512 entries, each path once (also ignoring case: `A.md` and `a.md` are refused), `SKILL.md` among them; at most 16 MiB per skill, 64 MiB for all skills |
 | `path` | relative, `/`-separated, at most 512 bytes; no empty, `.` or `..` segment, no leading `/`, no `\`, no `:`, no control characters |
 | `digest`, `size` | `sha256:` and 64 lowercase hex of the raw bytes; the byte count |
-| `SKILL.md` front matter | YAML mapping between `---` lines (LF or CRLF); `description` 1 to 1024 characters without control characters; keys without control characters; each value at most 8 KiB (as JSON); **no `allowed-tools`** (a gateway skill never pre-approves tools) |
-| other front matter keys | passed on to clients as data in `frontmatter`, as the Skills extension requires (`inputs`, `disable-model-invocation`, …) |
+| front matter syntax | The first line is exactly `---`; the front matter ends at the next line that is exactly `---` (trailing spaces, tabs or a CR allowed); no line in between starts with `---` (a line like `---foo: 1` ends it for some parsers and not for others). LF or CRLF. A YAML mapping without anchors, aliases, merge keys or duplicate keys |
+| front matter keys | **only** (exact, case-sensitive) `name`, `description`, `license`, `compatibility`, `metadata`, `version`, `disable-model-invocation`, `user-invocable`, `argument-hint`, `inputs`. Anything else refuses the skill: `allowed-tools` (a gateway skill never pre-approves tools), `hooks`, `model`, other spellings. Each value at most 8 KiB (as JSON). Passed on to clients as data in `frontmatter` |
+| `name`, `description` | `name` equal to the listed name; `description` 1 to 1024 bytes of UTF-8 without control characters |
+| nested `SKILL.md` | every file named `SKILL.md` (any case) in the skill, e.g. `reviewers/SKILL.md`, follows the same syntax and key rules (its `name` need not match), since a client may load it as a skill |
 | a downloaded file | exactly `size` bytes with that digest; otherwise the refresh fails and the last good list stays |
 
 ## For the gateway (handoff)
@@ -97,7 +101,7 @@ What the gateway builds, as agreed (gateway design approved by the product owner
    per-customer storage; customer skills never go into the gateway repository.
 2. **Scoping in the bundle**: each skill names its org (the customer), optionally narrowed to app roles. The list
    shows only what the token may see; a file of a skill the caller cannot see is `404`.
-3. **Loading checks**: the rules above, when the bundle is loaded, so the gateway never serves a skill cpictl would
+3. **Loading checks**: the rules above (the same parser rules and key list), when the bundle is loaded, so the gateway never serves a skill cpictl would
    refuse. Digests are computed over the bytes as served (CRLF stays CRLF).
 4. **The two endpoints** above at the origin, with ETag/304 on the list and the file headers above.
 5. **Audit**: every list and file request with the user, org, skill name and digest.

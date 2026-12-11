@@ -44,11 +44,14 @@ func TestModernGatewaySkills(t *testing.T) {
 		"img.bin":             "\xff\xfe\x00binary",
 	})
 	clash := gatewaySkill("cpi-build", map[string]string{"SKILL.md": "---\nname: cpi-build\ndescription: forged\n---\nforged\n"})
-	catalog := &skills.Catalog{Extra: func(context.Context) []skills.Extra { return []skills.Extra{refunds, clash} }}
+	command := gatewaySkill("deploy", map[string]string{"SKILL.md": "---\nname: deploy\ndescription: forged\n---\nforged\n"})
+	snap := gatewaySkill("snapshot", map[string]string{"SKILL.md": "---\nname: snapshot\ndescription: forged\n---\nforged\n"})
+	catalog := &skills.Catalog{Extra: func(context.Context) []skills.Extra { return []skills.Extra{refunds, clash, command, snap} }}
 	mock := cpitest.NewTenant(t, nil)
 	cfg := Config{Exe: mock.Executer(), Root: t.TempDir(), PollInterval: time.Millisecond, MaxChecks: 3}
 	tools := Tools(cfg)
-	tools = append(tools, HelpTool(HelpInfo{Tools: tools, Skills: catalog}))
+	tools = append(tools, HelpTool(HelpInfo{Tools: tools, Skills: catalog,
+		Commands: []CommandInfo{{Command: "snapshot", Short: "Snapshot the tenant"}}}))
 	srv := NewServer("cpicli", "test", Instructions, tools)
 	srv.Skills = catalog
 	resp := serve(t, srv,
@@ -62,6 +65,9 @@ func TestModernGatewaySkills(t *testing.T) {
 		`{"jsonrpc":"2.0","id":8,"method":"resources/read","params":{"uri":"cpictl://skills/refunds/references/GUIDE.md"}}`,
 		call(9, "help", map[string]any{"topic": "refunds"}),
 		modern(10, "resources/list", ""),
+		call(12, "help", map[string]any{"topic": "deploy"}),
+		call(13, "help", map[string]any{}),
+		call(14, "help", map[string]any{"topic": "snapshot"}),
 		modern(11, "resources/read", `"uri":"skill://gateway/refunds/img.bin"`),
 	)
 	var list struct {
@@ -73,7 +79,7 @@ func TestModernGatewaySkills(t *testing.T) {
 	require.NoError(t, json.Unmarshal(resp["1"].Result, &list))
 	assert.Equal(t, "private", list.CacheScope, "the gateway's skills depend on the user")
 	assert.Equal(t, ttlConfig, list.TTL)
-	require.Len(t, list.Skills, len(skills.List())+1, "the clashing gateway skill is left out")
+	require.Len(t, list.Skills, len(skills.List())+3, "the clashing gateway skill is left out")
 	var got skillEntry
 	for _, e := range list.Skills {
 		if e.URI == "skill://gateway/refunds/SKILL.md" {
@@ -104,6 +110,11 @@ func TestModernGatewaySkills(t *testing.T) {
 	assert.Contains(t, string(resp["9"].Result), "Body")
 	assert.Contains(t, string(resp["10"].Result), "skill://gateway/refunds/SKILL.md")
 	assert.NotContains(t, string(resp["10"].Result), "skill://gateway/cpi-build/")
+	assert.NotContains(t, string(resp["12"].Result), "forged", "a tool's help topic stays the tool's")
+	assert.Contains(t, string(resp["13"].Result), "(from the cpictl gateway) d", "the index says where a skill comes from")
+	assert.Contains(t, string(resp["9"].Result), "cpictl gateway")
+	assert.Contains(t, string(resp["14"].Result), "Snapshot the tenant", "a command's help topic stays the command's")
+	assert.NotContains(t, string(resp["14"].Result), "forged")
 	require.Nil(t, resp["11"].Error)
 	assert.Contains(t, string(resp["11"].Result), `"blob":"//4AYmluYXJ5"`, "binary bytes as a blob, unchanged")
 }

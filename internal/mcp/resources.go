@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/cpars-innovation/cpicli/internal/skills"
 	"net/url"
 	"os"
 	"path"
@@ -51,6 +52,9 @@ func (s *Server) listResources(ctx context.Context) []Resource {
 			r := Resource{URI: skillsResource + sk.Name + "/" + f, Name: sk.Name + "/" + f, MIMEType: mimeType(f)}
 			if f == "SKILL.md" {
 				r.URI, r.Name, r.Title, r.Description = skillsResource+sk.Name, sk.Name, "Skill "+sk.Name, sk.Description
+				if sk.Source == skills.SourceGateway {
+					r.Title += " (cpictl gateway)"
+				}
 			}
 			res = append(res, r)
 		}
