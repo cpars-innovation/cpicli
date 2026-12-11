@@ -292,9 +292,9 @@ func TestCacheTamper(t *testing.T) {
 	require.NoError(t, os.WriteFile(blob, []byte("forge"), 0o600))
 	_, err := got[0].Read("GUIDE.md")
 	assert.ErrorContains(t, err, "digest")
+	assert.NoFileExists(t, blob, "a damaged copy is removed, so the next refresh fetches it again")
 
 	// a link in its place is not followed
-	require.NoError(t, os.Remove(blob))
 	target := filepath.Join(t.TempDir(), "x")
 	require.NoError(t, os.WriteFile(target, []byte("guide"), 0o600))
 	if os.Symlink(target, blob) == nil {
@@ -349,11 +349,18 @@ func TestFrontmatterIsStrict(t *testing.T) {
 	g.set("nfc-other", map[string]string{"SKILL.md": skillMD("nfc-other", ""),
 		"हिंदी.md": "x", "กิ.md": "x", "❤️.md": "x", "̈.md": "x"})
 	g.set("singleton", map[string]string{"SKILL.md": skillMD("singleton", ""), "豈.md": "x"})
+	g.set("fold-s", map[string]string{"SKILL.md": skillMD("fold-s", ""), "s.md": "a", "ſ.md": "b"})
+	g.set("fold-sigma", map[string]string{"SKILL.md": skillMD("fold-sigma", ""), "σ.md": "a", "ς.md": "b"})
+	g.set("zwsp", map[string]string{"SKILL.md": skillMD("zwsp", ""), "a​b.md": "x"})
+	g.set("nbsp", map[string]string{"SKILL.md": skillMD("nbsp", ""), "a b.md": "x"})
+	g.set("space", map[string]string{"SKILL.md": skillMD("space", ""), "a b.md": "x"})
 	now := time.Now()
 	f := fetcher(t, g, &now)
 	got := names(f.Skills(context.Background()))
-	assert.ElementsMatch(t, []string{"good", "crlf", "nested-ok", "nfc-hangul", "nfc-other"}, got)
-	assert.NotEmpty(t, f.verified, "checked copies are remembered, not hashed on every refresh")
+	assert.ElementsMatch(t, []string{"good", "crlf", "nested-ok", "nfc-hangul", "nfc-other", "space"}, got)
+	n := 0
+	f.verified.Range(func(any, any) bool { n++; return true })
+	assert.NotZero(t, n, "checked copies are remembered, not hashed on every refresh")
 }
 
 // cpicli#105 S4: a damaged cached file of the right size is fetched again;

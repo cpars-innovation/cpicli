@@ -3,6 +3,12 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- Gateway skills: a damaged cached file is removed when it is read and fetched again; file paths with invisible
+  characters (U+200B, U+00A0, U+2028, ...) are refused; duplicate paths are found across all case pairs (`s`/`ſ`,
+  `σ`/`ς`).
+
 ## 0.46.0
 
 Verified by the cpictl gateway's independent verifier before the tag.
@@ -163,7 +169,7 @@ Verified by the cpictl gateway's independent verifier before the tag.
 Verified by the cpictl gateway's independent verifier before the tag.
 
 - Credential descriptions: `credentials apply` reads a description as text or from the vault
-  (`description: {env: CPI_DESC_…}`). A description is read only from a `CPI_DESC_*` variable, never from a file or
+  (`description: {env: CPI_DESC_â¦}`). A description is read only from a `CPI_DESC_*` variable, never from a file or
   another variable, and a description with a YAML anchor or alias is refused; a variable that a secret of the file also
   reads is refused too (#94). A description must be text: an empty `description:`, a number or a bool is refused.
   Left out, an update keeps the description the tenant has,
@@ -195,7 +201,7 @@ Verified by the cpictl gateway's independent verifier before the tag.
 Verified by the cpictl gateway's independent verifier before the tag.
 
 - `configure pull --declared-only` reads the flow's `parameters.propdef` only at its path in the archive: an entry
-  outside it (`../src/…`) is not taken for it, and an archive with two entries for it is refused (#91).
+  outside it (`../src/â¦`) is not taken for it, and an archive with two entries for it is refused (#91).
 - `deploy --pending --plan` on a pending file without a tenant says it plans, not that it deploys (#91).
 - SECURITY.md: a fix for an S1 or S2 finding of the independent verification is verified again before the tag,
   whatever files it touches.
@@ -248,8 +254,8 @@ gateway's change by its independent verifier before the tag (four rounds).
   name partners (`deny: [{partners: ["SAP_*"]}]`). Until now partners took the top-level actions only, so a scope
   with packages and partners could not give them different actions. This is the form the cpictl gateway needs to
   grant Partner Directory access per policy rule. Scopes without partner grants behave as before.
-- **Scope: nothing below a partner.** Every request below `Partners('X')/…` is refused under a scope: it was decided
-  by the partner in the URL, while a key there (`Partners('X')/StringParameters(Pid='Y',…)`) or a create's body could
+- **Scope: nothing below a partner.** Every request below `Partners('X')/â¦` is refused under a scope: it was decided
+  by the partner in the URL, while a key there (`Partners('X')/StringParameters(Pid='Y',â¦)`) or a create's body could
   name another partner, and its answers were not filtered. cpictl reads and writes parameters by their own URLs,
   so no command is affected.
 - **Partner Directory lists behind a scope's filter page correctly.** `pd snapshot`, `pd list` and full sync
@@ -258,17 +264,17 @@ gateway's change by its independent verifier before the tag (four rounds).
   again (`pd list` repeated rows). The guard now adds `__next` while the tenant has more entries (only to a list
   that selects nothing, or a Partner Directory list filtered by a partner of the scope), a list without count and
   `__next` ends, and `pd snapshot --pids` and full sync ask the tenant for each partner's parameters
-  (`$filter=Pid eq …`).
+  (`$filter=Pid eq â¦`).
 - **Scope: Partner Directory lists take only `$filter=Pid eq '<partner>'`** for a partner the scope reads. Another
-  filter (`startswith(Pid,…)`, `Value eq …`, a partner outside the scope) is refused: it asked the tenant about
+  filter (`startswith(Pid,â¦)`, `Value eq â¦`, a partner outside the scope) is refused: it asked the tenant about
   hidden partners and values. `pd get` and `pd snapshot --pids` on a partner outside the scope are refused (exit 9)
   instead of returning nothing. Other query keys on these lists are refused too, also `$orderby` (where hidden rows sort would tell about their
   values) and a `$select` of anything but the entities' own properties.
 - **Scope: `$batch` parts only in binary transfer encoding.** A part in quoted-printable or another encoding is
   refused: the guard decoded it and could decide another request than the tenant reads. cpictl sends binary parts.
-- **`pd deploy` keeps masked values.** A value that is only `••••` (a secure entry as a snapshot through a masking
+- **`pd deploy` keeps masked values.** A value that is only `â¢â¢â¢â¢` (a secure entry as a snapshot through a masking
   MCP server or the cpictl gateway writes it) is kept on the tenant: neither written nor, with `--full-sync`,
-  deleted, so a snapshot deploys back as it is. A value with `••••` inside it is still refused.
+  deleted, so a snapshot deploys back as it is. A value with `â¢â¢â¢â¢` inside it is still refused.
 - `pd snapshot --pids` and `pd get` warn when a partner has no parameters or no access, instead of finishing silently.
 
 ## 0.38.6
@@ -282,7 +288,7 @@ Verified by the cpictl gateway's independent verifier before the tag.
 
 Verified by the cpictl gateway's independent verifier before the tag.
 
-- Masking: a `…Required` field stays readable only with `true` or `false`, a `…ExpiresIn` field only with a whole
+- Masking: a `â¦Required` field stays readable only with `true` or `false`, a `â¦ExpiresIn` field only with a whole
   number of up to ten digits. Broken text (`"passwordRequired": thisIsMySecret`), card numbers and PINs under them
   are masked; in JSON that does not parse, a bare value under a sensitive name is masked whatever its first
   character (#79).
@@ -291,7 +297,7 @@ Verified by the cpictl gateway's independent verifier before the tag.
 
 Verified by the cpictl gateway's independent verifier before the tag.
 
-- Masking: `…Required` and `…ExpiresIn` fields stay readable only with a number or a boolean
+- Masking: `â¦Required` and `â¦ExpiresIn` fields stay readable only with a number or a boolean
   (`passwordRequired: true`, `tokenExpiresIn: 3600`); a string under them is masked again, as up to 0.38.2 (#78).
 
 ## 0.38.3
@@ -301,9 +307,9 @@ independent verifier before the tag (three rounds; no masking lost, linear time)
 pkg/mask compare n against 4n instead of an absolute time, so a loaded machine does not fail them (#78).
 
 - **Scope guard:** system query options are accepted only in the spelling cpictl writes them (`$filter`, `$expand`,
-  …). An option in another case (`$EXPAND`), with blanks around it, or with an encoded or look-alike dollar is
+  â¦). An option in another case (`$EXPAND`), with blanks around it, or with an encoded or look-alike dollar is
   refused under a scope.
-- **Masking:** JSON that does not parse as one document kept its `"password": "…"` values readable. A leading byte
+- **Masking:** JSON that does not parse as one document kept its `"password": "â¦"` values readable. A leading byte
   order mark, NDJSON (one document per line), trailing data after a document and truncated JSON are now masked by
   key: each document of a sequence as JSON, anything else line by line, including a value cut off at the end.
   Numbers, lists and objects under sensitive names are masked whole, as in JSON; reference names (`credentialName`,
@@ -330,10 +336,10 @@ Verified by the cpictl gateway's independent verifier before the tag (three roun
 
 - `secretEnv` (the variable a credential's secret comes from) and other metadata of a credential stay readable
   inside credential lists, even when their name holds a sensitive word.
-- Lists of consecutive 4-digit numbers (`ports 5000 5001 5002 …`) are no card numbers.
+- Lists of consecutive 4-digit numbers (`ports 5000 5001 5002 â¦`) are no card numbers.
 - Digits inside hex IDs (GUIDs, MD5 to SHA-512 hashes in hex) are neither card nor phone numbers. Card and
-  phone numbers glued to text (`4111…JOHN SMITH` in an IDoc, `call+49…`) are still masked.
-- A `secretEnv` value is shown only in cpictl's format (`CPI_SECRET_…`), and the caller's own sensitive
+  phone numbers glued to text (`4111â¦JOHN SMITH` in an IDoc, `call+49â¦`) are still masked.
+- A `secretEnv` value is shown only in cpictl's format (`CPI_SECRET_â¦`), and the caller's own sensitive
   names (`--mask-config` names, `--mask-pattern`) also apply to credential metadata.
 - The release gate now also requires an independent verification for changes to the masking code (`pkg/mask`,
   `pkg/secretscan`, `internal/cmd/redact.go`).
@@ -344,7 +350,7 @@ Verified by the cpictl gateway's independent verifier before the tag (three roun
 
 **AI data protection.** Whatever an AI agent reads through cpictl goes to its model provider. From this release
 cpictl keeps tenant data out of it by default where it can: message payloads and error texts are withheld, personal
-data and secrets are masked as `••••`, and the operator decides how much an agent may see
+data and secrets are masked as `â¢â¢â¢â¢`, and the operator decides how much an agent may see
 ([docs/ai-agents.md](docs/ai-agents.md)). Also: clean backups of tenants with SAP standard content, and a stricter
 access scope. Verified by the cpictl gateway's independent verifier in four rounds on the mock tenant (#75)
 before the tag.
@@ -352,11 +358,11 @@ before the tag.
 **What to do:**
 
 - **`cpictl mcp` users: payloads and error texts are now withheld by default.** Payload tools return
-  `[payload withheld: N bytes; …]`; `errorText`, step errors and error group samples `[error text withheld: …]`;
-  custom header values read `••••`. If your agent needs them, start the server with `--send-payloads` (they still
-  pass the value masker). `save_to`, `get_content` and `response_of` need it too. Masked values read `••••` instead
+  `[payload withheld: N bytes; â¦]`; `errorText`, step errors and error group samples `[error text withheld: â¦]`;
+  custom header values read `â¢â¢â¢â¢`. If your agent needs them, start the server with `--send-payloads` (they still
+  pass the value masker). `save_to`, `get_content` and `response_of` need it too. Masked values read `â¢â¢â¢â¢` instead
   of `***`, and a withheld payload no longer carries a `sha256`.
-- **Agents with a shell (Claude Code, Codex, …):** set `redact: true` in the profile (or `CPICTL_REDACT=true`,
+- **Agents with a shell (Claude Code, Codex, â¦):** set `redact: true` in the profile (or `CPICTL_REDACT=true`,
   `--redact`) so that `cpictl`'s own output is masked the same way. It is on by default in gateway mode;
   `--no-redact` turns it off.
 - **CPI Studio and the cpictl gateway:** start `cpictl mcp` with `--masking-control full` and keep `set_masking`
@@ -376,8 +382,8 @@ before the tag.
   your own path (`//Customer/Name`) and regex rules. JSON stays valid and numbers keep their digits; `InPlace` and
   `Writer` keep the line layout; `Stats` counts per detector and never holds a value.
 - **`cpictl mcp` masks every result (#71).** On top of the withheld payloads: every string passes the value
-  masker; identifiers the agent passes back (`…Id`, `…Guid`, hashes) stay intact; write tools refuse arguments that
-  carry `••••`; the debug log counts masked values per detector.
+  masker; identifiers the agent passes back (`â¦Id`, `â¦Guid`, hashes) stay intact; write tools refuse arguments that
+  carry `â¢â¢â¢â¢`; the debug log counts masked values per detector.
 - **Masking under control.** `get_masking` shows the policy, `set_masking` changes it while the server runs, as far
   as `--masking-control` allows: `tighten` (default, only more masking: safe to leave to the agent), `full` (for a
   client that keeps the tool from its agent), `fixed`. Rules come from `--mask-config` (YAML or JSON).
@@ -388,10 +394,10 @@ before the tag.
   `--name`, `--rule`, `--lines`) and check a rules file.
 - **Secure Partner Directory entries (#73):** marked entries never return their value from `get_pd_parameters` or
   `pd get` (`"secure": true`, name and size visible). A damaged marks file withholds every value. `pd deploy`
-  refuses local values carrying `••••`.
+  refuses local values carrying `â¢â¢â¢â¢`.
 - **Hard-coded secrets in scripts (#74):** `secretscan.LineSecret` judges literals only, so runtime credential code
   (`cred.getPassword()`, `"Bearer " + token`) is no finding. The lint rule `hard-coded-secret` reports the line and
-  the kind, never the value; MCP results and redacted CLI output show such lines as `••••`.
+  the kind, never the value; MCP results and redacted CLI output show such lines as `â¢â¢â¢â¢`.
 
 **Fixed and hardened:**
 
@@ -407,23 +413,23 @@ before the tag.
   there); name/value pairs in any spelling (`key`/`value`, `id`/`value`, `Name`/`Value`) are masked; identifier
   fields still pass the e-mail, IBAN, token and key detectors; private key blocks in scripts are masked whole;
   IBAN and card numbers followed by more text are masked; new connection-string detector (`SharedAccessKey=`,
-  `AccountKey=`, …), short `Basic` credentials, `bearer:`, e-mail addresses with umlauts, URL passwords with `/`
+  `AccountKey=`, â¦), short `Basic` credentials, `bearer:`, e-mail addresses with umlauts, URL passwords with `/`
   or `@`, cut-off private keys; `set_masking` is atomic; unknown keys in `--mask-config` are errors; uploads of
-  files carrying `••••` are refused; nested write bodies under a scope are refused before they are read;
+  files carrying `â¢â¢â¢â¢` are refused; nested write bodies under a scope are refused before they are read;
   `RuntimeLocationListCommand` is GET only; Partner Directory marks match in any case; MCP error texts are
   masked; `runtimes watch` is masked under `--redact`.
-- **From the second verification (#75):** card numbers after `-` and inside longer digit runs (`qty 12 4111…`)
+- **From the second verification (#75):** card numbers after `-` and inside longer digit runs (`qty 12 4111â¦`)
   are masked; quoted, braced and bracketed connection-string passwords are masked; MCP masks name/value pairs
   like `cpictl mask` (any name key, every value key, any value type) and values of any type under a sensitive
   key; in gateway mode a `--mask-config` can only add masking, `--send-payloads` is ignored and `set_masking`
   only tightens; a repository's `cpictl.yaml` can no longer loosen masking; IBANs need their country's exact
   length (hashes and GUIDs keep their value) and match identifier fields only whole; a `d` wrapper holding an
-  array or a deep object is refused before it is parsed; configuration updates carrying `••••` are refused;
+  array or a deep object is refused before it is parsed; configuration updates carrying `â¢â¢â¢â¢` are refused;
   short `Basic` credentials and URL passwords with `@` and `/` are masked whole.
 - **From the third verification (#75):** inside a credential container (`credentials`, `userCredentials`) every
-  value but metadata (name, kind, user, client ID, token URL, …) is masked, also under keys no rule knows;
+  value but metadata (name, kind, user, client ID, token URL, â¦) is masked, also under keys no rule knows;
   escaped quotes and braces in connection strings (`""`, `''`, `}}`) and unterminated values are masked to their
-  end; configure files with `••••` are refused when loaded, before the batch path; a repository `cpictl.yaml` can
+  end; configure files with `â¢â¢â¢â¢` are refused when loaded, before the batch path; a repository `cpictl.yaml` can
   no longer set `mask-config`; card numbers need a card network's prefix, every network included (Visa,
   Mastercard, Maestro, Mir, RuPay, UnionPay, American Express, Diners, JCB, Discover; lists of years are no cards);
   an IBAN word in an identifier field is masked; a `d` value that is not an object is refused before it is read.
@@ -544,7 +550,7 @@ gateway's verifier on the mock tenant before the tag.
   It runs against the mock tenant in every `go test`, and against a development tenant with
   `go test -tags e2e -run TestConformance` (docs/e2e.md). That run writes a report which, committed as
   `internal/conformance/testdata/tenant.json`, the mock must then match. Fixes to the mock found by the suite:
-  - an endpoint is reached with `;…` path parameters it does not have, as on a servlet container;
+  - an endpoint is reached with `;â¦` path parameters it does not have, as on a servlet container;
   - an uploaded flow, like a seeded one, moves `ModifiedAt` on a parameter write.
 
 - **Security process (#60):** `SECURITY.md` says how to report a vulnerability (privately, through GitHub) and
@@ -609,7 +615,7 @@ in a setup CPI produces):
 From the cpictl gateway's verification of 0.35.7 (cpicli#56):
 
 - **OData services that differ only in `;v=` are told apart again (S1).** 0.35.7 dropped path parameters from the
-  tenant's entry points as well as from the URL. So `…/SRV;v=1` (one team) and `…/SRV;v=2` (another) became one
+  tenant's entry points as well as from the URL. So `â¦/SRV;v=1` (one team) and `â¦/SRV;v=2` (another) became one
   entry, and the flow listed last owned both. Now an entry point keeps its parameters, and a URL segment matches
   it only with the same ones. Where the entry point has none, the URL's are ignored as before (`billing;x` is
   `billing`). Two flows listing the same URL, and entry points the guard cannot read, make the URLs they cover
@@ -627,7 +633,7 @@ From the cpictl gateway's verification of 0.35.6 (cpicli#55). Both S1 findings g
 
 - **Escaped and parameterised URLs are matched as the runtime routes them (S1).** The guard compared the URL as
   written, while the runtime decodes it. So `/http/shared/bill%69ng` passed as below an allowed `/http/shared/*`
-  and was delivered to another team's `/http/shared/billing`. The same applied to `/cxf/…` and to `;x` path
+  and was delivered to another team's `/http/shared/billing`. The same applied to `/cxf/â¦` and to `;x` path
   parameters. Now each path segment is decoded, and path parameters are dropped, on both the URL and the entry
   points before matching. A segment that decodes to a separator is refused.
 - **Only the tenant's current endpoint list decides (S1).** Entry points seen in earlier answers stayed valid for
@@ -714,9 +720,9 @@ only). All six findings were reproduced, fixed, and covered by tests that fail o
   `--runtime-userid` (also from a profile or the environment) sent test messages straight to the runtime, past the
   gateway and the user's scope there. Now a usage error; test messages go through the gateway.
 - **Private keys are redacted in logs (low).** The `--debug` redaction now removes PEM private key blocks
-  (`-----BEGIN … PRIVATE KEY-----` … `-----END …-----`) from logged bodies.
+  (`-----BEGIN â¦ PRIVATE KEY-----` â¦ `-----END â¦-----`) from logged bodies.
 - **Trace messages of a run step are found under a scope (low).** The guard did not accept the compound keys
-  (`MessageProcessingLogRunSteps(RunId='…',ChildCount=…)`) of a run step's trace messages, so `get_message_trace`
+  (`MessageProcessingLogRunSteps(RunId='â¦',ChildCount=â¦)`) of a run step's trace messages, so `get_message_trace`
   failed under a scope although the message was allowed.
 
 **What to do:**
@@ -756,8 +762,8 @@ answer now.
 
 ## 0.35.1
 
-- **Security (access scope, #52):** reading a payload (`MessageProcessingLogAttachments(…)/$value`,
-  `MessageStoreEntries(…)/$value`, `TraceMessages(…)/$value`) registered the IDs found in the payload as children of
+- **Security (access scope, #52):** reading a payload (`MessageProcessingLogAttachments(â¦)/$value`,
+  `MessageStoreEntries(â¦)/$value`, `TraceMessages(â¦)/$value`) registered the IDs found in the payload as children of
   the reading team's flow. A team that shapes its own payload as `{"Id":"<foreign attachment ID>"}` could then
   download another team's attachment, persisted message or trace payload by that ID. IDs are now recorded only from
   SAP's lists (attachments, message store entries, runs, steps), never from a payload. Found by the cpictl gateway
@@ -774,7 +780,7 @@ Studio's backend if it uses `pkg/scope`.
 From two agent-test handoffs ("next token reductions" and "how results get to the agent"). MCP only: the CLI's
 `--json` output and the Go API are unchanged.
 
-**Measured** on the demo mock tenant (tokens ≈ characters / 3.6, the text a model reads):
+**Measured** on the demo mock tenant (tokens â characters / 3.6, the text a model reads):
 
 | Call | 0.34.1 | Now |
 |---|---|---|
@@ -852,9 +858,9 @@ Fixes from the agent test of 0.34.0 (feedback by a Claude Code agent on the mock
 - **Lean results:**
   - message log rows have `packageId` again, and a shorter `detail` note;
   - `get_trace_tree` writes the error text once (`firstFailure`) and puts each hop's link kind on its node
-    instead of a separate `hops` list (−30%);
+    instead of a separate `hops` list (â30%);
   - `get_message_log` with steps refers to the failed step instead of repeating it, and the step errors to the
-    message's `errorText` (−24%);
+    message's `errorText` (â24%);
   - `detail: "full"` returns the former shape for all of them.
 - **`help`:** a tool's input schema only when the client does not list the tool yet; the index shows the first
   sentence of each skill's description; the tool count includes `help`.
@@ -875,16 +881,16 @@ Fixes from the agent test of 0.34.0 (feedback by a Claude Code agent on the mock
 
 ## 0.34.0
 
-**Fewer tokens for agents (MCP).** Measured against the mock tenant (`--mode full`, ≈3.6 bytes per token):
+**Fewer tokens for agents (MCP).** Measured against the mock tenant (`--mode full`, â3.6 bytes per token):
 
 | What | Before | After |
 |---|---|---|
-| `help` without topic | ≈17,000 tok | ≈2,300 tok |
-| `list_message_logs`, 50 rows | ≈5,200 tok | ≈2,600 tok |
-| Tool list + instructions per turn, default (clients other than Claude Code) | ≈28,400 tok | ≈3,400 tok |
-| Tool list + instructions per turn, every tool (`--all-tools`, Claude Code) | ≈28,400 tok | ≈26,000 tok |
-| Start with `--dynamic-toolsets` | ≈3,700 tok | ≈1,200 tok |
-| A 40 KB payload | ≈11,000 tok | ≈4,500 tok inline, or ≈60 tok with `save_to` |
+| `help` without topic | â17,000 tok | â2,300 tok |
+| `list_message_logs`, 50 rows | â5,200 tok | â2,600 tok |
+| Tool list + instructions per turn, default (clients other than Claude Code) | â28,400 tok | â3,400 tok |
+| Tool list + instructions per turn, every tool (`--all-tools`, Claude Code) | â28,400 tok | â26,000 tok |
+| Start with `--dynamic-toolsets` | â3,700 tok | â1,200 tok |
+| A 40 KB payload | â11,000 tok | â4,500 tok inline, or â60 tok with `save_to` |
 
 - **`help` is an index:** without a topic it returns the tools per toolset, the workflows, the skills and the
   topics. The former full overview is split into topics: `server`, `tools`, `toolsets`, `workflows`, `skills`,
@@ -902,8 +908,8 @@ Fixes from the agent test of 0.34.0 (feedback by a Claude Code agent on the mock
 - **Dynamic toolsets:** the instructions start with the general part and the toolsets enabled at the start.
   `enable_toolset` returns the instructions of the toolsets it enables.
 - **Tools on demand by default:** `cpictl mcp` lists 11 core tools (help, doctor, the toolset tools, packages,
-  artifacts, runtime status, message summary and logs, one log, trace tree): ≈3,400 tokens per turn instead of
-  ≈26,000. The agent enables the other toolsets with `enable_toolset`, which lists their tools
+  artifacts, runtime status, message summary and logs, one log, trace tree): â3,400 tokens per turn instead of
+  â26,000. The agent enables the other toolsets with `enable_toolset`, which lists their tools
   (`tools/list_changed`) and returns their instructions. Tools that change the tenant come only that way, together
   with the build and test instructions.
   - **Claude Code** gets every tool, as before: it loads tool schemas on demand itself, and a short list only added
@@ -958,7 +964,7 @@ Fixes from the agent test of 0.34.0 (feedback by a Claude Code agent on the mock
 - **`cpictl profile show`** (secrets only as where they are kept) and **`cpictl profile remove --confirm`** (file,
   keychain secrets, gateway sign-in).
 - **Existing profiles keep working unchanged.** To move a profile's secrets into the keychain:
-  `cpictl profile add <name> --service-key … --force`.
+  `cpictl profile add <name> --service-key â¦ --force`.
 - **Dependency:** `golang.org/x/term` (hidden input) is now a direct dependency; it was already in the build
   through `golang.org/x/crypto`.
 
@@ -1055,8 +1061,8 @@ Fixes from the agent test of 0.34.0 (feedback by a Claude Code agent on the mock
   named `<partner>.<parameter>`. Others are hidden and refused, with a message that says how to name them.
   **Who is affected:** scopes with `test` whose stub rules are not named that way. Without a scope nothing
   changes; the docs and the cpi-test skill now use the naming everywhere.
-- **`secret-scan` / `secretscan.Text` finds HTTP authorization values in text** (#47): `Authorization: Bearer …`,
-  `"authorization": "Bearer …"`, `authorization=Basic …` and `<Authorization>…</Authorization>`, in binary Partner
+- **`secret-scan` / `secretscan.Text` finds HTTP authorization values in text** (#47): `Authorization: Bearer â¦`,
+  `"authorization": "Bearer â¦"`, `authorization=Basic â¦` and `<Authorization>â¦</Authorization>`, in binary Partner
   Directory parameters and files. Basic only when it decodes to `user:password`; same fingerprint as
   `secretscan.Value` for the same value.
 
@@ -1082,7 +1088,7 @@ Fixes from the agent test of 0.34.0 (feedback by a Claude Code agent on the mock
     `invalid_grant`. Token requests use cpictl's HTTP client with its timeout, so a hung token
     endpoint cannot hang `cpictl mcp`. The Entra app registration is documented.
 - **Gateway refusals are reported as such** (#40): a request the cpictl gateway refuses reads
-  "refused by the cpictl gateway: …" (it no longer says "the tenant says") and exits with code 9
+  "refused by the cpictl gateway: â¦" (it no longer says "the tenant says") and exits with code 9
   (scope), not 3 (authentication). `tenant-settings` / MCP `get_tenant_settings` fail when no part
   could be read instead of answering ok with three warnings. **Go:** `ops.GetTenantSettings` now
   returns `(*TenantSettingsResult, error)`; `httpclnt.IsGatewayRefusal(err)` tells a gateway
@@ -1124,7 +1130,7 @@ the lists cpictl reads are refused. cpictl's own commands and MCP tools work as 
   versions that are not plain IDs. cpictl itself never sends these; under a scope they could address another
   package than the one checked.
 - **Fixed: under a scope, message contents were reachable through a message's own path** (for example
-  `MessageProcessingLogs('…')/Attachments('…')/$value`), checked only as `read`. Below a message and a runtime
+  `MessageProcessingLogs('â¦')/Attachments('â¦')/$value`), checked only as `read`. Below a message and a runtime
   artifact only the lists cpictl reads are allowed now, and every path naming `$value` or `TraceMessages` needs
   `download`.
 - `pkg/scope`: `Guard.Check` decides a request like `Before` and reports what it touches (`Access`) and whether the
@@ -1240,7 +1246,7 @@ the lists cpictl reads are refused. cpictl's own commands and MCP tools work as 
   - **Payload redaction** (`--redact-payloads`) covers the replacements.
   - **With `--toolset`, the instructions are only those of the toolsets** (about half the size).
   - **The example configurations for Codex, Cursor, OpenCode and Gemini CLI use `--toolset`**:
-    `build,test` for development, `inspect,monitor` read-only. That's about 12–17k tokens instead
+    `build,test` for development, `inspect,monitor` read-only. That's about 12â17k tokens instead
     of about 28k on every prompt. Claude Code loads tool definitions on demand itself.
   - Skills, the reviewer agent and the docs use the new forms.
 - **Windows:**
@@ -1336,7 +1342,7 @@ the lists cpictl reads are refused. cpictl's own commands and MCP tools work as 
   - **New: `--deploy-timeout` / `deploy.timeout` / `configure.deployTimeout` / `orchestrator.deployTimeout`
     / `CPICTL_DEPLOY_TIMEOUT`** (default 10m): how long to wait for all deployments of the run together.
     `--max-check-limit` / `maxCheckLimit` and `--deploy-retries` / `deployRetries` are deprecated. When set
-    without a timeout, the timeout is checks × interval (the same total as before).
+    without a timeout, the timeout is checks Ã interval (the same total as before).
   - Logs show state changes and a closing summary (`finished in 2m13s: 40 deployed, 1 failed`)
     instead of every check.
   - `undeploy` and `delete` read the status from the list too.
@@ -1461,7 +1467,7 @@ Security hardening (from a security review of the codebase):
   (`... | Source element is not assigned | Target element is not assigned`). The mock answers with
   the texts the tenant returned ([#22](https://github.com/cpars-innovation/cpicli/issues/22)).
 - `delete artifact` without `--type` (MCP `delete_artifact` without `artifact_type`) no longer takes
-  a value mapping for a message mapping: a tenant's `MessageMappingDesigntimeArtifacts(Id=…)`
+  a value mapping for a message mapping: a tenant's `MessageMappingDesigntimeArtifacts(Id=â¦)`
   answers for an artifact of any type, so that type is tried last; asking for a message mapping
   that is another type is refused. The mock answers the same way.
 
@@ -1783,7 +1789,7 @@ Security hardening (from a security review of the codebase):
   (and `snapshot.Options.Progress`).
 
 - `orchestrator --plan` (and `ops.PlanOrchestration`) no longer fills the update counters and
-  artifact statuses (`packagesUpdated`, `artifactsChanged`, `successfulArtifactUpdates`, …): a plan
+  artifact statuses (`packagesUpdated`, `artifactsChanged`, `successfulArtifactUpdates`, â¦): a plan
   writes nothing, its outcome is in `plan[]`. Failures still count.
 - `matrix`: every row has `cells`, the tiers in promotion order (also tiers without the artifact,
   `present: false`); `tiers` stays as the map. `compare`: every item has `differences`, all
@@ -1795,7 +1801,7 @@ Security hardening (from a security review of the codebase):
   elements without a shape or line are listed as undrawn. New command
   `cpictl iflow diagram <path> --output json`.
 
-- MCP instructions per toolset: `help {"topic": "instructions", "toolsets": ["build", …]}`
+- MCP instructions per toolset: `help {"topic": "instructions", "toolsets": ["build", â¦]}`
   returns the server instructions for those toolsets only (the general part, mode and loop policy,
   plus the sections of their tools); without `toolsets` the active ones (after `--mode`, `--tools`,
   `--toolset`; with `--dynamic-toolsets` the enabled ones). The instructions are now built from
@@ -1819,13 +1825,13 @@ Security hardening (from a security review of the codebase):
 
 - Cancellation and injectable HTTP client for Go callers: `exe.WithContext(ctx)` returns a copy
   of an executer whose requests (and retry waits) end with ctx and that shares the session (CSRF
-  token, cookies, OAuth token). `httpclnt.NewWithOptions(httpclnt.Options{…, HTTPClient})` and
+  token, cookies, OAuth token). `httpclnt.NewWithOptions(httpclnt.Options{â¦, HTTPClient})` and
   `cpi.ServiceDetails.HTTPClient` set the client (transport, proxy, timeout). The OAuth token
   request had no timeout; it now uses the client's (default 30 s). `pkg/ops` functions that take
   a context cancel their tenant calls with it, and the CLI's requests end on Ctrl+C.
 
 - Typed errors for Go callers: `ops.ErrorCategory(err)` and `ops.ExitCode(err)` with exported
-  constants (`ops.CategoryUsage`, …, `ops.ExitUsage`, …); the usage, partial and failed errors
+  constants (`ops.CategoryUsage`, â¦, `ops.ExitUsage`, â¦); the usage, partial and failed errors
   implement `ExitCode() int`, so `errors.As` with an `ExitCode` interface works everywhere.
 - The CLI's JSON envelope has `errorCategory` (as MCP tool results) and `schemaVersion` (1).
 - `doctor`: every check has `category` (`auth` or `tenant_http` when it is not ok) and
@@ -2052,8 +2058,8 @@ users, delete artifact/package, external logging and archiving switches.
   `standardLoopCharacteristics` / `loopCondition`) as steps; lint reported them as unconnected and
   `lint --fix` removed them, breaking routers and loops. Only direct children of a process are
   steps now.
-- `hardcoded-secret` no longer reports parameters that name a credential or key (`…_REF`,
-  `…_ALIAS`, `…_NAME`, `…CREDENTIAL`, `…_ID`) when the value is an identifier.
+- `hardcoded-secret` no longer reports parameters that name a credential or key (`â¦_REF`,
+  `â¦_ALIAS`, `â¦_NAME`, `â¦CREDENTIAL`, `â¦_ID`) when the value is an identifier.
 
 - Fix: `update artifact` (and everything reading `MANIFEST.MF`) failed with "EOF" on a manifest
   exactly as a tenant exports it (no closing blank line), e.g. a flow from `iflow copy --from`.
@@ -2321,7 +2327,7 @@ users, delete artifact/package, external logging and archiving switches.
 
 ## 0.2.4
 
-- Every command logs the time it took at the end (`⏱ snapshot finished in 4m12s`, JSON log field
+- Every command logs the time it took at the end (`â± snapshot finished in 4m12s`, JSON log field
   `durationMs`); the `--output json` envelope has a new field `durationMs`.
 - `snapshot`: `--parallel` (default now 8) limits the artifacts downloaded at the same time across
   all packages instead of the packages: the artifacts of a large package are downloaded in

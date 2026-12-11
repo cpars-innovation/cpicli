@@ -55,7 +55,11 @@ func sha(b []byte) string {
 // is lost above 1 MiB, and the store survives a restart of the server.
 func TestPayloadStoredByReference(t *testing.T) {
 	root := t.TempDir()
-	for _, size := range []int{40_000, 2_400_000, 20_000_000} {
+	sizes := []int{40_000, 2_400_000, 20_000_000} // the last above MaxRequestBytes
+	if raceEnabled {
+		sizes = sizes[:2] // about 28 s under the race detector
+	}
+	for _, size := range sizes {
 		body := []byte(strings.Repeat("<a>x</a>", size/8))
 		sends := 0
 		srv := payloadServer(t, root, body, &sends)

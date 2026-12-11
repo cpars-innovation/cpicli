@@ -101,7 +101,7 @@ type Fetcher struct {
 	mu       sync.Mutex
 	idx      *index
 	built    []skills.Extra
-	verified map[string]stamp // cached copies already checked, by path
+	verified sync.Map // path -> stamp: cached copies already checked
 	failedAt time.Time
 	noToken  bool
 
@@ -345,10 +345,7 @@ func (f *Fetcher) refresh(ctx context.Context, dir string, origin *url.URL, now 
 				return err
 			}
 			if st, err := os.Lstat(p); err == nil {
-				if f.verified == nil {
-					f.verified = map[string]stamp{}
-				}
-				f.verified[p] = stamp{size: st.Size(), mod: st.ModTime()}
+				f.verified.Store(p, stamp{size: st.Size(), mod: st.ModTime()})
 			}
 		}
 	}
@@ -409,6 +406,9 @@ func checkPath(p string) error {
 	if !utf8.ValidString(p) || strings.IndexFunc(p, unicode.IsControl) >= 0 {
 		return errors.New("control characters or invalid UTF-8")
 	}
+	if strings.IndexFunc(p, invisible) >= 0 {
+		return errors.New("invisible characters (format characters or spaces other than U+0020)")
+	}
 	if !norm.NFC.IsNormalString(p) {
 		// a decomposed (NFD) "ä" and a composed one are different paths
 		// that look the same
@@ -422,9 +422,19 @@ func checkPath(p string) error {
 	return nil
 }
 
-// fold is the form in which two paths count as the same: lower case, NFC
-// (as the cpictl gateway folds them).
-func fold(p string) string { return norm.NFC.String(strings.ToLower(p)) }
+// fold is the form in which two paths count as the same: each rune
+// folded through upper to lower case (so that s and ſ, σ and ς, i and ı
+// meet), then NFC; the cpictl gateway folds the same way.
+func fold(p string) string {
+	return norm.NFC.String(strings.Map(func(r rune) rune { return unicode.ToLower(unicode.ToUpper(r)) }, p))
+}
+
+// invisible reports a format character or a separator other than the
+// plain space (U+200B, U+00A0, U+2028, ...): paths with them look like
+// other paths.
+func invisible(r rune) bool {
+	return r != ' ' && (unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Z, r))
+}
 
 func verify(data []byte, fl file) error {
 	if int64(len(data)) != fl.Size {
@@ -459,11 +469,15 @@ func (f *Fetcher) build(dir string) {
 			if !ok {
 				return nil, fmt.Errorf("skill %s has no file %q", e.Name, p)
 			}
-			data, _, err := graphfetch.ReadRegular(f.blob(dir, fl.Digest))
+			bp := f.blob(dir, fl.Digest)
+			data, _, err := graphfetch.ReadRegular(bp)
 			if err != nil {
 				return nil, fmt.Errorf("skill %s, %s: the cached copy cannot be read: %w", e.Name, p, err)
 			}
 			if err := verify(data, fl); err != nil {
+				// damaged: gone, so that the next refresh fetches it again
+				_ = os.Remove(bp)
+				f.verified.Delete(bp)
 				return nil, fmt.Errorf("skill %s, %s: the cached copy %w", e.Name, p, err)
 			}
 			return data, nil
@@ -571,7 +585,7 @@ func (f *Fetcher) have(dir string, fl file) bool {
 	// modification time) is not hashed again on every refresh; serving
 	// a file still checks its digest
 	if st, err := os.Lstat(p); err == nil && st.Mode().IsRegular() {
-		if v, ok := f.verified[p]; ok && v.size == st.Size() && v.mod.Equal(st.ModTime()) {
+		if v, ok := f.verified.Load(p); ok && v.(stamp).size == st.Size() && v.(stamp).mod.Equal(st.ModTime()) {
 			return true
 		}
 	}
@@ -581,13 +595,10 @@ func (f *Fetcher) have(dir string, fl file) bool {
 	}
 	if verify(data, fl) != nil {
 		_ = os.Remove(p)
-		delete(f.verified, p)
+		f.verified.Delete(p)
 		return false
 	}
-	if f.verified == nil {
-		f.verified = map[string]stamp{}
-	}
-	f.verified[p] = stamp{size: st.Size(), mod: st.ModTime()}
+	f.verified.Store(p, stamp{size: st.Size(), mod: st.ModTime()})
 	return true
 }
 
