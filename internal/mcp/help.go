@@ -87,6 +87,8 @@ var workflows = []Workflow{
 		Tools: []string{"message_summary", "list_runtime_artifacts", "find_messages_by_header", "get_message_log", "get_message_content", "get_trace_tree", "list_jms_messages", "retry_jms_messages", "list_log_files", "list_integration_connections"}, Docs: "monitoring.md"},
 	{Task: "Change parameters or Partner Directory values",
 		Tools: []string{"get_parameters", "set_parameters", "config_diff", "pd_dependencies", "pd_diff", "pd_deploy"}, Docs: "partner-directory.md"},
+	{Task: "Stress-test a requirement, plan or decision in rounds of questions, each with a recommended answer", Skill: "grilling",
+		Tools: []string{"graph_search", "graph_neighbors"}, Docs: "plugin.md"},
 }
 
 // toolsetsFor returns every toolset with the tools of it that are

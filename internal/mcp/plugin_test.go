@@ -71,7 +71,7 @@ func TestPluginManifests(t *testing.T) {
 	frontmatter := regexp.MustCompile(`(?s)^---\n(.*?)\n---\n`)
 	skills, err := filepath.Glob(filepath.Join(pluginDir, "skills", "*", "SKILL.md"))
 	require.NoError(t, err)
-	assert.Len(t, skills, 7)
+	assert.Len(t, skills, 8)
 	agents, err := filepath.Glob(filepath.Join(pluginDir, "agents", "*.md"))
 	require.NoError(t, err)
 	for _, f := range append(skills, agents...) {

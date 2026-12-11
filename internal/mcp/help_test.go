@@ -37,7 +37,7 @@ func TestHelpTool(t *testing.T) {
 	server := ov["server"].(map[string]any)
 	assert.Equal(t, "discover", server["mode"])
 	assert.NotZero(t, server["disabledTools"])
-	assert.Len(t, ov["skills"], 7)
+	assert.Len(t, ov["skills"], 8)
 	assert.Contains(t, ov["toolsets"].(map[string]any)["inspect"], "graph_neighbors")
 	var newFlow string
 	for _, w := range ov["workflows"].([]any) {

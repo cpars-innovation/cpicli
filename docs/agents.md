@@ -5,7 +5,7 @@ The Claude Code plugin ([plugin.md](plugin.md)) has three parts. Two of them wor
 | Part | Claude Code | Other agents |
 |------|-------------|--------------|
 | MCP server `cpictl mcp` (the tools) | part of the plugin | any MCP client: configure it as below |
-| Skills `cpi-discover`, `cpi-plan`, `cpi-build`, `cpi-test`, `cpi-review` | part of the plugin | `SKILL.md` folders: copy them with `scripts/install-skills.sh` |
+| Skills `cpi-discover`, `cpi-plan`, `cpi-build`, `cpi-test`, `cpi-review`, `cpi-improve`, `cpi-operate`, `grilling` | part of the plugin | `SKILL.md` folders: copy them with `scripts/install-skills.sh` |
 | Read-only reviewer agent `cpi-reviewer` | part of the plugin | not installed; `cpi-review` then does the review itself with read tools only |
 
 The tenant conventions (`.cpi/` in the content repository) are the same for every agent, so a

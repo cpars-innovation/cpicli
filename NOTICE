@@ -21,3 +21,7 @@
    (https://github.com/engswee/flashpipe), Copyright 2021-2025 Eng Swee Yeoh,
    licensed under the Apache License, Version 2.0. The original files have been
    modified; see the git history for details.
+
+   The skill plugin/skills/grilling is by Matt Pocock, Copyright (c) 2026 Matt
+   Pocock, licensed under the MIT License (plugin/skills/grilling/LICENSE). Its
+   front matter has an inputs list and its text a line naming them.

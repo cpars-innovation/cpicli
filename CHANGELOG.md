@@ -3,6 +3,13 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- Skill `grilling` (MIT, by Matt Pocock): stress-test a requirement, plan or decision in rounds of numbered
+  questions, each with a recommended answer, until nothing is left assumed. Served like the other skills (`cpictl
+  skills install`, the MCP Skills extension, `help`). Note that `cpictl skills install` replaces a `grilling`
+  folder you already have.
+
 ## 0.45.1
 
 Verified by the cpictl gateway's independent verifier before the tag.
