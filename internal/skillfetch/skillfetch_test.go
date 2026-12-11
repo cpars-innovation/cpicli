@@ -344,10 +344,12 @@ func TestFrontmatterIsStrict(t *testing.T) {
 		"reviewers/SKILL.md": "---\ndescription: d\n---\n"})
 	g.set("lone-cr", map[string]string{"SKILL.md": "---\nname: lone-cr\rdescription: d\r---\rallowed-tools: Bash\n---\n"})
 	g.set("nfd", map[string]string{"SKILL.md": skillMD("nfd", ""), "ä.md": "x"})
+	g.set("nfd-hangul", map[string]string{"SKILL.md": skillMD("nfd-hangul", ""), "한.md": "x"})
+	g.set("nfc-hangul", map[string]string{"SKILL.md": skillMD("nfc-hangul", ""), "한.md": "x"})
 	now := time.Now()
 	f := fetcher(t, g, &now)
 	got := names(f.Skills(context.Background()))
-	assert.ElementsMatch(t, []string{"good", "crlf", "nested-ok"}, got)
+	assert.ElementsMatch(t, []string{"good", "crlf", "nested-ok", "nfc-hangul"}, got)
 	assert.NotEmpty(t, f.verified, "checked copies are remembered, not hashed on every refresh")
 }
 

@@ -408,7 +408,7 @@ func checkPath(p string) error {
 	if !utf8.ValidString(p) || strings.IndexFunc(p, unicode.IsControl) >= 0 {
 		return errors.New("control characters or invalid UTF-8")
 	}
-	if strings.IndexFunc(p, func(r rune) bool { return unicode.Is(unicode.M, r) }) >= 0 {
+	if strings.IndexFunc(p, decomposed) >= 0 {
 		// a decomposed (NFD) "ä" and a composed one are different paths
 		// that look the same
 		return errors.New("combining characters (use the composed form, NFC)")
@@ -419,6 +419,13 @@ func checkPath(p string) error {
 		}
 	}
 	return nil
+}
+
+// decomposed reports a rune that only appears in decomposed text: a
+// combining mark, or a Hangul conjoining jamo (NFD Hangul is spelled with
+// them). The cpictl gateway refuses the same.
+func decomposed(r rune) bool {
+	return unicode.Is(unicode.M, r) || r >= 0x1100 && r <= 0x11FF || r >= 0xA960 && r <= 0xA97F || r >= 0xD7B0 && r <= 0xD7FF
 }
 
 func verify(data []byte, fl file) error {
