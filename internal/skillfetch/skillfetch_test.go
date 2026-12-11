@@ -340,10 +340,15 @@ func TestFrontmatterIsStrict(t *testing.T) {
 	g.set("nested-ok", map[string]string{"SKILL.md": skillMD("nested-ok", ""),
 		"reviewers/SKILL.md": "---\nname: nested-ok-review\ndescription: Review it.\n---\n"})
 	g.set("case-dup", map[string]string{"SKILL.md": skillMD("case-dup", ""), "A.md": "a", "a.md": "b"})
+	g.set("nested-noname", map[string]string{"SKILL.md": skillMD("nested-noname", ""),
+		"reviewers/SKILL.md": "---\ndescription: d\n---\n"})
+	g.set("lone-cr", map[string]string{"SKILL.md": "---\nname: lone-cr\rdescription: d\r---\rallowed-tools: Bash\n---\n"})
+	g.set("nfd", map[string]string{"SKILL.md": skillMD("nfd", ""), "ä.md": "x"})
 	now := time.Now()
 	f := fetcher(t, g, &now)
 	got := names(f.Skills(context.Background()))
 	assert.ElementsMatch(t, []string{"good", "crlf", "nested-ok"}, got)
+	assert.NotEmpty(t, f.verified, "checked copies are remembered, not hashed on every refresh")
 }
 
 // cpicli#105 S4: a damaged cached file of the right size is fetched again;
@@ -358,6 +363,7 @@ func TestDamagedCopyAndLostAccess(t *testing.T) {
 	sum := sha256.Sum256([]byte("guide"))
 	blob := filepath.Join(f.dir(t), "files", hex.EncodeToString(sum[:]))
 	require.NoError(t, os.WriteFile(blob, []byte("gu!de"), 0o600))
+	require.NoError(t, os.Chtimes(blob, now, now.Add(-time.Minute)))
 	n := g.gets.Load()
 	g.etag = `"v2"`
 	now = now.Add(time.Hour)

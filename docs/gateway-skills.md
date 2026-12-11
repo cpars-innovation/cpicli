@@ -84,12 +84,12 @@ A skill that breaks one is left out with a warning (a list entry), or fails the 
 |------|------|
 | `name` | `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters, unique in the list, equal to the `name` in its `SKILL.md` |
 | `files` | 1 to 512 entries, each path once (also ignoring case: `A.md` and `a.md` are refused), `SKILL.md` among them; at most 16 MiB per skill, 64 MiB for all skills |
-| `path` | relative, `/`-separated, at most 512 bytes; no empty, `.` or `..` segment, no leading `/`, no `\`, no `:`, no control characters |
+| `path` | relative, `/`-separated, at most 512 bytes; no empty, `.` or `..` segment, no leading `/`, no `\`, no `:`, no control characters, no combining characters (Unicode category M: use the composed form, NFC) |
 | `digest`, `size` | `sha256:` and 64 lowercase hex of the raw bytes; the byte count |
-| front matter syntax | The first line is exactly `---`; the front matter ends at the next line that is exactly `---` (trailing spaces, tabs or a CR allowed); no line in between starts with `---` or `...` (a line like `---foo: 1` ends it for some parsers and not for others). LF or CRLF. No BOM. A YAML mapping with string keys, without anchors, aliases, merge keys, explicit tags (`!!str`, `!custom`) or duplicate keys |
+| front matter syntax | The first line is exactly `---`; the front matter ends at the next line that is exactly `---` (trailing spaces, tabs or a CR allowed); no line in between starts with `---` or `...` (a line like `---foo: 1` ends it for some parsers and not for others). LF or CRLF. No BOM. A YAML mapping with string keys, without anchors, aliases, merge keys, explicit tags (`!!str`, `!custom`) or duplicate keys, nor a CR that does not end a line, nor a second YAML document. The non-specific tag `!` (`version: ! 1`) reads like no tag and cannot be refused |
 | front matter keys | **only** (exact, case-sensitive) `name`, `description`, `license`, `compatibility`, `metadata`, `version`, `disable-model-invocation`, `user-invocable`, `argument-hint`, `inputs`. Anything else refuses the skill: `allowed-tools` (a gateway skill never pre-approves tools), `hooks`, `model`, other spellings. Each value at most 8 KiB (as JSON). Passed on to clients as data in `frontmatter` |
 | `name`, `description` | `name` equal to the listed name; `description` 1 to 1024 characters (Unicode code points) of UTF-8 without control characters |
-| nested `SKILL.md` | every file named `SKILL.md` (any case) in the skill, e.g. `reviewers/SKILL.md`, follows the same syntax and key rules (its `name` need not match), since a client may load it as a skill |
+| nested `SKILL.md` | every file named `SKILL.md` (any case) in the skill, e.g. `reviewers/SKILL.md`, follows the same syntax and key rules and has a valid `name` (it need not equal the listed name), since a client may load it as a skill |
 | a downloaded file | exactly `size` bytes with that digest; otherwise the refresh fails and the last good list stays |
 
 ## For the gateway (handoff)

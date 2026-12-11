@@ -3,6 +3,7 @@ package skills
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -16,8 +17,12 @@ import (
 // parsers and not for others; "..." ends a YAML document). It must be a
 // mapping with string keys, without anchors, aliases, merge keys or
 // explicit tags (each parser expands those its own way). A BOM is refused
-// (the first line is then not "---"). LF and CRLF are both fine. These are
-// the cpictl gateway's rules too.
+// (the first line is then not "---"), as is a CR that does not end a line
+// (it ends a line for YAML, so a second document could hide behind it).
+// LF and CRLF are both fine. These are the cpictl gateway's rules too.
+//
+// The non-specific tag "!" ("version: ! 1") reads exactly like no tag in
+// yaml.v3, so it cannot be told apart and is accepted (on both sides).
 func ParseFrontmatter(doc []byte) (map[string]any, error) {
 	lines := strings.Split(string(doc), "\n")
 	if strings.TrimSuffix(lines[0], "\r") != "---" {
@@ -37,12 +42,23 @@ func ParseFrontmatter(doc []byte) (map[string]any, error) {
 		return nil, errors.New(`no end of the front matter (a line "---")`)
 	}
 	body := make([]string, 0, end-1)
-	for _, l := range lines[1:end] {
-		body = append(body, strings.TrimSuffix(l, "\r"))
+	for i, l := range lines[1:end] {
+		l = strings.TrimSuffix(l, "\r")
+		if strings.Contains(l, "\r") {
+			return nil, fmt.Errorf("front matter line %d has a CR that does not end the line", i+2)
+		}
+		body = append(body, l)
 	}
 	var node yaml.Node
-	if err := yaml.Unmarshal([]byte(strings.Join(body, "\n")), &node); err != nil {
+	dec := yaml.NewDecoder(strings.NewReader(strings.Join(body, "\n")))
+	if err := dec.Decode(&node); errors.Is(err, io.EOF) {
+		return nil, errors.New("front matter must be a YAML mapping")
+	} else if err != nil {
 		return nil, fmt.Errorf("front matter is not YAML: %w", err)
+	}
+	var more yaml.Node
+	if err := dec.Decode(&more); !errors.Is(err, io.EOF) {
+		return nil, errors.New("front matter must be one YAML document only")
 	}
 	if len(node.Content) != 1 || node.Content[0].Kind != yaml.MappingNode {
 		return nil, errors.New("front matter must be a YAML mapping")

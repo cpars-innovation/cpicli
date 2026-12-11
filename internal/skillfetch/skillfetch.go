@@ -100,6 +100,7 @@ type Fetcher struct {
 	mu       sync.Mutex
 	idx      *index
 	built    []skills.Extra
+	verified map[string]stamp // cached copies already checked, by path
 	failedAt time.Time
 	noToken  bool
 
@@ -338,8 +339,15 @@ func (f *Fetcher) refresh(ctx context.Context, dir string, origin *url.URL, now 
 			if err := verify(data, fl); err != nil {
 				return fmt.Errorf("skill %s, %s: %w", e.Name, fl.Path, err)
 			}
-			if err := graphfetch.WriteFile(f.blob(dir, fl.Digest), data); err != nil {
+			p := f.blob(dir, fl.Digest)
+			if err := graphfetch.WriteFile(p, data); err != nil {
 				return err
+			}
+			if st, err := os.Lstat(p); err == nil {
+				if f.verified == nil {
+					f.verified = map[string]stamp{}
+				}
+				f.verified[p] = stamp{size: st.Size(), mod: st.ModTime()}
 			}
 		}
 	}
@@ -399,6 +407,11 @@ func checkPath(p string) error {
 	}
 	if !utf8.ValidString(p) || strings.IndexFunc(p, unicode.IsControl) >= 0 {
 		return errors.New("control characters or invalid UTF-8")
+	}
+	if strings.IndexFunc(p, func(r rune) bool { return unicode.Is(unicode.M, r) }) >= 0 {
+		// a decomposed (NFD) "ä" and a composed one are different paths
+		// that look the same
+		return errors.New("combining characters (use the composed form, NFC)")
 	}
 	for _, seg := range strings.Split(p, "/") {
 		if seg == "" || seg == "." || seg == ".." {
@@ -517,12 +530,14 @@ func checkFrontmatter(doc []byte, name string) (string, error) {
 			return "", fmt.Errorf("front matter %s is larger than %d KiB", k, maxValueBytes>>10)
 		}
 	}
+	// every SKILL.md, nested ones too, has a valid name; the top one's is
+	// the listed name
 	got, _ := fm["name"].(string)
+	if !reName.MatchString(got) || len(got) > 64 {
+		return "", fmt.Errorf("name %q is not a skill name", got)
+	}
 	if name != "" && got != name {
 		return "", fmt.Errorf("name %q does not match the listed name %s", got, name)
-	}
-	if got != "" && (!reName.MatchString(got) || len(got) > 64) {
-		return "", fmt.Errorf("name %q is not a skill name", got)
 	}
 	description, _ := fm["description"].(string)
 	if description == "" || utf8.RuneCountInString(description) > 1024 || !utf8.ValidString(description) || strings.IndexFunc(description, unicode.IsControl) >= 0 {
@@ -547,15 +562,34 @@ func (f *Fetcher) complete(dir string, idx *index) bool {
 // and digest. A damaged copy is removed, so it is fetched again.
 func (f *Fetcher) have(dir string, fl file) bool {
 	p := f.blob(dir, fl.Digest)
-	data, _, err := graphfetch.ReadRegular(p)
+	// a copy checked before and not changed since (same size and
+	// modification time) is not hashed again on every refresh; serving
+	// a file still checks its digest
+	if st, err := os.Lstat(p); err == nil && st.Mode().IsRegular() {
+		if v, ok := f.verified[p]; ok && v.size == st.Size() && v.mod.Equal(st.ModTime()) {
+			return true
+		}
+	}
+	data, st, err := graphfetch.ReadRegular(p)
 	if err != nil {
 		return false
 	}
 	if verify(data, fl) != nil {
 		_ = os.Remove(p)
+		delete(f.verified, p)
 		return false
 	}
+	if f.verified == nil {
+		f.verified = map[string]stamp{}
+	}
+	f.verified[p] = stamp{size: st.Size(), mod: st.ModTime()}
 	return true
+}
+
+// stamp is what a verified cached copy looked like.
+type stamp struct {
+	size int64
+	mod  time.Time
 }
 
 func (f *Fetcher) blob(dir, digest string) string {
