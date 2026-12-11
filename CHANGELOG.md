@@ -6,8 +6,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 ## Unreleased
 
 - Gateway skills: a damaged cached file is removed when it is read and fetched again; file paths with invisible
-  characters (U+200B, U+00A0, U+2028, ...) are refused; duplicate paths are found across all case pairs (`s`/`ſ`,
-  `σ`/`ς`).
+  characters (U+200B, U+00A0, U+2028, variation selectors, other default-ignorable ones) are refused; duplicate
+  paths are found across all case pairs (`s`/`ſ`, `σ`/`ς`).
 
 ## 0.46.0
 

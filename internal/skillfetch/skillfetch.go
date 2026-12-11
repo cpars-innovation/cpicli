@@ -407,7 +407,7 @@ func checkPath(p string) error {
 		return errors.New("control characters or invalid UTF-8")
 	}
 	if strings.IndexFunc(p, invisible) >= 0 {
-		return errors.New("invisible characters (format characters or spaces other than U+0020)")
+		return errors.New("invisible characters (format characters, spaces other than U+0020, variation selectors, other default-ignorable characters)")
 	}
 	if !norm.NFC.IsNormalString(p) {
 		// a decomposed (NFD) "ä" and a composed one are different paths
@@ -429,11 +429,13 @@ func fold(p string) string {
 	return norm.NFC.String(strings.Map(func(r rune) rune { return unicode.ToLower(unicode.ToUpper(r)) }, p))
 }
 
-// invisible reports a format character or a separator other than the
-// plain space (U+200B, U+00A0, U+2028, ...): paths with them look like
-// other paths.
+// invisible reports a format character, a separator other than the
+// plain space (U+200B, U+00A0, U+2028, ...) or another default-ignorable
+// character (U+034F, variation selectors, Hangul fillers): paths with them
+// look like other paths.
 func invisible(r rune) bool {
-	return r != ' ' && (unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Z, r))
+	return r != ' ' && (unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Z, r) ||
+		unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) || unicode.Is(unicode.Variation_Selector, r))
 }
 
 func verify(data []byte, fl file) error {

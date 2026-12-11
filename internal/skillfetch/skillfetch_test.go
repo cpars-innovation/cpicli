@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -347,7 +348,11 @@ func TestFrontmatterIsStrict(t *testing.T) {
 	g.set("nfd-hangul", map[string]string{"SKILL.md": skillMD("nfd-hangul", ""), "한.md": "x"})
 	g.set("nfc-hangul", map[string]string{"SKILL.md": skillMD("nfc-hangul", ""), "한.md": "x"})
 	g.set("nfc-other", map[string]string{"SKILL.md": skillMD("nfc-other", ""),
-		"हिंदी.md": "x", "กิ.md": "x", "❤️.md": "x", "̈.md": "x"})
+		"हिंदी.md": "x", "กิ.md": "x", "❤.md": "x", "̈.md": "x"})
+	for i, r := range []rune{0x034F, 0xFE0F, 0xE0100, 0x180B, 0x115F, 0x1160, 0x3164, 0xFFA0, 0x17B4} {
+		n := fmt.Sprintf("ignorable-%d", i)
+		g.set(n, map[string]string{"SKILL.md": skillMD(n, ""), "a" + string(r) + "b.md": "x"})
+	}
 	g.set("singleton", map[string]string{"SKILL.md": skillMD("singleton", ""), "豈.md": "x"})
 	g.set("fold-s", map[string]string{"SKILL.md": skillMD("fold-s", ""), "s.md": "a", "ſ.md": "b"})
 	g.set("fold-sigma", map[string]string{"SKILL.md": skillMD("fold-sigma", ""), "σ.md": "a", "ς.md": "b"})
