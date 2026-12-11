@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.46.0
+
+Verified by the cpictl gateway's independent verifier before the tag.
 
 - `cpictl mcp` also serves the skills of the cpictl gateway, next to its own: the gateway adds a customer's skills
   without a copy in every repository. They are fetched with your gateway login from the gateway's own origin only
