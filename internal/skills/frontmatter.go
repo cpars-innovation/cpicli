@@ -12,10 +12,12 @@ import (
 // that every client reads the same keys from it: the first line is
 // exactly "---", the front matter ends at the next line that is exactly
 // "---" (trailing spaces, tabs or a CR allowed), and no line in between
-// starts with "---" (a line such as "---foo: 1" ends it for some parsers
-// and not for others). It must be a mapping without anchors, aliases or
-// merge keys (each parser expands those its own way). LF and CRLF are
-// both fine.
+// starts with "---" or "..." (a line such as "---foo: 1" ends it for some
+// parsers and not for others; "..." ends a YAML document). It must be a
+// mapping with string keys, without anchors, aliases, merge keys or
+// explicit tags (each parser expands those its own way). A BOM is refused
+// (the first line is then not "---"). LF and CRLF are both fine. These are
+// the cpictl gateway's rules too.
 func ParseFrontmatter(doc []byte) (map[string]any, error) {
 	lines := strings.Split(string(doc), "\n")
 	if strings.TrimSuffix(lines[0], "\r") != "---" {
@@ -27,8 +29,8 @@ func ParseFrontmatter(doc []byte) (map[string]any, error) {
 			end = i
 			break
 		}
-		if strings.HasPrefix(lines[i], "---") {
-			return nil, fmt.Errorf(`front matter line %d starts with "---" but is not the end line`, i+1)
+		if strings.HasPrefix(lines[i], "---") || strings.HasPrefix(lines[i], "...") {
+			return nil, fmt.Errorf(`front matter line %d starts with "---" or "..." but is not the end line`, i+1)
 		}
 	}
 	if end < 0 {
@@ -58,15 +60,23 @@ func ParseFrontmatter(doc []byte) (map[string]any, error) {
 // fence is a line without trailing spaces, tabs and CR.
 func fence(line string) string { return strings.TrimRight(line, " \t\r") }
 
-// plain refuses anchors, aliases and merge keys anywhere in the tree.
+// plain refuses anchors, aliases, explicit tags, merge keys and keys
+// that are not strings anywhere in the tree.
 func plain(n *yaml.Node) error {
 	if n.Anchor != "" || n.Kind == yaml.AliasNode {
 		return errors.New("front matter may not use YAML anchors or aliases")
 	}
+	if n.Style&yaml.TaggedStyle != 0 {
+		return errors.New("front matter may not use explicit YAML tags")
+	}
 	if n.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == "<<" || n.Content[i].Tag == "!!merge" {
+			k := n.Content[i]
+			if k.Value == "<<" || k.Tag == "!!merge" {
 				return errors.New("front matter may not use YAML merge keys")
+			}
+			if k.Kind != yaml.ScalarNode || k.Tag != "!!str" {
+				return fmt.Errorf("front matter key %q is not a string", k.Value)
 			}
 		}
 	}

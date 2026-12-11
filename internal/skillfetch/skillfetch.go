@@ -525,8 +525,8 @@ func checkFrontmatter(doc []byte, name string) (string, error) {
 		return "", fmt.Errorf("name %q is not a skill name", got)
 	}
 	description, _ := fm["description"].(string)
-	if description == "" || len(description) > 1024 || !utf8.ValidString(description) || strings.IndexFunc(description, unicode.IsControl) >= 0 {
-		return "", errors.New("description must be 1 to 1024 bytes of text without control characters")
+	if description == "" || utf8.RuneCountInString(description) > 1024 || !utf8.ValidString(description) || strings.IndexFunc(description, unicode.IsControl) >= 0 {
+		return "", errors.New("description must be 1 to 1024 characters of text without control characters")
 	}
 	return description, nil
 }

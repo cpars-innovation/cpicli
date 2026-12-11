@@ -24,6 +24,12 @@ func TestParseFrontmatter(t *testing.T) {
 		"---\na: &x 1\nb: *x\n---\n":                       "anchors",
 		"---\nbase: {x: 1}\nm:\n  <<: {y: 2}\n---\n":       "merge",
 		"---\nname: a\nname: b\n---\n":                     "already defined",
+		"---\nname: a\n...\nallowed-tools: x\n---\n":       `starts with "---" or "..."`,
+		"\xef\xbb\xbf---\nname: a\n---\n":                  "first line",
+		"---\nname: !!str a\n---\n":                        "explicit YAML tags",
+		"---\nm: !custom {x: 1}\n---\n":                    "explicit YAML tags",
+		"---\n1: a\n---\n":                                 "not a string",
+		"---\n? [a]\n: b\n---\n":                           "not a string",
 	} {
 		_, err := ParseFrontmatter([]byte(doc))
 		assert.ErrorContains(t, err, want, "%q", doc)
