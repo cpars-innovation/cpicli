@@ -45,6 +45,7 @@ import (
 	"github.com/cpars-innovation/cpicli/internal/graphfetch"
 	"github.com/cpars-innovation/cpicli/internal/skills"
 	"github.com/rs/zerolog/log"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Limits: per skill those of the MCP Skills extension; the gateway
@@ -369,10 +370,10 @@ func checkEntry(e entry) error {
 		if err := checkPath(fl.Path); err != nil {
 			return fmt.Errorf("file %q: %w", fl.Path, err)
 		}
-		if paths[strings.ToLower(fl.Path)] {
+		if paths[fold(fl.Path)] {
 			return fmt.Errorf("file %s listed twice", fl.Path)
 		}
-		paths[strings.ToLower(fl.Path)] = true
+		paths[fold(fl.Path)] = true
 		if !reDigest.MatchString(fl.Digest) {
 			return fmt.Errorf("file %s: digest must be sha256:<64 lowercase hex>", fl.Path)
 		}
@@ -408,10 +409,10 @@ func checkPath(p string) error {
 	if !utf8.ValidString(p) || strings.IndexFunc(p, unicode.IsControl) >= 0 {
 		return errors.New("control characters or invalid UTF-8")
 	}
-	if strings.IndexFunc(p, decomposed) >= 0 {
+	if !norm.NFC.IsNormalString(p) {
 		// a decomposed (NFD) "ä" and a composed one are different paths
 		// that look the same
-		return errors.New("combining characters (use the composed form, NFC)")
+		return errors.New("not in Unicode normal form C (NFC)")
 	}
 	for _, seg := range strings.Split(p, "/") {
 		if seg == "" || seg == "." || seg == ".." {
@@ -421,12 +422,9 @@ func checkPath(p string) error {
 	return nil
 }
 
-// decomposed reports a rune that only appears in decomposed text: a
-// combining mark, or a Hangul conjoining jamo (NFD Hangul is spelled with
-// them). The cpictl gateway refuses the same.
-func decomposed(r rune) bool {
-	return unicode.Is(unicode.M, r) || r >= 0x1100 && r <= 0x11FF || r >= 0xA960 && r <= 0xA97F || r >= 0xD7B0 && r <= 0xD7FF
-}
+// fold is the form in which two paths count as the same: lower case, NFC
+// (as the cpictl gateway folds them).
+func fold(p string) string { return norm.NFC.String(strings.ToLower(p)) }
 
 func verify(data []byte, fl file) error {
 	if int64(len(data)) != fl.Size {
