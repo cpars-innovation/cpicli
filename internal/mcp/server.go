@@ -20,6 +20,7 @@ import (
 
 	"github.com/cpars-innovation/cpicli/internal/exitcode"
 	"github.com/cpars-innovation/cpicli/internal/output"
+	"github.com/cpars-innovation/cpicli/internal/skills"
 	"github.com/cpars-innovation/cpicli/internal/stats"
 	"github.com/rs/zerolog/log"
 )
@@ -61,6 +62,9 @@ type Server struct {
 	// Root is the server root: resources list and read the loop journals
 	// under it (.cpi/loops); empty: no loop resources.
 	Root string
+	// Skills are the skills served (Skills extension, resources); nil: the
+	// built-in ones only.
+	Skills *skills.Catalog
 
 	// Content is the store of payloads (nil: <Root>/.cpi/cache/content).
 	Content     *ContentStore
@@ -236,9 +240,9 @@ func (s *Server) dispatch(ctx context.Context, line []byte, wg *sync.WaitGroup) 
 	case "tools/list":
 		s.reply(req.ID, map[string]any{"tools": s.listedTools()}, nil)
 	case "resources/list":
-		s.reply(req.ID, map[string]any{"resources": s.listResources()}, nil)
+		s.reply(req.ID, map[string]any{"resources": s.listResources(ctx)}, nil)
 	case "resources/read":
-		result, rpcErr := s.readResource(req.Params)
+		result, rpcErr := s.readResource(ctx, req.Params)
 		s.reply(req.ID, result, rpcErr)
 	case "tools/call":
 		s.startCall(ctx, req, false, wg, nil)

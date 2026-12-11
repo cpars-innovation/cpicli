@@ -2750,6 +2750,7 @@ CPICTL_* environment variables.
       --disable-tools strings               Do not offer these tools (names or patterns); wins over --tools
       --dynamic-toolsets[=true|false]       List only help, doctor, list_toolsets and enable_toolset at the start; the agent enables the toolsets it needs (the client must support tools/list_changed). --toolset then names the toolsets enabled at the start. The listing is not an access limit: tools the server offers can be called before their toolset is enabled; limit access with --mode, --tools, --read-only or an access scope
       --full-results[=true|false]           Return results as the CLI prints them: no lean fields, empty values and columns (payloads are still stored and shown by reference)
+      --gateway-skills[=true|false]         With a gateway (--gateway): also serve the skills the gateway offers you, next to cpictl's own (a skill of cpictl wins on a name clash). Fetched with your gateway login, checked against their digests and cached; refreshed in the background after --skills-max-age (default true)
       --graph stringArray                   Also read this graph (repeatable, read-only): a file (e.g. a shared catalogue of every team's content), or an https:// URL on the cpictl gateway (--gateway), fetched with your gateway login and cached (--graph-max-age); a file may be outside --root. The graph tools search and connect the local graph and these, the local graph winning for the nodes it has; each node says which graph it came from
       --graph-max-age duration              Refresh a --graph URL when a graph tool runs after this long (a conditional request; no restart needed) (default 15m0s)
       --loop-max-deploys int                Highest max_deploys loop_start accepts (0: no cap); also lowers the default
@@ -2772,6 +2773,7 @@ CPICTL_* environment variables.
       --runtime-password string             Password for Basic Auth on runtime endpoints
       --runtime-userid string               User ID for Basic Auth on runtime endpoints
       --send-payloads[=true|false]          Send message bodies and error texts to the client (masked by the value masker): turns --redact-payloads off
+      --skills-max-age duration             Ask the gateway for its skills again after this long (a conditional request; no restart needed) (default 15m0s)
       --structured-content[=true|false]     Also send each result as structuredContent, in the verbose envelope (for SDK clients that read it)
       --tools strings                       Offer only these tools (names or patterns such as list_*)
       --toolset strings                     Offer only the tools of these tasks: build, improve, inspect, monitor, partner-directory, promote, security, test (combined with --tools; the mode still applies)

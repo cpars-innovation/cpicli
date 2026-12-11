@@ -101,13 +101,13 @@ func (s *Server) dispatchModern(ctx context.Context, req request, isNotification
 		}
 		s.reply(req.ID, s.complete(map[string]any{"tools": summarized(s.offered(s.modernAllTools()))}, ttl, "private"), nil)
 	case "resources/list":
-		s.reply(req.ID, s.complete(map[string]any{"resources": s.listResourcesModern()}, 0, "private"), nil)
+		s.reply(req.ID, s.complete(map[string]any{"resources": s.listResourcesModern(ctx)}, 0, "private"), nil)
 	case "resources/read":
 		var p struct {
 			URI string `json:"uri"`
 		}
 		_ = json.Unmarshal(req.Params, &p)
-		result, rpcErr := s.readResource(req.Params)
+		result, rpcErr := s.readResource(ctx, req.Params)
 		if rpcErr != nil {
 			if rpcErr.Code == codeResourceNotFound {
 				rpcErr.Code = codeInvalidParams // the modern code of an unknown resource
@@ -117,37 +117,43 @@ func (s *Server) dispatchModern(ctx context.Context, req request, isNotification
 		}
 		ttl, scope := 0, "private"
 		if strings.HasPrefix(p.URI, skillScheme) {
-			ttl, scope = ttlStatic, "public"
+			ttl, scope = s.skillCaching(strings.HasPrefix(p.URI, skillScheme+gatewayPrefix))
 		}
 		s.reply(req.ID, s.complete(result.(map[string]any), ttl, scope), nil)
 	case "skills/list":
 		list := []skillEntry{}
-		for _, sk := range skills.List() {
-			e, err := skillEntryOf(sk)
+		gateway := false
+		for _, sk := range s.Skills.List(ctx) {
+			e, err := s.skillEntryOf(ctx, sk)
 			if err != nil {
+				if sk.Source != "" {
+					continue // a gateway skill that cannot be read now is left out
+				}
 				s.reply(req.ID, nil, &rpcError{Code: codeInternalError, Message: err.Error()})
 				return
 			}
+			gateway = gateway || sk.Source != ""
 			list = append(list, e)
 		}
-		s.reply(req.ID, s.complete(map[string]any{"skills": list}, ttlStatic, "public"), nil)
+		ttl, scope := s.skillCaching(gateway || s.Skills.HasExtra())
+		s.reply(req.ID, s.complete(map[string]any{"skills": list}, ttl, scope), nil)
 	case "skills/get":
 		var p struct {
 			URI string `json:"uri"`
 		}
 		_ = json.Unmarshal(req.Params, &p)
-		name, file, ok := parseSkillURI(p.URI)
-		sk, found := skills.Find(name)
-		if !ok || !found || file != "SKILL.md" {
-			s.reply(req.ID, nil, &rpcError{Code: codeInvalidParams, Message: "unknown skill: " + p.URI})
+		sk, file, ok := s.skillOfURI(ctx, p.URI)
+		if !ok || file != "SKILL.md" {
+			s.reply(req.ID, nil, &rpcError{Code: codeInvalidParams, Message: "No skill is served at " + p.URI})
 			return
 		}
-		e, err := skillEntryOf(sk)
+		e, err := s.skillEntryOf(ctx, sk)
 		if err != nil {
 			s.reply(req.ID, nil, &rpcError{Code: codeInternalError, Message: err.Error()})
 			return
 		}
-		s.reply(req.ID, s.complete(map[string]any{"skill": e}, ttlStatic, "public"), nil)
+		ttl, scope := s.skillCaching(sk.Source != "")
+		s.reply(req.ID, s.complete(map[string]any{"skill": e}, ttl, scope), nil)
 	case "tools/call":
 		var p struct {
 			Name string `json:"name"`
@@ -201,20 +207,54 @@ func (s *Server) modernInstructions() string {
 }
 
 // Skills extension: each skill is a directory under skill://<name>/ with its
-// SKILL.md at skill://<name>/SKILL.md.
-const skillScheme = "skill://"
+// SKILL.md at skill://<name>/SKILL.md; a skill of the cpictl gateway is
+// under skill://gateway/<name>/ (the spec allows a prefix before the name).
+const (
+	skillScheme   = "skill://"
+	gatewayPrefix = "gateway/"
+)
 
-func skillURI(name, file string) string { return skillScheme + name + "/" + file }
+func skillURI(sk skills.Skill, file string) string {
+	if sk.Source == skills.SourceGateway {
+		return skillScheme + gatewayPrefix + sk.Name + "/" + file
+	}
+	return skillScheme + sk.Name + "/" + file
+}
 
-// parseSkillURI splits skill://<name>/<file>; file may name a reference
-// file in a subfolder.
-func parseSkillURI(uri string) (name, file string, ok bool) {
+// parseSkillURI splits skill://[gateway/]<name>/<file>; file may name a
+// reference file in a subfolder.
+func parseSkillURI(uri string) (name, file string, gateway, ok bool) {
 	rest, ok := strings.CutPrefix(uri, skillScheme)
 	if !ok {
-		return "", "", false
+		return "", "", false, false
 	}
+	rest, gateway = strings.CutPrefix(rest, gatewayPrefix)
 	name, file, ok = strings.Cut(rest, "/")
-	return name, file, ok && name != "" && file != ""
+	return name, file, gateway, ok && name != "" && file != ""
+}
+
+// skillOfURI returns the skill a skill:// URI names, with the file: a
+// gateway skill only under the gateway prefix, a built-in one only without.
+func (s *Server) skillOfURI(ctx context.Context, uri string) (skills.Skill, string, bool) {
+	name, file, gateway, ok := parseSkillURI(uri)
+	if !ok {
+		return skills.Skill{}, "", false
+	}
+	sk, found := s.Skills.Find(ctx, name)
+	if !found || (sk.Source == skills.SourceGateway) != gateway || !slices.Contains(sk.Files, file) {
+		return skills.Skill{}, "", false
+	}
+	return sk, file, true
+}
+
+// skillCaching: the built-in skills are part of the binary and the same
+// for everyone; the gateway's depend on the user and change without a
+// release.
+func (s *Server) skillCaching(gateway bool) (int, string) {
+	if gateway {
+		return ttlConfig, "private"
+	}
+	return ttlStatic, "public"
 }
 
 type skillFile struct {
@@ -231,15 +271,15 @@ type skillEntry struct {
 
 // skillEntryOf describes a skill: its frontmatter and every file with the
 // digest and size of the bytes resources/read returns.
-func skillEntryOf(sk skills.Skill) (skillEntry, error) {
-	e := skillEntry{URI: skillURI(sk.Name, "SKILL.md"), Resources: []skillFile{}}
+func (s *Server) skillEntryOf(ctx context.Context, sk skills.Skill) (skillEntry, error) {
+	e := skillEntry{URI: skillURI(sk, "SKILL.md"), Resources: []skillFile{}}
 	for _, f := range sk.Files {
-		data, err := skills.Served(sk.Name, f)
+		data, err := s.Skills.Served(ctx, sk.Name, f)
 		if err != nil {
 			return e, err
 		}
 		sum := sha256.Sum256(data)
-		e.Resources = append(e.Resources, skillFile{URI: skillURI(sk.Name, f), Digest: "sha256:" + hex.EncodeToString(sum[:]), Size: len(data)})
+		e.Resources = append(e.Resources, skillFile{URI: skillURI(sk, f), Digest: "sha256:" + hex.EncodeToString(sum[:]), Size: len(data)})
 		if f == "SKILL.md" {
 			if e.Frontmatter, err = frontmatterOf(data); err != nil {
 				return e, err
@@ -270,16 +310,16 @@ var errNoFrontmatter = errors.New("SKILL.md has no frontmatter")
 
 // listResourcesModern lists the server's resources with the skills under
 // skill:// (the extension's scheme) instead of cpictl://skills/.
-func (s *Server) listResourcesModern() []Resource {
+func (s *Server) listResourcesModern(ctx context.Context) []Resource {
 	res := []Resource{}
-	for _, r := range s.listResources() {
+	for _, r := range s.listResources(ctx) {
 		if !strings.HasPrefix(r.URI, skillsResource) {
 			res = append(res, r)
 		}
 	}
-	for _, sk := range skills.List() {
+	for _, sk := range s.Skills.List(ctx) {
 		for _, f := range sk.Files {
-			r := Resource{URI: skillURI(sk.Name, f), Name: sk.Name + "/" + f, MIMEType: mimeType(f)}
+			r := Resource{URI: skillURI(sk, f), Name: sk.Name + "/" + f, MIMEType: mimeType(f)}
 			if f == "SKILL.md" {
 				r.Name, r.Title, r.Description = sk.Name, "Skill "+sk.Name, sk.Description
 			}

@@ -241,70 +241,15 @@ func loopback(host string) bool {
 // get fetches the graph; a nil body with no error is a 304. headers limits
 // the wait for the response headers only: a large graph may take up to
 // requestTimeout to download.
-func (f *Fetcher) get(ctx context.Context, u *url.URL, etag string, headers time.Duration) (_ string, _ []byte, err error) {
-	ctx, cancelAll := context.WithTimeoutCause(ctx, requestTimeout,
-		fmt.Errorf("no complete answer within %s", requestTimeout))
-	defer cancelAll()
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	defer func() {
-		if err != nil && ctx.Err() != nil {
-			err = context.Cause(ctx)
-		}
-	}()
-	var timer *time.Timer
-	if headers < requestTimeout {
-		timer = time.AfterFunc(headers, func() { cancel(fmt.Errorf("no answer within %s", headers)) })
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return "", nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	if etag != "" {
-		req.Header.Set("If-None-Match", etag)
-	}
-	if f.Token != nil {
-		tok, err := f.Token(ctx)
-		if err != nil {
-			return "", nil, fmt.Errorf("gateway token: %w", err)
-		}
-		if tok != "" {
-			req.Header.Set("Authorization", "Bearer "+tok)
-		}
-	}
-	client := f.Client
-	if client == nil {
-		client = &http.Client{}
-	}
-	// a redirect could lead the token elsewhere: never follow one
-	c := *client
-	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := c.Do(req)
-	if timer != nil {
-		timer.Stop() // the headers are in: the body has the rest of requestTimeout
-	}
-	if err != nil {
-		return "", nil, err
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusNotModified && etag != "":
-		return etag, nil, nil
-	case resp.StatusCode != http.StatusOK:
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return "", nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
+func (f *Fetcher) get(ctx context.Context, u *url.URL, etag string, headers time.Duration) (string, []byte, error) {
 	limit := f.MaxBytes
 	if limit <= 0 {
 		limit = DefaultMaxBytes
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err != nil {
-		return "", nil, err
-	}
-	if int64(len(body)) > limit {
-		return "", nil, fmt.Errorf("larger than %d bytes", limit)
+	newTag, body, err := Get(ctx, Request{URL: u, ETag: etag, Headers: headers, Limit: limit, Token: f.Token,
+		Client: f.Client, Accept: "application/json"})
+	if err != nil || body == nil {
+		return newTag, body, err
 	}
 	var g ops.Graph
 	if err := json.Unmarshal(body, &g); err != nil {
@@ -313,7 +258,7 @@ func (f *Fetcher) get(ctx context.Context, u *url.URL, etag string, headers time
 	if g.Nodes == nil && g.Edges == nil {
 		return "", nil, errors.New("not a graph: no nodes")
 	}
-	return resp.Header.Get("ETag"), body, nil
+	return newTag, body, nil
 }
 
 func (f *Fetcher) lock(key string) *sync.Mutex {
@@ -337,25 +282,10 @@ func (f *Fetcher) cacheDir() (string, error) {
 		}
 		dir = filepath.Join(base, "cpictl", "graphs")
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
 	// the copies decide what the graph tools show: a folder others can
 	// write, or a link to one, is not trusted
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return "", err
-	}
-	if !info.IsDir() {
-		return "", fmt.Errorf("graph cache %s is not a folder (a symbolic link?)", dir)
-	}
-	if ownedByOther(info) {
-		return "", fmt.Errorf("graph cache %s belongs to another user", dir)
-	}
-	if info.Mode().Perm()&0o022 != 0 {
-		if err := os.Chmod(dir, 0o700); err != nil {
-			return "", fmt.Errorf("graph cache %s is writable by others: %w", dir, err)
-		}
+	if err := PrivateDir(dir); err != nil {
+		return "", fmt.Errorf("graph %w", err)
 	}
 	return dir, nil
 }

@@ -50,6 +50,8 @@ type HelpInfo struct {
 	// Listed reports whether a tool is in the client's tool list now (nil:
 	// unknown): help then leaves out its input schema, which the client has.
 	Listed func(name string) bool
+	// Skills are the skills help describes (nil: the built-in ones).
+	Skills *skills.Catalog
 }
 
 // Workflow is a task with the skill and tools for it.
@@ -175,7 +177,7 @@ func HelpTool(info HelpInfo) Tool {
 	}
 	// index is help without topic: what an agent needs to pick a tool, skill
 	// or topic, in a few hundred tokens; the details are topics
-	index := func() map[string]any {
+	index := func(ctx context.Context) map[string]any {
 		srv := map[string]any{"mode": mode, "readOnly": readOnly(), "tools": len(info.Tools) + 1, "scope": info.Scope != nil} // + help
 		if len(info.Removed) > 0 {
 			srv["disabledTools"] = len(info.Removed)
@@ -201,7 +203,7 @@ func HelpTool(info HelpInfo) Tool {
 			flows = append(flows, line)
 		}
 		sk := map[string]string{}
-		for _, s := range skills.List() {
+		for _, s := range info.Skills.List(ctx) {
 			sk[s.Name] = firstSentence(s.Description)
 		}
 		return map[string]any{"server": srv, "toolsets": sets, "workflows": flows, "skills": sk,
@@ -230,7 +232,7 @@ func HelpTool(info HelpInfo) Tool {
 			topic := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(a.Topic), "cpictl "))
 			switch topic {
 			case "":
-				return index(), nil
+				return index(ctx), nil
 			case "server":
 				return map[string]any{"server": server()}, nil
 			case "tools":
@@ -240,7 +242,7 @@ func HelpTool(info HelpInfo) Tool {
 			case "workflows":
 				return map[string]any{"workflows": workflowsFor(available)}, nil
 			case "skills":
-				return map[string]any{"skills": skills.List()}, nil
+				return map[string]any{"skills": info.Skills.List(ctx)}, nil
 			case "agents":
 				return map[string]any{"agents": skills.Agents()}, nil
 			case "cli":
@@ -265,16 +267,16 @@ func HelpTool(info HelpInfo) Tool {
 					"reason": reason + "; ask the user, or use another server"}, nil
 			}
 			if name, file, ok := strings.Cut(topic, "/"); ok {
-				if _, isSkill := skills.Find(name); isSkill {
-					text, err := skills.Read(name, file)
+				if _, isSkill := info.Skills.Find(ctx, name); isSkill {
+					text, err := info.Skills.Read(ctx, name, file)
 					if err != nil {
 						return nil, err
 					}
 					return map[string]any{"skill": name, "file": file, "content": text}, nil
 				}
 			}
-			if s, ok := skills.Find(topic); ok {
-				text, err := skills.Read(s.Name, "")
+			if s, ok := info.Skills.Find(ctx, topic); ok {
+				text, err := info.Skills.Read(ctx, s.Name, "")
 				if err != nil {
 					return nil, err
 				}
@@ -286,7 +288,7 @@ func HelpTool(info HelpInfo) Tool {
 					return c, nil
 				}
 			}
-			return nil, output.Usagef("no tool, skill or command %q%s", topic, suggest(topic, available, info.Commands))
+			return nil, output.Usagef("no tool, skill or command %q%s", topic, suggest(topic, available, info.Commands, info.Skills.Names(ctx)))
 		},
 	}
 }
@@ -345,7 +347,7 @@ func commandSummaries(cmds []CommandInfo) []CommandInfo {
 	return res
 }
 
-func suggest(topic string, tools map[string]Tool, cmds []CommandInfo) string {
+func suggest(topic string, tools map[string]Tool, cmds []CommandInfo, skillNames []string) string {
 	q := strings.ToLower(topic)
 	var hits []string
 	for name := range tools {
@@ -353,7 +355,7 @@ func suggest(topic string, tools map[string]Tool, cmds []CommandInfo) string {
 			hits = append(hits, name)
 		}
 	}
-	for _, s := range skills.Names() {
+	for _, s := range skillNames {
 		if strings.Contains(s, q) {
 			hits = append(hits, s)
 		}

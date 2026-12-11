@@ -203,21 +203,27 @@ func loadGraphs(cmd *cobra.Command) (*ops.Graph, error) {
 // (cpicli#104).
 func graphFetcher(cmd *cobra.Command) *graphfetch.Fetcher {
 	maxAge, _ := cmd.Flags().GetDuration("graph-max-age")
-	var src oauth2.TokenSource
-	var once sync.Once
 	return &graphfetch.Fetcher{
 		Gateway: config.GetString(cmd, "gateway"),
 		MaxAge:  maxAge,
-		Token: func(context.Context) (string, error) {
-			once.Do(func() { src = gatewayTokenSource(cmd) })
-			if src == nil {
-				return os.Getenv(gatewayTokenEnv), nil
-			}
-			tok, err := src.Token()
-			if err != nil {
-				return "", err
-			}
-			return tok.AccessToken, nil
-		},
+		Token:   gatewayToken(cmd),
+	}
+}
+
+// gatewayToken returns the gateway token for requests to the gateway
+// itself (graph URLs, skills): the login, else CPICTL_GATEWAY_TOKEN.
+func gatewayToken(cmd *cobra.Command) func(context.Context) (string, error) {
+	var src oauth2.TokenSource
+	var once sync.Once
+	return func(context.Context) (string, error) {
+		once.Do(func() { src = gatewayTokenSource(cmd) })
+		if src == nil {
+			return os.Getenv(gatewayTokenEnv), nil
+		}
+		tok, err := src.Token()
+		if err != nil {
+			return "", err
+		}
+		return tok.AccessToken, nil
 	}
 }

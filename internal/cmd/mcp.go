@@ -16,6 +16,8 @@ import (
 	"github.com/cpars-innovation/cpicli/internal/logger"
 	"github.com/cpars-innovation/cpicli/internal/mcp"
 	"github.com/cpars-innovation/cpicli/internal/output"
+	"github.com/cpars-innovation/cpicli/internal/skillfetch"
+	"github.com/cpars-innovation/cpicli/internal/skills"
 	"github.com/cpars-innovation/cpicli/pkg/mask"
 	"github.com/cpars-innovation/cpicli/pkg/ops"
 	"github.com/cpars-innovation/cpicli/pkg/scope"
@@ -151,6 +153,8 @@ CPICTL_* environment variables.`,
 			graphs := stringListSetting(cmd, "graph")
 			fetcher := graphFetcher(cmd)
 			fetcher.Resolve(cmd.Context(), graphs) // fetch the URLs at start; warns about those it cannot read
+			skillCatalog, skillFetcher := gatewaySkills(cmd)
+			defer skillFetcher.Stop()
 			exe := tenantExecuter(cmd)
 			levels := mcp.NewLogLevelReverter(exe)
 			all := ledger.Wrap(mcp.Tools(mcp.Config{
@@ -229,7 +233,8 @@ CPICTL_* environment variables.`,
 			var server *mcp.Server
 			help := mcp.HelpInfo{Scope: activeScope, Tools: tools, Removed: removed, Reasons: reasons, Mode: mode, ReadOnly: readOnly,
 				Commands: commandInfos(cmd.Root()), Loop: ledger.Policy, MaskPatterns: maskPatterns, RedactPayloads: redactPayloads,
-				ServerInstructions: mcp.ModeInstructions(mode) + mcp.LoopPolicyInstructions(ledger.Policy), BranchPolicy: branchPolicy}
+				ServerInstructions: mcp.ModeInstructions(mode) + mcp.LoopPolicyInstructions(ledger.Policy), BranchPolicy: branchPolicy,
+				Skills: skillCatalog}
 			if branchPolicy != nil {
 				help.ServerInstructions += branchPolicy.Instructions()
 			}
@@ -268,6 +273,7 @@ CPICTL_* environment variables.`,
 			}
 			server = mcp.NewServer("cpicli", version, instructions, tools)
 			server.Removed, server.Redactor, server.Root = reasons, redactor, root
+			server.Skills = skillCatalog
 			server.FullResults = config.GetBool(cmd, "full-results")
 			server.VerboseResults = config.GetBool(cmd, "verbose-results")
 			server.StructuredContent = config.GetBool(cmd, "structured-content")
@@ -313,6 +319,8 @@ CPICTL_* environment variables.`,
 	c.Flags().Int("loop-max-same-errors", 0, "Highest same_error_limit loop_start accepts (0: no cap); also lowers the default")
 	c.Flags().Int("loop-max-minutes", 0, "Highest wall_clock_minutes loop_start accepts (0: no cap); also lowers the default")
 	c.Flags().StringArray("graph", nil, "Also read this graph (repeatable, read-only): a file (e.g. a shared catalogue of every team's content), or an https:// URL on the cpictl gateway (--gateway), fetched with your gateway login and cached (--graph-max-age); a file may be outside --root. The graph tools search and connect the local graph and these, the local graph winning for the nodes it has; each node says which graph it came from")
+	c.Flags().Bool("gateway-skills", true, "With a gateway (--gateway): also serve the skills the gateway offers you, next to cpictl's own (a skill of cpictl wins on a name clash). Fetched with your gateway login, checked against their digests and cached; refreshed in the background after --skills-max-age")
+	c.Flags().Duration("skills-max-age", skillfetch.DefaultMaxAge, "Ask the gateway for its skills again after this long (a conditional request; no restart needed)")
 	c.Flags().Duration("graph-max-age", graphfetch.DefaultMaxAge, "Refresh a --graph URL when a graph tool runs after this long (a conditional request; no restart needed)")
 	c.Flags().StringArray("mask-pattern", nil, "Also mask the values of names (headers, properties, attributes, parameters) matching this regular expression (case-insensitive; repeatable)")
 	c.Flags().Bool("redact-payloads", true, "Withhold message bodies (test message responses, attachments, message store entries, trace payloads, data store entries, variables) and message error texts, and mask business keys (default on; see --send-payloads)")
@@ -391,4 +399,20 @@ func loadMaskConfig(file string) (mask.Config, *mask.Masker, error) {
 		return c, nil, output.Usagef("--mask-config %s: %v", file, err)
 	}
 	return c, m, nil
+}
+
+// gatewaySkills returns the skills the MCP server serves: cpictl's own and,
+// with a gateway and --gateway-skills, the gateway's. The cached ones are
+// read at start; the gateway is asked in the background, so a slow
+// gateway never holds the server up.
+func gatewaySkills(cmd *cobra.Command) (*skills.Catalog, *skillfetch.Fetcher) {
+	gw := config.GetString(cmd, "gateway")
+	if gw == "" || !config.GetBool(cmd, "gateway-skills") {
+		return nil, nil
+	}
+	maxAge, _ := cmd.Flags().GetDuration("skills-max-age")
+	f := &skillfetch.Fetcher{Gateway: gw, Token: gatewayToken(cmd), MaxAge: maxAge}
+	f.LoadCached()
+	f.Available()
+	return &skills.Catalog{Extra: func(context.Context) []skills.Extra { return f.Available() }}, f
 }

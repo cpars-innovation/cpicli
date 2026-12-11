@@ -5,6 +5,13 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- `cpictl mcp` also serves the skills of the cpictl gateway, next to its own: the gateway adds a customer's
+  skills without a copy in every repository. They are fetched with your gateway login from the gateway's own origin
+  only (no redirects), every file checked against its digest, cached per user, refreshed in the background
+  (`--skills-max-age`, default 15m) and served from the cache when the gateway is down. MCP `2026-07-28` clients see
+  them under `skill://gateway/<name>/`, older clients through `help` and `cpictl://skills/`. A skill of cpictl wins on
+  a name clash; a gateway skill may not pre-approve tools (`allowed-tools`). `--gateway-skills=false` turns them off.
+  The gateway side (a signed skills bundle) is described in [docs/gateway-skills.md](docs/gateway-skills.md).
 - Skill `grilling` (MIT, by Matt Pocock): stress-test a requirement, plan or decision in rounds of numbered
   questions, each with a recommended answer, until nothing is left assumed. Served like the other skills (`cpictl
   skills install`, the MCP Skills extension, `help`). Note that `cpictl skills install` replaces a `grilling`

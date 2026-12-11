@@ -569,6 +569,11 @@ install the plugin.
 The served `SKILL.md` has no `allowed-tools` line: it names the tools as the Claude Code plugin sees them (as
 `cpictl skills install`). `resources/directory/read` is not offered; the manifest lists every file.
 
+With a gateway (`--gateway`) the server also serves the skills the gateway offers you, under
+`skill://gateway/<name>/SKILL.md` (`cacheScope` `private`, `ttlMs` 300000); a skill of cpictl wins on a name clash.
+They are fetched in the background and cached; `--gateway-skills=false` turns them off. See
+[gateway-skills.md](gateway-skills.md).
+
 ### Progress and cancellation
 
 When `tools/call` carries `_meta.progressToken`, long tools send `notifications/progress`

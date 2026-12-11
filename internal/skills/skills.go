@@ -22,6 +22,9 @@ type Skill struct {
 	Description string `json:"description"`
 	// Files are the skill's files relative to its folder (SKILL.md first).
 	Files []string `json:"files"`
+	// Source is "gateway" for a skill from the cpictl gateway, empty for
+	// the skills cpictl ships.
+	Source string `json:"source,omitempty"`
 }
 
 // Agent is an embedded subagent (Claude Code only).
