@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.50.0
+
+Verified by the cpictl gateway's independent verifier before the tag.
 
 - `cpictl mcp` confines every rewrite of a local file to its `--root`: a linked `.iflw` (or a linked folder) in the
   root that points outside it is reported as an error by `layout_iflow`, `lint_fix` and the other writing tools, and
