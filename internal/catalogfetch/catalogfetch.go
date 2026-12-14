@@ -226,8 +226,18 @@ func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string
 		if bad != "" && !unmarked {
 			log.Warn().Msgf("catalogue cache: drop marker %s, so every copy is fetched again", bad)
 		}
+		// again under the lock alone: another request may have written it
 		gl.Lock()
-		dropped = f.mark(dir)
+		since, unmarked := f.unmarkedSince(dir)
+		d, bad := droppedAt(dir, f.now())
+		switch {
+		case unmarked && f.now().Sub(since) < failBackoff:
+			dropped = f.now()
+		case !unmarked && bad == "":
+			dropped = d
+		default:
+			dropped = f.mark(dir)
+		}
 		gl.Unlock()
 	}
 	now := f.now()
@@ -376,7 +386,9 @@ func (f *Fetcher) mark(dir string) time.Time {
 	raw, _ := json.Marshal(dropMarker{At: now})
 	path := filepath.Join(dir, droppedFile)
 	err := writeMarker(path, raw)
-	if err != nil {
+	if i, lerr := os.Lstat(path); err != nil && lerr == nil && !i.Mode().IsRegular() {
+		// something else in the marker's place (a valid marker stays: on a
+		// full disk, removing it would only lose it)
 		_ = os.RemoveAll(path)
 		err = writeMarker(path, raw)
 	}
@@ -431,7 +443,23 @@ func oldTemp(e fs.DirEntry) bool {
 	return err == nil && time.Since(i.ModTime()) > time.Hour
 }
 
-// sweep removes old temporary files, once per folder and Fetcher.
+// probeDir checks that a file can be written in dir (tests make it fail:
+// as root, a read-only folder does not).
+var probeDir = defaultProbe
+
+func defaultProbe(dir string) error {
+	tmp, err := os.CreateTemp(dir, ".tmp-probe-*")
+	if err != nil {
+		return err
+	}
+	_ = tmp.Close()
+	return os.Remove(tmp.Name())
+}
+
+// sweep removes old temporary files and checks that the folder can be
+// written, once per folder and Fetcher. In a folder that cannot be written
+// a drop cannot be recorded, so no copy is used (another process may have
+// failed to record one): the folder counts as unmarked.
 func (f *Fetcher) sweep(dir string) {
 	f.mu.Lock()
 	if f.swept[dir] {
@@ -448,6 +476,15 @@ func (f *Fetcher) sweep(dir string) {
 		if strings.HasPrefix(e.Name(), ".tmp-") && oldTemp(e) {
 			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
+	}
+	if err := probeDir(dir); err != nil {
+		log.Warn().Err(err).Msg("catalogue cache: the folder cannot be written, so no cached copy is used")
+		f.mu.Lock()
+		if f.unmarked == nil {
+			f.unmarked = map[string]time.Time{}
+		}
+		f.unmarked[dir] = f.now()
+		f.mu.Unlock()
 	}
 }
 

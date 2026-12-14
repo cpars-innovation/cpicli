@@ -698,3 +698,46 @@ func TestDropNotRecorded(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, n, g.gets.Load(), "the cache works again")
 }
+
+// A new process in a cache folder it cannot write (where a drop may not
+// have been recorded) uses no copy: neither fresh nor as a fallback.
+func TestReadOnlyCacheFolder(t *testing.T) {
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	f1 := fetcher(t, g, &now)
+	ctx := context.Background()
+	_, err := f1.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+
+	probeDir = func(string) error { return errors.New("read-only file system") }
+	t.Cleanup(func() { probeDir = defaultProbe })
+	f2 := &Fetcher{Gateway: f1.Gateway, Token: f1.Token, CacheDir: f1.CacheDir, Client: f1.Client, Now: f1.Now}
+	now = now.Add(time.Second)
+	n := g.gets.Load()
+	_, err = f2.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.Equal(t, n+1, g.gets.Load(), "the copy is not used")
+	now = now.Add(time.Second)
+	g.set(func(g *gateway) { g.status = http.StatusBadGateway })
+	f2.failed = nil
+	_, err = f2.Get(ctx, "docs/flows/A.md")
+	assert.Error(t, err, "nor as a fallback")
+}
+
+// On a full disk a valid marker is kept, not removed to make room.
+func TestMarkKeepsAValidMarker(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	f := &Fetcher{Now: func() time.Time { return now }}
+	f.mark(dir)
+	writeMarker = func(string, []byte) error { return errors.New("no space left on device") }
+	t.Cleanup(func() { writeMarker = graphfetch.WriteFile })
+	now = now.Add(time.Minute)
+	f.mark(dir)
+	at, bad := droppedAt(dir, now)
+	assert.Empty(t, bad)
+	assert.Equal(t, now.Add(-time.Minute), at, "the earlier marker stays")
+	_, unmarked := f.unmarkedSince(dir)
+	assert.True(t, unmarked)
+}
