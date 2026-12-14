@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.47.0
+
+Verified by the cpictl gateway's independent verifier before the tag.
 
 - `cpictl catalog get|list` and the MCP tool `catalog_doc` read the cpictl gateway's system catalogue (#106): the
   page of every flow (`docs/flows/<id>.md`: description, triggers, receivers, parameters, scripts, callers and
