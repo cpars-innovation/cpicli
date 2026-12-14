@@ -11,6 +11,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io"
 	"net/http"
 	"os"
@@ -331,7 +332,7 @@ func runXSLTCase(ctx context.Context, c XSLTCase, o XSLTOptions) CaseResult {
 		cr.MessageGuid = guid
 		return finish(xsltOutcome(cr, c, result, errText, failed))
 	}
-	tmp, err := os.MkdirTemp("", "cpictl-xslt-*")
+	tmp, err := atomicfile.MkdirTemp("", "cpictl-xslt-*")
 	if err != nil {
 		return errResult(err)
 	}

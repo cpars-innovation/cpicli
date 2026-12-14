@@ -3,6 +3,7 @@ package cmd
 import (
 	"cmp"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,7 +87,7 @@ func newTransportCheckCommand() *cobra.Command {
 		SilenceUsage: true,
 		Annotations:  map[string]string{annotationOffline: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			work, err := os.MkdirTemp("", "cpictl-transport-*")
+			work, err := atomicfile.MkdirTemp("", "cpictl-transport-*")
 			if err != nil {
 				return err
 			}
@@ -176,7 +177,7 @@ func newTransportCopyCommand() *cobra.Command {
 		SilenceUsage: true,
 		Annotations:  map[string]string{annotationOffline: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			work, err := os.MkdirTemp("", "cpictl-transport-*")
+			work, err := atomicfile.MkdirTemp("", "cpictl-transport-*")
 			if err != nil {
 				return err
 			}

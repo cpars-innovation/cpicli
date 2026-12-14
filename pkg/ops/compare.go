@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io"
 	"os"
 	"os/exec"
@@ -137,7 +138,7 @@ type compareTree struct {
 func Compare(ctx context.Context, a, b CompareSide, o CompareOptions) (*CompareResult, error) {
 	work := o.WorkDir
 	if work == "" {
-		tmp, err := os.MkdirTemp("", "cpictl-compare-*")
+		tmp, err := atomicfile.MkdirTemp("", "cpictl-compare-*")
 		if err != nil {
 			return nil, err
 		}

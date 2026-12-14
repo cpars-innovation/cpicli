@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"regexp"
 	"sort"
@@ -214,7 +215,7 @@ func batchError(failed, total int) error {
 }
 
 func uploadTestTool(exe *httpclnt.HTTPExecuter, id, pkgID string) (*UploadResult, error) {
-	dir, err := os.MkdirTemp("", "cpictl-testtools-*")
+	dir, err := atomicfile.MkdirTemp("", "cpictl-testtools-*")
 	if err != nil {
 		return nil, err
 	}

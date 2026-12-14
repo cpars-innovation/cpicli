@@ -106,9 +106,14 @@ func TestConfine(t *testing.T) {
 	assert.ErrorIs(t, WriteFile(link, []byte("x"), 0o644), ErrOutside)
 	assert.Equal(t, "theirs", read(t, outside), "the outside file is untouched")
 	assert.ErrorIs(t, WriteFile(filepath.Join(root, "up", "new.iflw"), []byte("x"), 0o644), ErrOutside, "a new file through a linked folder")
-	scratch := filepath.Join(base, "cpictl-compare-1", "x.iflw") // cpictl's own scratch folder
-	require.NoError(t, os.MkdirAll(filepath.Dir(scratch), 0o755))
-	require.NoError(t, WriteFile(scratch, []byte("x"), 0o644), "a file requested outside the folder is not its business")
+	assert.ErrorIs(t, WriteFile(filepath.Join(base, "x.iflw"), []byte("x"), 0o644), ErrOutside, "outside the folder")
+	assert.ErrorIs(t, WriteFile(filepath.Join(root, "..", "x.iflw"), []byte("x"), 0o644), ErrOutside, "a path out of the folder (lint.yaml: ../..)")
+	scratch, err := MkdirTemp(base, "cpictl-compare-*")
+	require.NoError(t, err)
+	require.NoError(t, WriteFile(filepath.Join(scratch, "x.iflw"), []byte("x"), 0o644), "cpictl's own scratch folder")
+	other := filepath.Join(base, "cpictl-compare-unregistered")
+	require.NoError(t, os.Mkdir(other, 0o755))
+	assert.ErrorIs(t, WriteFile(filepath.Join(other, "x.iflw"), []byte("x"), 0o644), ErrOutside, "a folder that only looks like one")
 	require.NoError(t, WriteFile(filepath.Join(root, "flow", "alias.iflw"), []byte("new"), 0o644), "a link inside the folder")
 	assert.Equal(t, "new", read(t, inner))
 	require.NoError(t, WriteFile(filepath.Join(root, "flow", "fresh.iflw"), []byte("f"), 0o644))
@@ -132,4 +137,30 @@ func TestNewFileUmask(t *testing.T) {
 	gi, err := os.Stat(got)
 	require.NoError(t, err)
 	assert.Equal(t, wi.Mode().Perm(), gi.Mode().Perm())
+}
+
+// The path is resolved as given: a ".." after a link leaves the link's
+// target, and the file is written (and checked) there.
+func TestDotDotAfterLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need privileges on Windows")
+	}
+	base := t.TempDir()
+	root := filepath.Join(base, "root")
+	sub := filepath.Join(base, "etc", "sub")
+	require.NoError(t, os.MkdirAll(root, 0o755))
+	require.NoError(t, os.MkdirAll(sub, 0o755))
+	require.NoError(t, os.Symlink(sub, filepath.Join(root, "link")))
+	raw := root + string(filepath.Separator) + "link" + string(filepath.Separator) + ".." + string(filepath.Separator) + "x"
+
+	require.NoError(t, Confine(root))
+	t.Cleanup(func() { _ = Confine("") })
+	assert.ErrorIs(t, WriteFile(raw, []byte("x"), 0o644), ErrOutside, "checked where it lands, not as root/x")
+	assert.NoFileExists(t, filepath.Join(base, "etc", "x"))
+	assert.NoFileExists(t, filepath.Join(root, "x"))
+
+	require.NoError(t, Confine(""))
+	require.NoError(t, WriteFile(raw, []byte("x"), 0o644))
+	assert.FileExists(t, filepath.Join(base, "etc", "x"), "written where the system resolves it")
+	assert.NoFileExists(t, filepath.Join(root, "x"))
 }

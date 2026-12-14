@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"github.com/cpars-innovation/cpicli/pkg/iflow"
 	"maps"
 	"os"
@@ -454,4 +455,36 @@ func readTree(t *testing.T, root string) map[string]string {
 		return err
 	}))
 	return out
+}
+
+// The script collection IDs become folder names: one segment each.
+func TestConfigCollectionIDs(t *testing.T) {
+	for _, bad := range []string{
+		"packageCollection: ../../ESCAPED/{package}", "packageCollection: a/{package}", "sharedPackage: ..",
+		"sharedCollection: /etc", `sharedCollection: 'a\b'`,
+	} {
+		p := filepath.Join(t.TempDir(), "lint.yaml")
+		require.NoError(t, os.WriteFile(p, []byte("scriptCollections:\n  "+bad+"\n"), 0o644))
+		_, err := LoadConfig(p)
+		assert.ErrorContains(t, err, "no folders", bad)
+	}
+	p := filepath.Join(t.TempDir(), "lint.yaml")
+	require.NoError(t, os.WriteFile(p, []byte("scriptCollections:\n  packageCollection: '{package}.Scripts'\n  sharedPackage: Shared_1\n"), 0o644))
+	_, err := LoadConfig(p)
+	assert.NoError(t, err)
+}
+
+// Under the confinement of cpictl mcp, a collection ID that leads out of the
+// content tree (a config not read by LoadConfig) writes nothing outside.
+func TestFixConfined(t *testing.T) {
+	root := lintRepo(t)
+	require.NoError(t, atomicfile.Confine(root))
+	t.Cleanup(func() { _ = atomicfile.Confine("") })
+	cfg := DefaultConfig()
+	cfg.ScriptCollections.PackageCollection = "../../ESCAPED/{package}"
+	_, err := Fix(context.Background(), Options{Dir: root, Config: cfg}, FixOptions{})
+	assert.ErrorIs(t, err, atomicfile.ErrOutside)
+	escaped := filepath.Join(filepath.Dir(root), "ESCAPED") // root/P1/../../ESCAPED
+	files, _ := filepath.Glob(filepath.Join(escaped, "*", "*", "*"))
+	assert.Empty(t, files, "nothing written outside")
 }

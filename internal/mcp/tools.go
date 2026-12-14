@@ -1671,7 +1671,7 @@ func toolList(cfg Config, readOnly map[string]any, tenant ops.Tenant, endpoints 
 				if err := decode(raw, &a); err != nil {
 					return nil, err
 				}
-				work, err := os.MkdirTemp("", "cpictl-compare-*")
+				work, err := atomicfile.MkdirTemp("", "cpictl-compare-*")
 				if err != nil {
 					return nil, err
 				}
@@ -1746,7 +1746,7 @@ func toolList(cfg Config, readOnly map[string]any, tenant ops.Tenant, endpoints 
 						if err != nil {
 							return nil, err
 						}
-						work, err := os.MkdirTemp("", "cpictl-transport-*")
+						work, err := atomicfile.MkdirTemp("", "cpictl-transport-*")
 						if err != nil {
 							return nil, err
 						}

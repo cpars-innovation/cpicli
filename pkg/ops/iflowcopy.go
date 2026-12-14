@@ -246,7 +246,7 @@ func renameIFlow(o IFlowCopyOptions, res *IFlowCopyResult) error {
 	// metainfo.prop
 	meta := filepath.Join(dir, "metainfo.prop")
 	if data, err := os.ReadFile(meta); err == nil || o.Description != "" {
-		if err := os.WriteFile(meta, setProperties(data, map[string]string{"description": o.Description}, false), 0o644); err != nil {
+		if err := atomicfile.WriteFile(meta, setProperties(data, map[string]string{"description": o.Description}, false), 0o644); err != nil {
 			return err
 		}
 		if o.Description == "" {

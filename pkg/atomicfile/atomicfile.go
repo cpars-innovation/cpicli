@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -25,32 +26,52 @@ func IsTemp(name string) bool {
 	return strings.HasPrefix(name, ".") && strings.Contains(name, TempInfix)
 }
 
-// confinedRoot is the folder of Confine, as given (absolute) and with its
-// links resolved.
-type confinedRoot struct{ abs, resolved string }
+var (
+	confined  atomic.Pointer[string] // the folder of Confine, links resolved
+	scratchMu sync.Mutex
+	scratch   []string // cpictl's own temporary folders, links resolved
+)
 
-var confined atomic.Pointer[confinedRoot]
-
-// Confine keeps writes inside root from leaving it: a file requested inside
-// root whose target (links followed; for a new file, its folder) resolves
-// outside it is refused. cpictl mcp serves one folder, and a link in it
-// must not lead a write outside. Files requested outside root (cpictl's own
-// scratch folders) are not affected. An empty root lifts it.
+// Confine keeps every write in root: a file whose target (links followed,
+// for a new file its folder) resolves outside root, or outside a scratch
+// folder of MkdirTemp, is refused. cpictl mcp serves one folder, and
+// neither a link in it nor a path from its configuration may lead a write
+// outside. An empty root lifts it.
 func Confine(root string) error {
 	if root == "" {
 		confined.Store(nil)
 		return nil
 	}
-	abs, err := filepath.Abs(root)
+	resolved, err := resolveDir(root)
 	if err != nil {
 		return err
 	}
-	c := &confinedRoot{abs: abs, resolved: abs}
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		c.resolved = resolved
-	}
-	confined.Store(c)
+	confined.Store(&resolved)
 	return nil
+}
+
+// MkdirTemp is os.MkdirTemp for cpictl's own scratch folders (downloads,
+// the tenant side of compare): writes in them are allowed under Confine.
+func MkdirTemp(dir, pattern string) (string, error) {
+	name, err := os.MkdirTemp(dir, pattern)
+	if err != nil {
+		return "", err
+	}
+	if resolved, err := resolveDir(name); err == nil {
+		scratchMu.Lock()
+		scratch = append(scratch, resolved)
+		scratchMu.Unlock()
+	}
+	return name, nil
+}
+
+// resolveDir is dir absolute, with its links resolved.
+func resolveDir(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
 }
 
 // within reports whether p is root or below it.
@@ -59,9 +80,8 @@ func within(root, p string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
-// ErrOutside is a write inside the confined folder whose file resolves
-// outside it.
-var ErrOutside = errors.New("leads outside the folder writes are confined to")
+// ErrOutside is a write whose file resolves outside the confined folder.
+var ErrOutside = errors.New("outside the folder writes are confined to")
 
 // WriteFile writes data to path through a temporary file in the same
 // folder, synced and renamed over it.
@@ -73,16 +93,13 @@ var ErrOutside = errors.New("leads outside the folder writes are confined to")
 //     new file gets perm less the umask.
 //   - A file with more than one hard link, and on Windows a file another
 //     program holds open, is written in place, as os.WriteFile does.
-//   - Under Confine, a file inside the folder that resolves outside it is
-//     refused.
+//   - The path is resolved as given (a ".." after a link leaves the
+//     link's target), and the file is written where it resolves.
+//   - Under Confine, a file that resolves outside the folder is refused.
 func WriteFile(path string, data []byte, perm fs.FileMode) error {
-	target := path
-	if li, err := os.Lstat(path); err == nil && li.Mode()&fs.ModeSymlink != 0 {
-		resolved, err := filepath.EvalSymlinks(path)
-		if err != nil {
-			return &fs.PathError{Op: "write", Path: path, Err: fmt.Errorf("a link to nothing: %w", err)}
-		}
-		target = resolved
+	target, err := resolve(path)
+	if err != nil {
+		return err
 	}
 	if err := inside(path, target); err != nil {
 		return err
@@ -151,31 +168,46 @@ func createTemp(target string, perm fs.FileMode) (*os.File, error) {
 	return nil, &fs.PathError{Op: "createtemp", Path: target, Err: fs.ErrExist}
 }
 
-// inside checks a write requested inside the confined folder: its target
-// (links resolved; for a new file, its folder) must be inside it too.
+// resolve is the file path names: absolute, links resolved as the system
+// resolves them (the path as given, not cleaned first). A link to nothing
+// is an error; for a new file the folder must exist.
+func resolve(path string) (string, error) {
+	if li, err := os.Lstat(path); err == nil && li.Mode()&fs.ModeSymlink != 0 {
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return "", &fs.PathError{Op: "write", Path: path, Err: fmt.Errorf("a link to nothing: %w", err)}
+		}
+		return filepath.Abs(resolved)
+	}
+	base := filepath.Base(path)
+	dir := strings.TrimSuffix(path, base) // as given: "a/link/../" stays
+	if dir == "" {
+		dir = "."
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", err
+	}
+	abs, err := filepath.Abs(resolved)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(abs, base), nil
+}
+
+// inside checks a resolved target against the confined folder and the
+// scratch folders.
 func inside(path, target string) error {
 	root := confined.Load()
-	if root == nil {
+	if root == nil || within(*root, target) {
 		return nil
 	}
-	req, err := filepath.Abs(path)
-	if err != nil {
-		return err
+	scratchMu.Lock()
+	defer scratchMu.Unlock()
+	for _, d := range scratch {
+		if within(d, target) {
+			return nil
+		}
 	}
-	if !within(root.abs, req) && !within(root.resolved, req) {
-		return nil // not a file of the folder (a scratch folder of cpictl)
-	}
-	abs, err := filepath.Abs(target)
-	if err != nil {
-		return err
-	}
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = resolved
-	} else if dir, derr := filepath.EvalSymlinks(filepath.Dir(abs)); derr == nil {
-		abs = filepath.Join(dir, filepath.Base(abs))
-	}
-	if !within(root.resolved, abs) {
-		return &fs.PathError{Op: "write", Path: path, Err: ErrOutside}
-	}
-	return nil
+	return &fs.PathError{Op: "write", Path: path, Err: ErrOutside}
 }

@@ -3,6 +3,7 @@ package cmd
 import (
 	"cmp"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 	"slices"
@@ -267,7 +268,7 @@ func runOrchestrator(cmd *cobra.Command, mode OperationMode, packagesDir, deploy
 	// Create temporary work directory if needed
 	var workDir string
 	if mode != ModeDeployOnly {
-		tempDir, err := os.MkdirTemp("", "cpictl-orchestrator-*")
+		tempDir, err := atomicfile.MkdirTemp("", "cpictl-orchestrator-*")
 		if err != nil {
 			return fmt.Errorf("failed to create temp directory: %w", err)
 		}

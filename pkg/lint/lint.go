@@ -19,6 +19,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -233,6 +234,14 @@ func LoadConfig(path string) (*Config, error) {
 	}
 	if cfg.ScriptCollections.PackageCollection == "" {
 		cfg.ScriptCollections.PackageCollection = "{package}_Scripts"
+	}
+	// the IDs become folder names below the content tree: one segment each
+	sc := cfg.ScriptCollections
+	for key, id := range map[string]string{"packageCollection": strings.ReplaceAll(sc.PackageCollection, "{package}", "P"),
+		"sharedPackage": sc.SharedPackage, "sharedCollection": sc.SharedCollection} {
+		if id != "" && (!reArtifactID.MatchString(id) || id == "." || id == "..") {
+			return nil, output.Usagef("%s: scriptCollections.%s %q: an ID of letters, digits and . _ - (no folders)", path, key, id)
+		}
 	}
 	dt := DefaultConfig().ScriptTests
 	cfg.ScriptTests.Dir = cmp.Or(cfg.ScriptTests.Dir, dt.Dir)
@@ -675,3 +684,6 @@ func AtLeast(severity, min string) bool {
 func readArtifactFile(a *lintArtifact, rel string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(a.Dir, filepath.FromSlash(rel)))
 }
+
+// reArtifactID is an ID of the tenant (package, artifact).
+var reArtifactID = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)

@@ -6,6 +6,7 @@ import (
 	"github.com/cpars-innovation/cpicli/internal/file"
 	"github.com/cpars-innovation/cpicli/internal/str"
 	"github.com/cpars-innovation/cpicli/internal/sync"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"github.com/cpars-innovation/cpicli/pkg/cpi"
 	"github.com/cpars-innovation/cpicli/pkg/versioning"
 	"github.com/go-errors/errors"
@@ -89,7 +90,7 @@ func runRestore(cmd *cobra.Command) error {
 			return err
 		}
 	}
-	if workDir, err = os.MkdirTemp(workDir, "cpictl-restore-"); err != nil {
+	if workDir, err = atomicfile.MkdirTemp(workDir, "cpictl-restore-"); err != nil {
 		return fmt.Errorf("work directory: %w", err)
 	}
 	if config.GetBoolWithFallback(cmd, "keep-work-dir", "restore.keepWorkDir") {

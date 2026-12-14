@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io"
 	"os"
 	"path"
@@ -174,7 +175,7 @@ func RestoreBackup(ctx context.Context, exe *httpclnt.HTTPExecuter, archive stri
 	if len(damaged) > 0 {
 		return nil, output.Failed(fmt.Errorf("%s is damaged, nothing restored: %s", archive, strings.Join(damaged, "; ")))
 	}
-	dir, err := os.MkdirTemp("", "cpictl-restore-*")
+	dir, err := atomicfile.MkdirTemp("", "cpictl-restore-*")
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +353,7 @@ func (r *restorer) artifact(pkg string, a BackupArtifact) {
 		r.step(RestoreArtifacts, a.ID, RestoreManual, "type "+a.Type+" cannot be uploaded through the API", nil)
 		return
 	}
-	dir, err := os.MkdirTemp(r.dir, "artifact-*")
+	dir, err := atomicfile.MkdirTemp(r.dir, "artifact-*")
 	if err != nil {
 		r.step(RestoreArtifacts, a.ID, RestoreFailed, "", err)
 		return

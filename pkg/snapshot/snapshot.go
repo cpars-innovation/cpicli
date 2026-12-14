@@ -8,6 +8,7 @@ package snapshot
 import (
 	"context"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 	"sort"
@@ -211,7 +212,7 @@ func newWorkDir(base string) (string, error) {
 			return "", fmt.Errorf("work directory %s: %w", base, err)
 		}
 	}
-	dir, err := os.MkdirTemp(base, "cpictl-snapshot-")
+	dir, err := atomicfile.MkdirTemp(base, "cpictl-snapshot-")
 	if err != nil {
 		return "", fmt.Errorf("work directory: %w", err)
 	}

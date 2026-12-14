@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"encoding/json"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 
@@ -35,7 +36,7 @@ func WritePackageDetails(dir, packageID string, details *cpi.PackageSingleData) 
 	if err := os.MkdirAll(dir, os.ModePerm); err != nil {
 		return false, err
 	}
-	return true, os.WriteFile(path, data, 0o666)
+	return true, atomicfile.WriteFile(path, data, 0o666)
 }
 
 func packageContentDiffer(source *cpi.PackageSingleData, target *cpi.PackageSingleData) bool {

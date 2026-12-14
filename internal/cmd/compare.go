@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,7 +52,7 @@ it, who changed the artifact last.`,
 		SilenceUsage: true,
 		Annotations:  map[string]string{annotationOffline: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			work, err := os.MkdirTemp("", "cpictl-compare-*")
+			work, err := atomicfile.MkdirTemp("", "cpictl-compare-*")
 			if err != nil {
 				return err
 			}

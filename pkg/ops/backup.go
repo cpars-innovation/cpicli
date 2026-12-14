@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io"
 	"io/fs"
 	"os"
@@ -241,7 +242,7 @@ func CreateBackup(ctx context.Context, exe *httpclnt.HTTPExecuter, host string, 
 	if opts.Parallel <= 0 {
 		opts.Parallel = 8
 	}
-	work, err := os.MkdirTemp(filepath.Dir(opts.Output), ".cpictl-backup-")
+	work, err := atomicfile.MkdirTemp(filepath.Dir(opts.Output), ".cpictl-backup-")
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +326,7 @@ func (b *backupBuilder) collect(ctx context.Context, opts BackupOptions) error {
 // compared by version and change time), for a quick comparison with a
 // backup. Warnings are areas that could not be read.
 func BuildTenantIndex(ctx context.Context, exe *httpclnt.HTTPExecuter, host string, opts BackupOptions) (*BackupIndex, []string, error) {
-	work, err := os.MkdirTemp("", ".cpictl-index-")
+	work, err := atomicfile.MkdirTemp("", ".cpictl-index-")
 	if err != nil {
 		return nil, nil, err
 	}

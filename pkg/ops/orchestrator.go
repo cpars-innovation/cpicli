@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 	"slices"
@@ -483,7 +484,7 @@ func NewOrchestrator(exe *httpclnt.HTTPExecuter, dir string, o OrchestratorOptio
 			}
 		}
 		if orc.workDir == "" {
-			tmp, err := os.MkdirTemp("", "cpictl-orchestrator-*")
+			tmp, err := atomicfile.MkdirTemp("", "cpictl-orchestrator-*")
 			if err != nil {
 				return nil, fmt.Errorf("failed to create temp directory: %w", err)
 			}

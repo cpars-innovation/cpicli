@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,7 +79,7 @@ func UploadArtifact(exe *httpclnt.HTTPExecuter, req UploadRequest) (*UploadResul
 	if req.Name == "" {
 		req.Name = req.ID
 	}
-	workDir, err := os.MkdirTemp("", "cpicli-upload-*")
+	workDir, err := atomicfile.MkdirTemp("", "cpicli-upload-*")
 	if err != nil {
 		return nil, fmt.Errorf("failed to create work directory: %w", err)
 	}

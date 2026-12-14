@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"net/http"
 	"os"
 	"path"
@@ -312,7 +313,7 @@ func jsDefining(dir, function string, groovyErr error) (string, error) {
 }
 
 func uploadOnlineFlow(exe *httpclnt.HTTPExecuter, f testtools.ScriptFlow, pkgID string) error {
-	dir, err := os.MkdirTemp("", "cpictl-scriptflow-*")
+	dir, err := atomicfile.MkdirTemp("", "cpictl-scriptflow-*")
 	if err != nil {
 		return err
 	}
