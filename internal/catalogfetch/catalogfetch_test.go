@@ -648,3 +648,53 @@ func TestCacheWriteFails(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "a", string(d.Data))
 }
+
+// A drop that cannot be recorded (a read-only or full cache folder) still
+// keeps every copy from being used, and the marker is tried again later.
+func TestDropNotRecorded(t *testing.T) {
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	f := fetcher(t, g, &now)
+	ctx := context.Background()
+	_, err := f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	gw := filepath.Join(f.CacheDir, dirName(t, f.CacheDir))
+	saved := map[string][]byte{}
+	entries, err := os.ReadDir(gw)
+	require.NoError(t, err)
+	for _, e := range entries {
+		saved[e.Name()], err = os.ReadFile(filepath.Join(gw, e.Name()))
+		require.NoError(t, err)
+	}
+
+	full := errors.New("no space left on device")
+	writeMarker = func(string, []byte) error { return full }
+	t.Cleanup(func() { writeMarker = graphfetch.WriteFile })
+	now = now.Add(time.Second)
+	g.set(func(g *gateway) { g.status = http.StatusUnauthorized })
+	_, err = f.Get(ctx, "docs/README.md")
+	require.Error(t, err)
+	for name, data := range saved { // the copies could not be removed either
+		require.NoError(t, os.WriteFile(filepath.Join(gw, name), data, 0o600))
+	}
+
+	g.set(func(g *gateway) { g.status = 0 })
+	for i := 0; i < 2; i++ {
+		now = now.Add(time.Second)
+		n := g.gets.Load()
+		_, err = f.Get(ctx, "docs/flows/A.md")
+		require.NoError(t, err)
+		assert.Equal(t, n+1, g.gets.Load(), "%d: no copy is used while the drop is not recorded", i)
+	}
+
+	writeMarker = graphfetch.WriteFile // the disk has room again
+	now = now.Add(failBackoff)
+	_, err = f.Get(ctx, "docs/flows/A.md") // records the drop, fetches again
+	require.NoError(t, err)
+	now = now.Add(time.Second)
+	n := g.gets.Load()
+	_, err = f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.Equal(t, n, g.gets.Load(), "the cache works again")
+}

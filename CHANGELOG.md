@@ -5,11 +5,12 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
-- Catalogue cache: an unreadable drop marker, or one dated in the future, counts as a drop now and is written again;
-  a copy from the same clock tick as a drop is not used; old temporary files are removed when the cache is opened.
-  Something else in the drop marker's place is replaced; a copy dated in the future (the clock was ahead) is fetched
-  again; a copy that cannot be written no longer fails the request. Terminal output of `cpictl catalog` also drops
-  zero-width and other invisible format characters (not ZWJ, ZWNJ).
+- Catalogue cache: an unreadable drop marker, or one dated in the future, counts as a drop now and is written
+  again; a copy from the same clock tick as a drop is not used; old temporary files are removed when the cache is
+  opened. Something else in the drop marker's place is replaced; a copy dated in the future (the clock was ahead)
+  is fetched again; a copy that cannot be written no longer fails the request; while a drop cannot be recorded
+  (read-only or full cache folder), no cached copy is used and the marker is tried again after a minute. Terminal
+  output of `cpictl catalog` also drops zero-width and other invisible format characters (not ZWJ, ZWNJ).
 
 ## 0.47.0
 
