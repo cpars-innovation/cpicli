@@ -387,11 +387,13 @@ func TestCopyChecksumAndOpen(t *testing.T) {
 
 func TestErrorCode(t *testing.T) {
 	for body, want := range map[string]string{
-		`{"code":"withdrawn"}`:                         "withdrawn",
-		`{"error":{"code":"withdrawn","message":"x"}}`: "withdrawn",
-		`{"error":"withdrawn"}`:                        "",
-		`not json`:                                     "",
-		``:                                             "",
+		`{"code":"withdrawn"}`:                                "withdrawn",
+		`{"error":{"code":"withdrawn","message":"x"}}`:        "withdrawn",
+		`{"error":"withdrawn"}`:                               "",
+		`{"error":{"code":"withdrawn","message":{"en":"x"}}}`: "withdrawn", // cpictl-gateway #62
+		`{"error":{"code":"unavailable"}}`:                    "unavailable",
+		`not json`:                                            "",
+		``:                                                    "",
 	} {
 		assert.Equal(t, want, errorCode([]byte(body)), body)
 	}
