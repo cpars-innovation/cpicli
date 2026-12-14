@@ -4,6 +4,7 @@ package manifest
 import (
 	"bufio"
 	"bytes"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 	"sort"
@@ -40,7 +41,7 @@ func SetVersion(artifactDir, version string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p, SetHeaders(data, map[string]string{"Bundle-Version": version}), info.Mode().Perm())
+	return atomicfile.WriteFile(p, SetHeaders(data, map[string]string{"Bundle-Version": version}), info.Mode().Perm())
 }
 
 // Parse reads MANIFEST.MF headers (continuation lines start with a space).

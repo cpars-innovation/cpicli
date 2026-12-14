@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -630,4 +632,31 @@ func TestResolvePathNewFileBelowLinkedRoot(t *testing.T) {
 	assert.Equal(t, filepath.Join(want, "new", "file.txt"), got)
 	_, err = resolvePath(link, filepath.Join("..", "outside"))
 	assert.Error(t, err)
+}
+
+// A model linked from outside the root is not rewritten through the root
+// (cpictl mcp confines the writes to it).
+func TestLayoutToolLinkOutsideRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need privileges on Windows")
+	}
+	base := t.TempDir()
+	root := filepath.Join(base, "root")
+	outside := filepath.Join(base, "IFlow1.iflw")
+	data, err := os.ReadFile(filepath.Join("..", "..", "test", "testdata", "artifacts", "collection", "IFlow1", "src", "main", "resources", "scenarioflows", "integrationflow", "IFlow1.iflw"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(outside, data, 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "flow"), 0o755))
+	require.NoError(t, os.Symlink(outside, filepath.Join(root, "flow", "IFlow1.iflw")))
+	require.NoError(t, atomicfile.Confine(root))
+	t.Cleanup(func() { _ = atomicfile.Confine("") })
+
+	mock := cpitest.NewTenant(t, map[string]*cpitest.Artifact{})
+	resp := session(t, mock, root, call(1, "layout_iflow", map[string]any{"paths": []string{"flow"}, "mode": "full"}))
+	res := toolResult(t, resp["1"])
+	require.False(t, res.IsError, res.Content[0].Text)
+	assert.Contains(t, res.Content[0].Text, "outside the folder writes are confined to")
+	after, err := os.ReadFile(outside)
+	require.NoError(t, err)
+	assert.Equal(t, string(data), string(after), "the outside file is untouched")
 }

@@ -74,8 +74,8 @@ func TestLinks(t *testing.T) {
 
 	dangling := filepath.Join(dir, "dangling.iflw")
 	require.NoError(t, os.Symlink(filepath.Join(dir, "gone.iflw"), dangling))
-	require.NoError(t, WriteFile(dangling, []byte("d"), 0o644))
-	assert.Equal(t, "d", read(t, filepath.Join(dir, "gone.iflw")), "written through the link")
+	assert.ErrorContains(t, WriteFile(dangling, []byte("d"), 0o644), "a link to nothing")
+	assert.NoFileExists(t, filepath.Join(dir, "gone.iflw"))
 }
 
 func TestIsTemp(t *testing.T) {
@@ -83,4 +83,51 @@ func TestIsTemp(t *testing.T) {
 	assert.True(t, IsTemp(".tmp-probe-1"))
 	assert.False(t, IsTemp(".project"))
 	assert.False(t, IsTemp("x.tmp-1"))
+}
+
+// Under Confine a link inside the folder cannot lead a write outside it.
+func TestConfine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need privileges on Windows")
+	}
+	base := t.TempDir()
+	root, outside := filepath.Join(base, "root"), filepath.Join(base, "outside.iflw")
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "flow"), 0o755))
+	require.NoError(t, os.WriteFile(outside, []byte("theirs"), 0o644))
+	link := filepath.Join(root, "flow", "IFlow1.iflw")
+	require.NoError(t, os.Symlink(outside, link))
+	inner := filepath.Join(root, "flow", "own.iflw")
+	require.NoError(t, os.WriteFile(inner, []byte("own"), 0o644))
+	require.NoError(t, os.Symlink(inner, filepath.Join(root, "flow", "alias.iflw")))
+	require.NoError(t, os.Symlink(base, filepath.Join(root, "up")))
+
+	require.NoError(t, Confine(root))
+	t.Cleanup(func() { _ = Confine("") })
+	assert.ErrorIs(t, WriteFile(link, []byte("x"), 0o644), ErrOutside)
+	assert.Equal(t, "theirs", read(t, outside), "the outside file is untouched")
+	assert.ErrorIs(t, WriteFile(filepath.Join(root, "up", "new.iflw"), []byte("x"), 0o644), ErrOutside, "a new file through a linked folder")
+	assert.ErrorIs(t, WriteFile(filepath.Join(base, "x.iflw"), []byte("x"), 0o644), ErrOutside)
+	require.NoError(t, WriteFile(filepath.Join(root, "flow", "alias.iflw"), []byte("new"), 0o644), "a link inside the folder")
+	assert.Equal(t, "new", read(t, inner))
+	require.NoError(t, WriteFile(filepath.Join(root, "flow", "fresh.iflw"), []byte("f"), 0o644))
+
+	require.NoError(t, Confine(""))
+	require.NoError(t, WriteFile(link, []byte("x"), 0o644), "not confined")
+}
+
+// A new file gets perm less the umask, as with os.WriteFile.
+func TestNewFileUmask(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no umask")
+	}
+	dir := t.TempDir()
+	want := filepath.Join(dir, "want")
+	require.NoError(t, os.WriteFile(want, nil, 0o666))
+	got := filepath.Join(dir, "got")
+	require.NoError(t, WriteFile(got, nil, 0o666))
+	wi, err := os.Stat(want)
+	require.NoError(t, err)
+	gi, err := os.Stat(got)
+	require.NoError(t, err)
+	assert.Equal(t, wi.Mode().Perm(), gi.Mode().Perm())
 }

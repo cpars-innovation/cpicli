@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 	"slices"
@@ -406,7 +407,7 @@ func (r *run) prepareSnapshot(packageId, workDir, localDir string, artifact *cpi
 			tp := filepath.Join(dir, filepath.FromSlash(content.ParametersFile))
 			if tenant, err := os.ReadFile(tp); err == nil {
 				local, _ := os.ReadFile(filepath.Join(localDir, filepath.FromSlash(content.ParametersFile)))
-				if err := os.WriteFile(tp, content.RestoreProperties(tenant, local, keys), 0o644); err != nil {
+				if err := atomicfile.WriteFile(tp, content.RestoreProperties(tenant, local, keys), 0o644); err != nil {
 					return "", "", nil, err
 				}
 			}

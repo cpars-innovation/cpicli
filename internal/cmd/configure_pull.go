@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/cpars-innovation/cpicli/internal/config"
 	"github.com/cpars-innovation/cpicli/internal/output"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 	"sort"
@@ -173,7 +174,7 @@ func runConfigurePull(cmd *cobra.Command, outputDir string, packageIDs []string)
 	}
 	res := ConfigurePullResult{Files: []string{}, LeftOut: []PulledLeftOut{}}
 	for i, f := range outputs {
-		if err := os.WriteFile(f.path, f.data, 0644); err != nil {
+		if err := atomicfile.WriteFile(f.path, f.data, 0o644); err != nil {
 			return err
 		}
 		res.Files = append(res.Files, f.path)

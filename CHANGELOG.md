@@ -3,6 +3,15 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- `cpictl mcp` confines every rewrite of a local file to its `--root`: a linked `.iflw` (or a linked folder) in the
+  root that points outside it is reported as an error by `layout_iflow`, `lint_fix` and the other writing tools, and
+  the file outside stays untouched. Before, a link let these tools rewrite a model outside the root.
+- Safe file writes: a link to nothing is an error (not written through), a new file gets the usual permissions less
+  the umask, and `cpictl configure pull`, manifest version updates, `lint --fix` (new scripts) and the snapshot
+  restore of parameters also replace files in one step.
+
 ## 0.49.0
 
 Verified by the cpictl gateway's independent verifier before the tag.

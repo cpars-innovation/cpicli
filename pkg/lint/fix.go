@@ -303,7 +303,7 @@ func placeInCollection(collDir string, fx *lintFix, a *lintArtifact, written map
 	if err := os.MkdirAll(scriptDir, 0o755); err != nil {
 		return "", err
 	}
-	return name, os.WriteFile(filepath.Join(scriptDir, name), []byte(normalizeScript(data)+"\n"), 0o644)
+	return name, atomicfile.WriteFile(filepath.Join(scriptDir, name), []byte(normalizeScript(data)+"\n"), 0o644)
 }
 
 // applyModelEdits rewrites script references to collections, removes

@@ -16,10 +16,10 @@ func links(info fs.FileInfo) uint64 {
 }
 
 // keepOwner gives the new file the old one's owner and group; only root
-// can, and only a file of another user needs it (sudo cpictl …).
+// can (sudo cpictl …: a file of another user or group).
 func keepOwner(name string, info fs.FileInfo) {
 	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || os.Geteuid() != 0 || (int(st.Uid) == 0 && int(st.Gid) == 0) {
+	if !ok || os.Geteuid() != 0 {
 		return
 	}
 	_ = os.Lchown(name, int(st.Uid), int(st.Gid))
