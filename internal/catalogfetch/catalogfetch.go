@@ -101,6 +101,7 @@ type Fetcher struct {
 	mu      sync.Mutex
 	locks   map[string]*sync.Mutex
 	gwLocks map[string]*sync.RWMutex
+	gen     map[string]int // per gateway folder: drops in this process
 	failed  map[string]failure
 }
 
@@ -167,20 +168,27 @@ func (f *Fetcher) Get(ctx context.Context, p string) (*Doc, error) {
 	if err != nil {
 		return nil, err
 	}
-	// reads and writes share the gateway's lock, dropping every copy has it
-	// alone: a request still on its way cannot write a copy back after it
-	gl := f.gatewayLock(dir)
-	gl.RLock()
 	d, drop, err := f.get(ctx, p, origin, dir)
-	gl.RUnlock()
 	if drop {
+		gl := f.gatewayLock(dir)
 		gl.Lock()
+		f.mu.Lock()
+		if f.gen == nil {
+			f.gen = map[string]int{}
+		}
+		f.gen[dir]++
+		f.mu.Unlock()
 		f.dropAll(dir)
 		gl.Unlock()
 	}
 	return d, err
 }
 
+// get reads and writes the cache under the gateway's lock, shared, but not
+// across the request: dropping every copy takes it alone and does not wait
+// for a slow download. A request that started before a drop does not write
+// its copy (in this process: the drop count; in another one: its copy's
+// fetch time is before the drop marker).
 func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string) (_ *Doc, drop bool, _ error) {
 	// per gateway: a failure of one says nothing about another
 	key := origin.String() + "/" + p
@@ -191,6 +199,9 @@ func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string
 	sum := sha256.Sum256([]byte(p))
 	base := filepath.Join(dir, hex.EncodeToString(sum[:12]))
 	file, metaFile := base+".data", base+".meta.json"
+	gl := f.gatewayLock(dir)
+	gl.RLock()
+	gen := f.generation(dir)
 	var m meta
 	var data []byte
 	if raw, _, err := graphfetch.ReadRegular(metaFile); err == nil && json.Unmarshal(raw, &m) == nil && m.Path == p {
@@ -198,8 +209,13 @@ func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string
 			data = d
 		}
 	}
-	cached := data != nil
 	b := f.bundle(dir)
+	dropped := droppedAt(dir)
+	gl.RUnlock()
+	if m.Fetched.Before(dropped) {
+		data = nil // written back by a request older than the last drop
+	}
+	cached := data != nil
 	now := f.now()
 	current := cached && (b.ETag == "" || b.ETag == m.ETag || b.Seen.Before(m.Fetched))
 	if current && now.Sub(m.Fetched) < f.maxAge() {
@@ -238,8 +254,10 @@ func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string
 		return nil, true, statusError(p, status)
 	case errors.As(err, &status) && status.Code == http.StatusNotFound:
 		// the file is gone, or no longer granted: its copy is not served
+		gl.RLock()
 		_ = os.Remove(file)
 		_ = os.Remove(metaFile)
+		gl.RUnlock()
 		return nil, false, statusError(p, status)
 	case err != nil:
 		// network, timeout, 5xx (a 503 other than withdrawn: the gateway
@@ -260,11 +278,19 @@ func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string
 	case body == nil: // 304
 		m.Fetched = now
 	default:
+		data = body
+		m = meta{Path: p, ETag: newTag, Fetched: now, SHA256: sha(body)}
+	}
+	doc := &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched}
+	gl.RLock()
+	defer gl.RUnlock()
+	if f.generation(dir) != gen {
+		return doc, false, nil // every copy was dropped meanwhile: this one is not kept
+	}
+	if body != nil {
 		if err := graphfetch.WriteFile(file, body); err != nil {
 			return nil, false, err
 		}
-		data = body
-		m = meta{Path: p, ETag: newTag, Fetched: now, SHA256: sha(body)}
 	}
 	raw, _ := json.Marshal(m)
 	if err := graphfetch.WriteFile(metaFile, raw); err != nil {
@@ -274,19 +300,47 @@ func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string
 		raw, _ := json.Marshal(bundle{ETag: m.ETag, Seen: now})
 		_ = graphfetch.WriteFile(filepath.Join(dir, "bundle.json"), raw)
 	}
-	return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched}, false, nil
+	return doc, false, nil
 }
 
-// dropAll removes every cached file of the gateway (the folder stays);
-// the caller holds the gateway's lock alone. Temporary files are another
-// process's writes in progress.
+// dropAll removes every cached file of the gateway (the folder stays) and
+// leaves the drop marker; the caller holds the gateway's lock alone.
+// Temporary files are another process's writes in progress, unless they
+// are older than an hour (left by a process that ended).
 func (f *Fetcher) dropAll(dir string) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), ".tmp-") {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
+		if strings.HasPrefix(e.Name(), ".tmp-") {
+			if i, err := e.Info(); err != nil || time.Since(i.ModTime()) < time.Hour {
+				continue
+			}
 		}
+		_ = os.Remove(filepath.Join(dir, e.Name()))
 	}
+	raw, _ := json.Marshal(struct {
+		At time.Time `json:"at"`
+	}{f.now()})
+	_ = graphfetch.WriteFile(filepath.Join(dir, droppedFile), raw)
+}
+
+// droppedFile marks the last drop: a copy fetched before it was written by
+// a request (of another process) older than the drop, and is not used.
+const droppedFile = "dropped.json"
+
+func droppedAt(dir string) time.Time {
+	var d struct {
+		At time.Time `json:"at"`
+	}
+	if raw, _, err := graphfetch.ReadRegular(filepath.Join(dir, droppedFile)); err == nil {
+		_ = json.Unmarshal(raw, &d)
+	}
+	return d.At
+}
+
+func (f *Fetcher) generation(dir string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.gen[dir]
 }
 
 func (f *Fetcher) gatewayLock(dir string) *sync.RWMutex {
@@ -459,8 +513,11 @@ func (f *Fetcher) setFailure(key string, x failure) {
 }
 
 func (f *Fetcher) maxAge() time.Duration {
-	if f.MaxAge <= 0 {
+	switch {
+	case f.MaxAge <= 0:
 		return DefaultMaxAge
+	case f.MaxAge > maxStale:
+		return maxStale // a copy is never used longer than a stale one would be
 	}
 	return f.MaxAge
 }

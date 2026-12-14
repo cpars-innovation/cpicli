@@ -277,8 +277,8 @@ func TestLostAccessDropsEveryCopy(t *testing.T) {
 }
 
 // A request still on its way when the copies are dropped cannot write its
-// copy back afterwards.
-func TestDropWaitsForWrites(t *testing.T) {
+// copy back afterwards, and the drop does not wait for it.
+func TestDropBeatsWritesInFlight(t *testing.T) {
 	release := make(chan struct{})
 	var started sync.WaitGroup
 	started.Add(1)
@@ -435,4 +435,52 @@ func TestCacheIsPrivate(t *testing.T) {
 	if os.PathSeparator == '/' {
 		assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
 	}
+}
+
+// Another process's request that started before a drop may still write
+// its copy back: the drop marker keeps it from being used.
+func TestDropMarkerAcrossProcesses(t *testing.T) {
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	f1 := fetcher(t, g, &now)
+	ctx := context.Background()
+	_, err := f1.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	gw := filepath.Join(f1.CacheDir, dirName(t, f1.CacheDir))
+	saved := map[string][]byte{}
+	entries, err := os.ReadDir(gw)
+	require.NoError(t, err)
+	for _, e := range entries {
+		saved[e.Name()], err = os.ReadFile(filepath.Join(gw, e.Name()))
+		require.NoError(t, err)
+	}
+
+	now = now.Add(time.Second)
+	process := func() *Fetcher { // another process: the same cache, nothing shared in memory
+		return &Fetcher{Gateway: f1.Gateway, Token: f1.Token, CacheDir: f1.CacheDir, Client: f1.Client, Now: f1.Now}
+	}
+	f2 := process()
+	g.set(func(g *gateway) { g.status = http.StatusUnauthorized })
+	_, err = f2.Get(ctx, "docs/README.md")
+	require.Error(t, err)
+	for name, data := range saved { // the late write of the other process
+		require.NoError(t, os.WriteFile(filepath.Join(gw, name), data, 0o600))
+	}
+
+	g.set(func(g *gateway) { g.status = 0 })
+	f3 := process()
+	n := g.gets.Load()
+	_, err = f3.Get(ctx, "docs/flows/A.md") // within MaxAge, but older than the drop
+	require.NoError(t, err)
+	assert.Equal(t, n+1, g.gets.Load(), "the copy from before the drop is asked for again")
+}
+
+func TestMaxAgeIsCapped(t *testing.T) {
+	f := &Fetcher{MaxAge: 30 * 24 * time.Hour}
+	assert.Equal(t, maxStale, f.maxAge())
+	f.MaxAge = 0
+	assert.Equal(t, DefaultMaxAge, f.maxAge())
+	f.MaxAge = time.Hour
+	assert.Equal(t, time.Hour, f.maxAge())
 }

@@ -48,7 +48,8 @@ The same as for gateway graph URLs (`--graph`) and gateway skills:
   `discovery.json` or `docs/…/*.md` in ASCII letters, digits and `.` `_` `-`, without an empty, `.` or `..` segment.
   The gateway answers anything else with `404`. A flow id is letters, digits and `.` `_` `-`.
 - **Cache:** per user and gateway (`<user cache dir>/cpictl/catalog`, readable by you only).
-  - Within `--max-age` (`cpictl mcp`: `--catalog-max-age`, default 15m) a file is used without a request.
+  - Within `--max-age` (`cpictl mcp`: `--catalog-max-age`, default 15m, at most 7 days) a file is used without a
+    request.
   - After that, cpictl asks again with `If-None-Match` and a `304` keeps the copy.
   - The ETag is the bundle version: once any file comes from a newer bundle, every other cached file is asked for
     again on its next read.
@@ -61,8 +62,10 @@ The same as for gateway graph URLs (`--graph`) and gateway skills:
   - `401` (not signed in, or the token is no longer valid) or `403`: every cached file of the gateway is dropped.
   - `503` with the code `withdrawn`: "the catalogue is withdrawn", and every cached file of the gateway is dropped.
   - A withdrawal or a lost grant is seen on the next request: within `--max-age` (default 15m) a cached file is
-    used without asking. Use a shorter `--max-age` (e.g. `1s`) where that matters.
+    used without asking. Use a shorter `--max-age` (e.g. `1s`) where that matters. After a drop, a copy that another
+    cpictl process fetched before it is not used either.
 - **Size and type:** a page is UTF-8 text of at most 8 MiB (cpictl's limit; the gateway serves files up to 64 MiB);
   `manifest.json` is JSON of at most 1 MiB, `graph.json` and `discovery.json` at most 64 MiB (the gateway's limits).
 - **Terminal output:** on a terminal, `catalog get` and `catalog list` drop control characters other than tab and
-  newlines (escape sequences), since the pages are the teams' content. Piped or `--output json` output is unchanged.
+  newlines (escape sequences) and bidi controls, since the pages are the teams' content. Piped or `--output json`
+  output is unchanged.

@@ -117,7 +117,7 @@ URL>/v1/catalog/graph.json joins it with your own.`,
 }
 
 // forTerminal drops the control characters other than tab, newline and
-// carriage return (C0, DEL, C1) when stdout is a terminal: the pages are the
+// carriage return (C0, DEL, C1) and the bidi controls when stdout is a terminal: the pages are the
 // teams' content, and an escape sequence in one must not drive the terminal.
 // Piped output stays byte for byte.
 func forTerminal(cmd *cobra.Command, b []byte) []byte {
@@ -135,6 +135,8 @@ func stripControl(b []byte) []byte {
 			return r
 		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0):
 			return -1
+		case r == 0x61c || r == 0x200e || r == 0x200f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069):
+			return -1 // bidi controls: they reorder what the terminal shows
 		}
 		return r
 	}, string(b)))
