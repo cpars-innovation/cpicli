@@ -741,3 +741,37 @@ func TestMarkKeepsAValidMarker(t *testing.T) {
 	_, unmarked := f.unmarkedSince(dir)
 	assert.True(t, unmarked)
 }
+
+// The first reads of a folder wait for its probe: none uses a copy of a
+// folder that turns out not to be writable.
+func TestProbeBeforeAnyRead(t *testing.T) {
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	g.files["docs/flows/B.md"] = "b"
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	f1 := fetcher(t, g, &now)
+	ctx := context.Background()
+	_, err := f1.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	_, err = f1.Get(ctx, "docs/flows/B.md")
+	require.NoError(t, err)
+
+	entered, release := make(chan struct{}), make(chan struct{})
+	probeDir = func(string) error {
+		close(entered)
+		<-release
+		return errors.New("read-only file system")
+	}
+	t.Cleanup(func() { probeDir = defaultProbe })
+	f2 := &Fetcher{Gateway: f1.Gateway, Token: f1.Token, CacheDir: f1.CacheDir, Client: f1.Client, Now: f1.Now}
+	n := g.gets.Load()
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); _, _ = f2.Get(ctx, "docs/flows/A.md") }()
+	<-entered
+	go func() { defer wg.Done(); _, _ = f2.Get(ctx, "docs/flows/B.md") }()
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	wg.Wait()
+	assert.Equal(t, n+2, g.gets.Load(), "neither read used the copy")
+}

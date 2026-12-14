@@ -103,7 +103,7 @@ type Fetcher struct {
 	locks    map[string]*sync.Mutex
 	gwLocks  map[string]*sync.RWMutex
 	gen      map[string]int // per gateway folder: drops in this process
-	swept    map[string]bool
+	swept    map[string]*sync.Once
 	unmarked map[string]time.Time // folders whose drop marker cannot be written: since when
 	failed   map[string]failure
 }
@@ -461,16 +461,20 @@ func defaultProbe(dir string) error {
 // a drop cannot be recorded, so no copy is used (another process may have
 // failed to record one): the folder counts as unmarked.
 func (f *Fetcher) sweep(dir string) {
+	// the other first reads of the folder wait for the probe
 	f.mu.Lock()
-	if f.swept[dir] {
-		f.mu.Unlock()
-		return
-	}
 	if f.swept == nil {
-		f.swept = map[string]bool{}
+		f.swept = map[string]*sync.Once{}
 	}
-	f.swept[dir] = true
+	if f.swept[dir] == nil {
+		f.swept[dir] = &sync.Once{}
+	}
+	once := f.swept[dir]
 	f.mu.Unlock()
+	once.Do(func() { f.sweepNow(dir) })
+}
+
+func (f *Fetcher) sweepNow(dir string) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".tmp-") && oldTemp(e) {

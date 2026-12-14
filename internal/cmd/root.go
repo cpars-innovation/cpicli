@@ -81,7 +81,7 @@ Exit codes: 0 ok, 2 usage, 3 auth, 4 tenant HTTP error, 5 failed, 6 timeout,
 
 	rootCmd.PersistentFlags().String("tier", "", "Tier of the tenant (dev, test, prod, ...), usually set in the profile; on prod, sending test messages and test runs are refused unless --allow-production")
 	rootCmd.PersistentFlags().Bool("allow-production", false, "Allow test messages and test runs on a tenant whose tier is prod")
-	rootCmd.PersistentFlags().Int("read-retries", cpi.ReadRetries, "Retries of a tenant read (GET) answered with 429, 502, 503 or 504, with backoff 2s, 4s, 8s ... (0: none). Writes are never retried")
+	rootCmd.PersistentFlags().Int("read-retries", cpi.DefaultReadRetries, "Retries of a tenant read (GET) answered with 429, 502, 503 or 504, with backoff 2s, 4s, 8s ... (0: none). Writes are never retried")
 	rootCmd.PersistentFlags().String("summary", "", "Append a markdown job summary of orchestrator, configure, deploy, undeploy and snapshot to this file (default: $GITHUB_STEP_SUMMARY when set; \"off\": none)")
 	rootCmd.PersistentFlags().Bool("debug", false, "Show debug logs")
 	rootCmd.PersistentFlags().String("events", "", "Write progress events as JSON lines (start, one per artifact, end) to this file, or to stderr with \"-\" (see the README, Output)")

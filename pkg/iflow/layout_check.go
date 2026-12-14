@@ -35,6 +35,9 @@ func CheckLayout(data []byte) ([]LayoutIssue, error) {
 	if err := doc.ReadFromBytes(data); err != nil {
 		return nil, err
 	}
+	if doc.Root() == nil {
+		return nil, errNoModel
+	}
 	l := newLayouter(LayoutOptions{}, doc)
 	if findFirst(doc.Root(), "BPMNPlane") == nil {
 		return []LayoutIssue{{Kind: IssueMissing, Message: "the model has no diagram"}}, nil

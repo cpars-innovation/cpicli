@@ -3,6 +3,15 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- Catalogue cache: the first reads of a cache folder wait for its write check (a fresh `cpictl mcp` answering
+  several requests at once in a read-only folder).
+- `layout_iflow` and `cpictl iflow layout` replace a model in one step (a temporary file renamed over it, keeping its
+  mode): a call reading the same file at the same time no longer sees it cut short. An empty model, or one without a
+  root element, is an error instead of an internal error (nil dereference).
+- Tests: `go test -count=2 ./internal/cmd` passes (the `--read-retries` default no longer follows an earlier run).
+
 ## 0.48.0
 
 Verified by the cpictl gateway's independent verifier before the tag.

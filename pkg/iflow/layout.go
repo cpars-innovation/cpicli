@@ -2,6 +2,7 @@ package iflow
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -179,6 +180,9 @@ func Layout(data []byte, o LayoutOptions) ([]byte, *LayoutResult, error) {
 	doc := NewDocument()
 	if err := doc.ReadFromBytes(data); err != nil {
 		return nil, nil, err
+	}
+	if doc.Root() == nil {
+		return nil, nil, errNoModel
 	}
 	l := newLayouter(o, doc)
 	plane := findFirst(doc.Root(), "BPMNPlane")
@@ -1281,7 +1285,14 @@ func num(el *etree.Element, attr string) float64 {
 	return v
 }
 
+// errNoModel is an .iflw without a root element (empty, or cut short while
+// another process writes it).
+var errNoModel = errors.New("not an integration flow model: no root element")
+
 func walk(el *etree.Element, fn func(*etree.Element)) {
+	if el == nil {
+		return
+	}
 	fn(el)
 	for _, c := range el.ChildElements() {
 		walk(c, fn)

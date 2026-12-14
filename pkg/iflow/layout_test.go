@@ -334,3 +334,49 @@ func TestIsotonic(t *testing.T) {
 		}
 	}
 }
+
+// A model cut short (read while another call writes it) is an error, not a
+// panic.
+func TestLayoutCutModel(t *testing.T) {
+	data, err := os.ReadFile("../../test/testdata/artifacts/collection/IFlow1/src/main/resources/scenarioflows/integrationflow/IFlow1.iflw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, _ := LayoutOptions{}.Normalized()
+	for n := 0; n <= len(data); n += 1 + n/8 { // every short prefix, then fewer
+		if _, err := CheckLayout(data[:n]); n < 40 && err == nil {
+			t.Errorf("CheckLayout of %d bytes: no error", n)
+		}
+		_, _, _ = Layout(data[:n], o)
+	}
+	for _, s := range []string{"", "  \n", `<?xml version="1.0"?>`} {
+		_, _, err := Layout([]byte(s), o)
+		if err == nil || !strings.Contains(err.Error(), "no root element") {
+			t.Errorf("Layout(%q) = %v", s, err)
+		}
+	}
+}
+
+// The new model replaces the old one in one step, with the file's mode.
+func TestLayoutPathsWritesAtomically(t *testing.T) {
+	data, err := os.ReadFile("../../test/testdata/artifacts/collection/IFlow1/src/main/resources/scenarioflows/integrationflow/IFlow1.iflw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	f := filepath.Join(dir, "IFlow1.iflw")
+	if err := os.WriteFile(f, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := LayoutPaths([]string{dir}, LayoutOptions{Mode: LayoutFull}, false, false)
+	if err != nil || rep.Failed != 0 || rep.Changed != 1 {
+		t.Fatalf("LayoutPaths: %+v, %v", rep, err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Errorf("left behind: %v", entries)
+	}
+	if i, err := os.Stat(f); err != nil || (os.PathSeparator == '/' && i.Mode().Perm() != 0o600) {
+		t.Errorf("mode: %v, %v", i.Mode(), err)
+	}
+}

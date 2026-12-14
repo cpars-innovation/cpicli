@@ -40,8 +40,11 @@ type ServiceDetails struct {
 // ReadRetries and ReadBackoff apply to every executer created by
 // InitHTTPExecuter: GET and HEAD requests answered with 429, 502, 503 or 504
 // are retried (see httpclnt.RetryReads). Writes are never retried.
+// DefaultReadRetries is the --read-retries default.
+const DefaultReadRetries = 3
+
 var (
-	ReadRetries = 3
+	ReadRetries = DefaultReadRetries
 	ReadBackoff = 2 * time.Second
 )
 
