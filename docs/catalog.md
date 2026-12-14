@@ -67,5 +67,5 @@ The same as for gateway graph URLs (`--graph`) and gateway skills:
 - **Size and type:** a page is UTF-8 text of at most 8 MiB (cpictl's limit; the gateway serves files up to 64 MiB);
   `manifest.json` is JSON of at most 1 MiB, `graph.json` and `discovery.json` at most 64 MiB (the gateway's limits).
 - **Terminal output:** on a terminal, `catalog get` and `catalog list` drop control characters other than tab and
-  newlines (escape sequences) and bidi controls, since the pages are the teams' content. Piped or `--output json`
-  output is unchanged.
+  newlines (escape sequences) and invisible format characters (bidi controls, zero-width spaces; not the joiners
+  ZWJ and ZWNJ), since the pages are the teams' content. Piped or `--output json` output is unchanged.

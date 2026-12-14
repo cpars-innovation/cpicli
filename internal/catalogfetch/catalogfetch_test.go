@@ -188,6 +188,7 @@ func TestStatusAnswers(t *testing.T) {
 	}{{http.StatusBadGateway, "", "HTTP 502"}, {http.StatusServiceUnavailable, `{"code":"unavailable"}`, "cannot serve it now"},
 		{http.StatusServiceUnavailable, "", "cannot serve it now"}} {
 		g.set(func(g *gateway) { g.status, g.errBody = 0, "" })
+		now = now.Add(time.Second) // past the last drop
 		f.failed = nil
 		_, err = f.Get(ctx, "docs/README.md")
 		require.NoError(t, err)
@@ -208,6 +209,7 @@ func TestStatusAnswers(t *testing.T) {
 	// the file gone: its copy is dropped, not served
 	for _, code := range []int{http.StatusNotFound, http.StatusUnauthorized} {
 		g.set(func(g *gateway) { g.status, g.errBody = 0, "" })
+		now = now.Add(time.Second) // past the last drop
 		f.failed = nil
 		_, err = f.Get(ctx, "docs/README.md")
 		require.NoError(t, err)
@@ -244,6 +246,7 @@ func TestLostAccessDropsEveryCopy(t *testing.T) {
 	} {
 		f.failed = nil
 		g.set(func(g *gateway) { g.status, g.errBody = 0, "" })
+		now = now.Add(time.Second) // past the last drop
 		_, err := f.Get(ctx, "docs/README.md")
 		require.NoError(t, err)
 		now = now.Add(11 * time.Minute)
@@ -261,6 +264,7 @@ func TestLostAccessDropsEveryCopy(t *testing.T) {
 	// a 503 that is no withdrawal keeps the copies
 	f.failed = nil
 	g.set(func(g *gateway) { g.status, g.errBody = 0, "" })
+	now = now.Add(time.Second) // past the last drop
 	_, err := f.Get(ctx, "docs/README.md")
 	require.NoError(t, err)
 	now = now.Add(11 * time.Minute)
@@ -483,4 +487,96 @@ func TestMaxAgeIsCapped(t *testing.T) {
 	assert.Equal(t, DefaultMaxAge, f.maxAge())
 	f.MaxAge = time.Hour
 	assert.Equal(t, time.Hour, f.maxAge())
+}
+
+// A drop marker that cannot be trusted counts as a drop now, and is
+// written again: the cache works again afterwards.
+func TestDropMarkerUntrusted(t *testing.T) {
+	for name, marker := range map[string]string{
+		"damaged": "{not json",
+		"empty":   `{}`,
+		"future":  `{"at":"2027-12-14T10:00:00Z"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGateway(t)
+			g.files["docs/flows/A.md"] = "a"
+			now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+			f := fetcher(t, g, &now)
+			ctx := context.Background()
+			_, err := f.Get(ctx, "docs/flows/A.md")
+			require.NoError(t, err)
+			gw := filepath.Join(f.CacheDir, dirName(t, f.CacheDir))
+			require.NoError(t, os.WriteFile(filepath.Join(gw, droppedFile), []byte(marker), 0o600))
+
+			now = now.Add(time.Minute)
+			n := g.gets.Load()
+			_, err = f.Get(ctx, "docs/flows/A.md")
+			require.NoError(t, err)
+			assert.Equal(t, n+1, g.gets.Load(), "the copy is not trusted: asked for again")
+			at, bad := droppedAt(gw, now)
+			assert.Empty(t, bad)
+			assert.Equal(t, now, at, "the marker is written again")
+
+			now = now.Add(time.Minute)
+			_, err = f.Get(ctx, "docs/flows/A.md")
+			require.NoError(t, err)
+			assert.Equal(t, n+1, g.gets.Load(), "the new copy is used")
+		})
+	}
+}
+
+// A copy fetched in the same clock tick as the drop is not used.
+func TestDropSameTick(t *testing.T) {
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	f := fetcher(t, g, &now)
+	ctx := context.Background()
+	gwDir := func() string { return filepath.Join(f.CacheDir, dirName(t, f.CacheDir)) }
+	_, err := f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	saved := map[string][]byte{}
+	entries, err := os.ReadDir(gwDir())
+	require.NoError(t, err)
+	for _, e := range entries {
+		saved[e.Name()], err = os.ReadFile(filepath.Join(gwDir(), e.Name()))
+		require.NoError(t, err)
+	}
+	gl := f.gatewayLock(gwDir())
+	gl.Lock()
+	f.dropAll(gwDir())
+	gl.Unlock()
+	for name, data := range saved { // written back in the drop's tick (another process's late write)
+		require.NoError(t, os.WriteFile(filepath.Join(gwDir(), name), data, 0o600))
+	}
+	n := g.gets.Load()
+	_, err = f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.Equal(t, n+1, g.gets.Load(), "no copy from the drop's tick is used")
+	_, err = f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.Equal(t, n+1, g.gets.Load(), "the copy fetched after the drop, in the same tick, is used")
+}
+
+// Temporary files left by an ended process are removed when the folder is
+// opened; recent ones are another process's writes in progress.
+func TestSweepOldTemporaryFiles(t *testing.T) {
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	now := time.Now()
+	f := fetcher(t, g, &now)
+	ctx := context.Background()
+	_, err := f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	gw := filepath.Join(f.CacheDir, dirName(t, f.CacheDir))
+	old, recent := filepath.Join(gw, ".tmp-1"), filepath.Join(gw, ".tmp-2")
+	require.NoError(t, os.WriteFile(old, nil, 0o600))
+	require.NoError(t, os.WriteFile(recent, nil, 0o600))
+	require.NoError(t, os.Chtimes(old, time.Now().Add(-2*time.Hour), time.Now().Add(-2*time.Hour)))
+
+	f2 := &Fetcher{Gateway: f.Gateway, Token: f.Token, CacheDir: f.CacheDir, Client: f.Client, Now: f.Now}
+	_, err = f2.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.NoFileExists(t, old)
+	assert.FileExists(t, recent)
 }

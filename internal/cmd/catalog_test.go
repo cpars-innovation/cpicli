@@ -78,4 +78,5 @@ func TestStripControl(t *testing.T) {
 	in := "# T\x1b]8;;http://x\x07link\x1b[2J\tok\r\n\u0085\u009bé\x7f"
 	assert.Equal(t, "# T]8;;http://xlink[2J\tok\r\né", string(stripControl([]byte(in))))
 	assert.Equal(t, "abcd\u200d", string(stripControl([]byte("a\u202eb\u2066c\u200fd\u200d"))), "bidi out, ZWJ stays")
+	assert.Equal(t, "ab\u200ccd", string(stripControl([]byte("a\u200bb\u200c\u2060c\ufeff\U000e0041d\u00ad"))), "other format characters out, ZWNJ stays")
 }

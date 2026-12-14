@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -102,6 +103,7 @@ type Fetcher struct {
 	locks   map[string]*sync.Mutex
 	gwLocks map[string]*sync.RWMutex
 	gen     map[string]int // per gateway folder: drops in this process
+	swept   map[string]bool
 	failed  map[string]failure
 }
 
@@ -210,13 +212,26 @@ func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string
 		}
 	}
 	b := f.bundle(dir)
-	dropped := droppedAt(dir)
+	dropped, bad := droppedAt(dir, f.now())
 	gl.RUnlock()
-	if m.Fetched.Before(dropped) {
-		data = nil // written back by a request older than the last drop
+	if bad != "" {
+		// an unreadable marker, or one from the future (a clock jump):
+		// counted as a drop now, and written again
+		log.Warn().Msgf("catalogue cache: drop marker %s, so every copy is fetched again", bad)
+		gl.Lock()
+		dropped = f.mark(dir)
+		gl.Unlock()
+	}
+	if !m.Fetched.After(dropped) {
+		data = nil // fetched by a request not newer than the last drop
 	}
 	cached := data != nil
 	now := f.now()
+	if !now.After(dropped) {
+		// this request read the marker, so it started after that drop: its
+		// copy counts as newer, also within the same clock tick
+		now = dropped.Add(time.Nanosecond)
+	}
 	current := cached && (b.ETag == "" || b.ETag == m.ETag || b.Seen.Before(m.Fetched))
 	if current && now.Sub(m.Fetched) < f.maxAge() {
 		return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched}, false, nil
@@ -308,33 +323,85 @@ func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string
 // Temporary files are another process's writes in progress, unless they
 // are older than an hour (left by a process that ended).
 func (f *Fetcher) dropAll(dir string) {
+	// the marker first: if removing a copy fails, the marker still hides it
+	f.mark(dir)
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".tmp-") {
-			if i, err := e.Info(); err != nil || time.Since(i.ModTime()) < time.Hour {
-				continue
-			}
+		if e.Name() == droppedFile || strings.HasPrefix(e.Name(), ".tmp-") && !oldTemp(e) {
+			continue
 		}
-		_ = os.Remove(filepath.Join(dir, e.Name()))
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			log.Warn().Err(err).Msg("catalogue cache: a dropped copy is not removed")
+		}
 	}
-	raw, _ := json.Marshal(struct {
-		At time.Time `json:"at"`
-	}{f.now()})
-	_ = graphfetch.WriteFile(filepath.Join(dir, droppedFile), raw)
 }
 
 // droppedFile marks the last drop: a copy fetched before it was written by
-// a request (of another process) older than the drop, and is not used.
+// a request (of another process) not newer than the drop, and is not used.
 const droppedFile = "dropped.json"
 
-func droppedAt(dir string) time.Time {
-	var d struct {
-		At time.Time `json:"at"`
+// futureSlack is how far a drop marker may be ahead of the clock.
+const futureSlack = 5 * time.Minute
+
+type dropMarker struct {
+	At time.Time `json:"at"`
+}
+
+// mark writes the drop marker with the current time; the caller holds the
+// gateway's lock alone.
+func (f *Fetcher) mark(dir string) time.Time {
+	now := f.now()
+	raw, _ := json.Marshal(dropMarker{At: now})
+	if err := graphfetch.WriteFile(filepath.Join(dir, droppedFile), raw); err != nil {
+		log.Warn().Err(err).Msg("catalogue cache: the drop marker is not written")
 	}
-	if raw, _, err := graphfetch.ReadRegular(filepath.Join(dir, droppedFile)); err == nil {
-		_ = json.Unmarshal(raw, &d)
+	return now
+}
+
+// droppedAt reads the drop marker: zero without one, and a reason when it
+// cannot be trusted (unreadable, or ahead of the clock).
+func droppedAt(dir string, now time.Time) (time.Time, string) {
+	raw, _, err := graphfetch.ReadRegular(filepath.Join(dir, droppedFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return time.Time{}, ""
 	}
-	return d.At
+	var d dropMarker
+	switch {
+	case err != nil:
+		return now, "not readable"
+	case json.Unmarshal(raw, &d) != nil || d.At.IsZero():
+		return now, "damaged"
+	case d.At.After(now.Add(futureSlack)):
+		return now, "dated " + d.At.Local().Format(time.DateTime) + ", in the future"
+	}
+	return d.At, ""
+}
+
+// oldTemp is a temporary file older than an hour: left by a process that
+// ended, not a write in progress.
+func oldTemp(e fs.DirEntry) bool {
+	i, err := e.Info()
+	return err == nil && time.Since(i.ModTime()) > time.Hour
+}
+
+// sweep removes old temporary files, once per folder and Fetcher.
+func (f *Fetcher) sweep(dir string) {
+	f.mu.Lock()
+	if f.swept[dir] {
+		f.mu.Unlock()
+		return
+	}
+	if f.swept == nil {
+		f.swept = map[string]bool{}
+	}
+	f.swept[dir] = true
+	f.mu.Unlock()
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".tmp-") && oldTemp(e) {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
 }
 
 func (f *Fetcher) generation(dir string) int {
@@ -481,6 +548,7 @@ func (f *Fetcher) cacheDir(origin string) (string, error) {
 	if err := graphfetch.PrivateDir(dir); err != nil {
 		return "", fmt.Errorf("catalogue %w", err)
 	}
+	f.sweep(dir)
 	return dir, nil
 }
 

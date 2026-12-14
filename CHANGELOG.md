@@ -3,6 +3,12 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- Catalogue cache: an unreadable drop marker, or one dated in the future, counts as a drop now and is written again;
+  a copy from the same clock tick as a drop is not used; old temporary files are removed when the cache is opened.
+  Terminal output of `cpictl catalog` also drops zero-width and other invisible format characters (not ZWJ, ZWNJ).
+
 ## 0.47.0
 
 Verified by the cpictl gateway's independent verifier before the tag.
