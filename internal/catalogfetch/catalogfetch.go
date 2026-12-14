@@ -471,7 +471,16 @@ func (f *Fetcher) sweep(dir string) {
 	}
 	once := f.swept[dir]
 	f.mu.Unlock()
-	once.Do(func() { f.sweepNow(dir) })
+	once.Do(func() {
+		defer func() {
+			// a panic leaves the folder unchecked: counted as not writable
+			if r := recover(); r != nil {
+				log.Warn().Msgf("catalogue cache: checking the folder failed: %v", r)
+				f.setUnmarked(dir)
+			}
+		}()
+		f.sweepNow(dir)
+	})
 }
 
 func (f *Fetcher) sweepNow(dir string) {
@@ -483,12 +492,7 @@ func (f *Fetcher) sweepNow(dir string) {
 	}
 	if err := probeDir(dir); err != nil {
 		log.Warn().Err(err).Msg("catalogue cache: the folder cannot be written, so no cached copy is used")
-		f.mu.Lock()
-		if f.unmarked == nil {
-			f.unmarked = map[string]time.Time{}
-		}
-		f.unmarked[dir] = f.now()
-		f.mu.Unlock()
+		f.setUnmarked(dir)
 	}
 }
 
@@ -688,4 +692,14 @@ func (f *Fetcher) now() time.Time {
 func sha(data []byte) string {
 	s := sha256.Sum256(data)
 	return hex.EncodeToString(s[:])
+}
+
+func (f *Fetcher) setUnmarked(dir string) {
+	now := f.now()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.unmarked == nil {
+		f.unmarked = map[string]time.Time{}
+	}
+	f.unmarked[dir] = now
 }

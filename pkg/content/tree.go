@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io/fs"
 	"os"
 	"path"
@@ -49,7 +50,7 @@ func NormalizeTree(dir string) error {
 		if bytes.Equal(norm, data) {
 			return nil
 		}
-		return os.WriteFile(p, norm, 0o644)
+		return atomicfile.WriteFile(p, norm, 0o644)
 	})
 }
 

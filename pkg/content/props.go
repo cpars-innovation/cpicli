@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io"
 	"os"
 	"path"
@@ -121,7 +122,7 @@ func NormalizeParametersFile(dir string) error {
 			return err
 		}
 		if norm := NormalizeProperties(data); !bytes.Equal(norm, data) {
-			if err := os.WriteFile(p, norm, 0o644); err != nil {
+			if err := atomicfile.WriteFile(p, norm, 0o644); err != nil {
 				return err
 			}
 		}
@@ -282,7 +283,7 @@ func DropOrphanParameters(dir string, keep bool) ([]string, error) {
 	if keep {
 		return orphans, nil
 	}
-	return orphans, os.WriteFile(p, NormalizeProperties([]byte(strings.Join(out, "\n")+"\n")), 0o644)
+	return orphans, atomicfile.WriteFile(p, NormalizeProperties([]byte(strings.Join(out, "\n")+"\n")), 0o644)
 }
 
 // propLines returns the entries of a properties file as sorted

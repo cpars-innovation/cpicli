@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"github.com/cpars-innovation/cpicli/pkg/pdaddress"
 	"io/fs"
 	"os"
@@ -237,7 +238,7 @@ func renameIFlow(o IFlowCopyOptions, res *IFlowCopyResult) error {
 	if len(params) > 0 {
 		p := filepath.Join(dir, filepath.FromSlash(ResourcesDir), "parameters.prop")
 		data, _ := os.ReadFile(p)
-		if err := os.WriteFile(p, setProperties(data, params, true), 0o644); err != nil {
+		if err := atomicfile.WriteFile(p, setProperties(data, params, true), 0o644); err != nil {
 			return err
 		}
 	}
@@ -261,7 +262,7 @@ func renameIFlow(o IFlowCopyOptions, res *IFlowCopyResult) error {
 		old := "<name>" + xmlEscape(oldID) + "</name>"
 		if bytes.Contains(data, []byte(old)) {
 			data = bytes.Replace(data, []byte(old), []byte("<name>"+xmlEscape(o.ID)+"</name>"), 1)
-			if err := os.WriteFile(project, data, 0o644); err != nil {
+			if err := atomicfile.WriteFile(project, data, 0o644); err != nil {
 				return err
 			}
 			res.Changes = append(res.Changes, ".project: name "+oldID+" -> "+o.ID)

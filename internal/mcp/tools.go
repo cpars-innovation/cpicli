@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"github.com/rs/zerolog/log"
 	"io/fs"
 	"os"
@@ -1398,7 +1399,7 @@ func toolList(cfg Config, readOnly map[string]any, tenant ops.Tenant, endpoints 
 					if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 						return nil, err
 					}
-					if err := os.WriteFile(target, data, 0o644); err != nil {
+					if err := atomicfile.WriteFile(target, data, 0o644); err != nil {
 						return nil, err
 					}
 					res["path"] = target

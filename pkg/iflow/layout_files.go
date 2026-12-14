@@ -2,6 +2,7 @@ package iflow
 
 import (
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -107,7 +108,7 @@ func LayoutPaths(paths []string, o LayoutOptions, dryRun, check bool) (*LayoutRe
 			}
 			fl.Changed, fl.Moved, fl.Rerouted, fl.Added = res.Changed, res.Moved, res.Rerouted, res.Added
 			if res.Changed && !dryRun {
-				return writeAtomic(f, out)
+				return atomicfile.WriteFile(f, out, 0o644)
 			}
 			return nil
 		}()
@@ -121,30 +122,4 @@ func LayoutPaths(paths []string, o LayoutOptions, dryRun, check bool) (*LayoutRe
 		rep.Files = append(rep.Files, fl)
 	}
 	return rep, nil
-}
-
-// writeAtomic replaces path with data through a temporary file in the same
-// folder, keeping the file's mode: a reader (another layout_iflow call, an
-// upload) sees the old model or the new one, never a model cut short.
-func writeAtomic(path string, data []byte) error {
-	mode := os.FileMode(0o644)
-	if i, err := os.Stat(path); err == nil {
-		mode = i.Mode().Perm()
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name()) // after a failure; gone after the rename
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }

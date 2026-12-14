@@ -380,3 +380,40 @@ func TestLayoutPathsWritesAtomically(t *testing.T) {
 		t.Errorf("mode: %v, %v", i.Mode(), err)
 	}
 }
+
+// A model linked from a shared folder is laid out where it lives: the link
+// stays a link (no forked copy).
+func TestLayoutPathsFollowsLinks(t *testing.T) {
+	if os.PathSeparator != '/' {
+		t.Skip("links need privileges on Windows")
+	}
+	data, err := os.ReadFile("../../test/testdata/artifacts/collection/IFlow1/src/main/resources/scenarioflows/integrationflow/IFlow1.iflw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	shared := filepath.Join(root, "shared", "IFlow1.iflw")
+	flow := filepath.Join(root, "flow")
+	for _, d := range []string{filepath.Dir(shared), flow} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(shared, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(flow, "IFlow1.iflw")
+	if err := os.Symlink(filepath.Join("..", "shared", "IFlow1.iflw"), link); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := LayoutPaths([]string{link}, LayoutOptions{Mode: LayoutFull}, false, false)
+	if err != nil || rep.Changed != 1 {
+		t.Fatalf("LayoutPaths: %+v, %v", rep, err)
+	}
+	if li, err := os.Lstat(link); err != nil || li.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the link became %v, %v", li.Mode(), err)
+	}
+	if after, _ := os.ReadFile(shared); string(after) == string(data) {
+		t.Error("the shared model is not laid out")
+	}
+}

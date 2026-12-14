@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"encoding/base64"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io"
 	"io/fs"
 	"os"
@@ -256,9 +257,12 @@ func ZipDir(src string, dst string, includeSrc bool) error {
 	archive := zip.NewWriter(zipfile)
 	defer archive.Close()
 
-	filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+	err = filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return errors.Wrap(err, 0)
+		}
+		if !info.IsDir() && atomicfile.IsTemp(info.Name()) {
+			return nil // left by a write that was cut off: not content
 		}
 
 		var name string

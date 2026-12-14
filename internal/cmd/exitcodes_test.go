@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/cpi"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -42,6 +43,8 @@ func runMain(t *testing.T, args ...string) cliRun {
 // isolated.
 func runMainWith(t *testing.T, after func(), args ...string) cliRun {
 	t.Helper()
+	retries := cpi.ReadRetries // set by every run from --read-retries
+	t.Cleanup(func() { cpi.ReadRetries = retries })
 	cpitest.SetHome(t, t.TempDir())
 	t.Setenv("GITHUB_STEP_SUMMARY", "") // never the real job summary of a CI run
 	for _, kv := range os.Environ() {

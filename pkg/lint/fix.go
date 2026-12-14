@@ -3,6 +3,7 @@ package lint
 import (
 	"context"
 	"fmt"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path"
 	"path/filepath"
@@ -358,7 +359,7 @@ func applyModelEdits(a *lintArtifact, scripts, removes []Finding, relayout map[s
 			}
 		}
 		if touched && !dryRun {
-			if err := os.WriteFile(p, data, 0o644); err != nil {
+			if err := atomicfile.WriteFile(p, data, 0o644); err != nil {
 				return nil, err
 			}
 		}

@@ -7,8 +7,11 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 - Catalogue cache: the first reads of a cache folder wait for its write check (a fresh `cpictl mcp` answering
   several requests at once in a read-only folder).
-- `layout_iflow` and `cpictl iflow layout` replace a model in one step (a temporary file renamed over it, keeping its
-  mode): a call reading the same file at the same time no longer sees it cut short. An empty model, or one without a
+- Local model files are replaced in one step (a temporary file, synced and renamed over it): a call reading the same
+  file at the same time no longer sees it cut short. This covers `layout_iflow` and `cpictl iflow layout`, `lint --fix`,
+  content normalisation, `copy_iflow` and the MCP file writes. A linked file is written where the link points (the
+  link stays), hard links and on Windows a file open elsewhere are written in place, the mode and (as root) the owner
+  are kept. A temporary file left by a killed process is not packed into an upload. An empty model, or one without a
   root element, is an error instead of an internal error (nil dereference).
 - Tests: `go test -count=2 ./internal/cmd` passes (the `--read-retries` default no longer follows an earlier run).
 

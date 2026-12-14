@@ -775,3 +775,23 @@ func TestProbeBeforeAnyRead(t *testing.T) {
 	wg.Wait()
 	assert.Equal(t, n+2, g.gets.Load(), "neither read used the copy")
 }
+
+// A panic while the folder is checked counts as a folder that cannot be
+// written.
+func TestProbePanics(t *testing.T) {
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	f1 := fetcher(t, g, &now)
+	ctx := context.Background()
+	_, err := f1.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	probeDir = func(string) error { panic("boom") }
+	t.Cleanup(func() { probeDir = defaultProbe })
+	f2 := &Fetcher{Gateway: f1.Gateway, Token: f1.Token, CacheDir: f1.CacheDir, Client: f1.Client, Now: f1.Now}
+	now = now.Add(time.Second)
+	n := g.gets.Load()
+	_, err = f2.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.Equal(t, n+1, g.gets.Load(), "the copy is not used")
+}
