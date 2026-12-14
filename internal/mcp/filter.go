@@ -43,7 +43,7 @@ var toolEffects = map[string]Effect{
 	"retry_jms_messages": EffectTenant, "move_jms_messages": EffectTenant, "delete_jms_messages": EffectTenant, "set_jms_queue_state": EffectTenant,
 	"list_log_files": EffectRead, "get_log_file": EffectRead, "list_idempotent_entries": EffectRead, "list_id_mappings": EffectRead,
 	"drift": EffectRead, "doctor": EffectRead, "lint": EffectRead, "compare": EffectRead, "message_summary": EffectRead, "transport_check": EffectRead,
-	"graph_search": EffectRead, "list_tests": EffectRead, "help": EffectRead, "get_content": EffectLocal, "get_masking": EffectRead, "set_masking": EffectLocal, "list_toolsets": EffectRead, "enable_toolset": EffectRead, "graph_neighbors": EffectRead, "graph_path": EffectRead,
+	"graph_search": EffectRead, "list_tests": EffectRead, "help": EffectRead, "get_content": EffectLocal, "get_masking": EffectRead, "set_masking": EffectLocal, "list_toolsets": EffectRead, "enable_toolset": EffectRead, "graph_neighbors": EffectRead, "graph_path": EffectRead, "catalog_doc": EffectRead,
 	"loop_status": EffectRead, "loop_start": EffectLocal, "loop_end": EffectLocal,
 	"list_keystore_history": EffectRead, "get_certificate_chain": EffectRead, "get_csr": EffectRead, "get_ssh_public_key": EffectRead,
 	"list_pgp_keys": EffectRead, "list_access_policies": EffectRead, "list_audit_logs": EffectRead, "list_pd_partners": EffectRead,
@@ -344,13 +344,13 @@ func ModeInstructions(mode string) string {
 var Toolsets = map[string][]string{
 	"inspect": {
 		"list_packages", "list_artifacts", "list_resources", "get_resource", "get_parameters", "list_runtime_artifacts",
-		"list_service_endpoints", "graph_search", "graph_neighbors", "graph_path", "discover_tenant", "drift", "compare",
+		"list_service_endpoints", "graph_search", "graph_neighbors", "graph_path", "catalog_doc", "discover_tenant", "drift", "compare",
 		"list_value_mappings", "get_value_mapping", "get_content"},
 	"build": {
 		"list_packages", "list_artifacts", "list_resources", "get_resource", "get_parameters", "set_parameters", "download_artifact",
 		"copy_iflow", "layout_iflow", "create_package", "upload_artifacts", "validate_artifact", "check_guidelines", "deploy",
 		"list_runtime_artifacts", "list_runtimes", "changed_since", "drift", "bump_versions", "lint", "graph_search", "graph_neighbors",
-		"list_credentials", "list_locks", "list_components", "list_value_mappings", "get_value_mapping", "set_value_mapping",
+		"catalog_doc", "list_credentials", "list_locks", "list_components", "list_value_mappings", "get_value_mapping", "set_value_mapping",
 		"loop_start", "loop_status", "loop_end"},
 	"test": {
 		"list_tests", "run_tests", "run_script_cases", "run_script_cases_online", "send_test_message", "idoc_template",
@@ -368,8 +368,8 @@ var Toolsets = map[string][]string{
 		"compare", "transport_check", "drift", "list_artifacts", "get_parameters", "config_diff", "list_credentials", "list_keystore",
 		"pd_dependencies", "pd_diff", "list_runtime_artifacts", "graph_neighbors", "changed_since"},
 	"improve": {
-		"list_components", "lint", "lint_fix", "layout_iflow", "graph_search", "graph_neighbors", "graph_path", "drift", "compare",
-		"bump_versions", "list_artifacts", "get_resource"},
+		"list_components", "lint", "lint_fix", "layout_iflow", "graph_search", "graph_neighbors", "graph_path", "catalog_doc", "drift",
+		"compare", "bump_versions", "list_artifacts", "get_resource"},
 	"partner-directory": {
 		"list_pd_partners", "get_pd_parameters", "pd_diff", "pd_dependencies", "pd_deploy", "config_diff", "graph_search",
 		"list_alternative_partners", "create_alternative_partner", "list_authorized_users", "create_authorized_user", "scan_secrets"},

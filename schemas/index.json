@@ -71,6 +71,16 @@
       "typed": true
     },
     {
+      "command": "catalog get",
+      "file": "catalog_get.json",
+      "typed": true
+    },
+    {
+      "command": "catalog list",
+      "file": "catalog_list.json",
+      "typed": true
+    },
+    {
       "command": "changed-since",
       "file": "changed-since.json",
       "typed": true

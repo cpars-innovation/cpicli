@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cpars-innovation/cpicli/internal/catalogfetch"
 	"github.com/cpars-innovation/cpicli/internal/output"
 	"github.com/cpars-innovation/cpicli/pkg/catalog"
 	"github.com/cpars-innovation/cpicli/pkg/cpi"
@@ -69,6 +70,9 @@ type Config struct {
 	// instead of ExtraGraphs: files, and graphs fetched from the gateway
 	// (refreshed when older than --graph-max-age, cpicli#104).
 	ResolveGraphs func(ctx context.Context) []ops.ExtraGraph
+	// Catalog, when set, reads a file of the gateway's system catalogue
+	// (catalog_doc, cpicli#106).
+	Catalog func(ctx context.Context, path string) (*catalogfetch.Doc, error)
 }
 
 // Tools returns the CPI tool set.
@@ -90,7 +94,7 @@ func Tools(cfg Config) []Tool {
 	}
 	reverter := cfg.LogLevels
 	cache := newReadCache(cfg.CacheTTL)
-	tools := slices.Concat(toolList(cfg, readOnly, tenant, endpoints, reverter, cache), storeTools(cfg, readOnly), lockTools(cfg, readOnly), componentTools(cfg, readOnly), platformTools(cfg, readOnly), designTools(cfg, readOnly), operateTools(cfg, readOnly), securityTools(cfg, readOnly), graphTools(cfg), testToolingTools(cfg), testTools(cfg, endpoints), scriptCaseTools(cfg, endpoints))
+	tools := slices.Concat(toolList(cfg, readOnly, tenant, endpoints, reverter, cache), storeTools(cfg, readOnly), lockTools(cfg, readOnly), componentTools(cfg, readOnly), platformTools(cfg, readOnly), designTools(cfg, readOnly), operateTools(cfg, readOnly), securityTools(cfg, readOnly), graphTools(cfg), catalogTools(cfg), testToolingTools(cfg), testTools(cfg, endpoints), scriptCaseTools(cfg, endpoints))
 	tools = consolidate(tools)
 	for i := range tools {
 		inner := tools[i].Handler

@@ -505,6 +505,7 @@ Claude Code plugin: [docs/agents.md](docs/agents.md).
 | [Command reference](docs/commands.md) | All commands and flags |
 | [MCP server](docs/mcp.md) | Agent setup, tools, result format, safety |
 | [Gateway skills](docs/gateway-skills.md) | A customer's skills served by the cpictl gateway, next to cpictl's own: contract and behaviour |
+| [Gateway catalogue](docs/catalog.md) | The gateway's system catalogue: a page per flow and overviews (`cpictl catalog`, MCP `catalog_doc`) |
 | [Claude Code plugin](docs/plugin.md) | Skills, reviewer agent, tenant conventions |
 | [Other agents](docs/agents.md) | Cursor, OpenCode, Codex, Gemini CLI: MCP setup, skills, AGENTS.md |
 | [Orchestrator](docs/orchestrator.md) | Update + deploy many packages: `--plan`, comparison with the snapshot, `--defer-deploy`, `--parallel`, `config-generate` |

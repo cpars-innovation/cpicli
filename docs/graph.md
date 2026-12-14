@@ -155,12 +155,12 @@ file outside `--root`.
 
 A gateway that serves the shared graph can be read directly: give the URL instead of a file. Every
 developer then reads the same graph with the login they already use, and nobody keeps a copy current
-by hand. This is the cpictl side: the gateway needs an endpoint that serves the graph (the path below
-is an example, not one the gateway has today).
+by hand. The gateway serves its catalogue's graph at `/v1/catalog/graph.json` (cpictl-gateway v0.4.0 and later);
+the flow pages next to it are read with `cpictl catalog` and `catalog_doc` ([catalog.md](catalog.md)).
 
 ```
-cpictl graph search billing --gateway https://gw.example.com/t/dev --graph https://gw.example.com/catalog/graph.json
-cpictl mcp --root . --gateway https://gw.example.com/t/dev --graph https://gw.example.com/catalog/graph.json
+cpictl graph search billing --gateway https://gw.example.com/t/dev --graph https://gw.example.com/v1/catalog/graph.json
+cpictl mcp --root . --gateway https://gw.example.com/t/dev --graph https://gw.example.com/v1/catalog/graph.json
 ```
 
 - The graph is fetched with your gateway token (`cpictl auth login`, else `CPICTL_GATEWAY_TOKEN`), and **only**

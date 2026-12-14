@@ -120,6 +120,7 @@ func NewCLI(version string) *cobra.Command {
 	rootCmd.AddCommand(legacyName(NewLogLevelCommand(), "logs level"))
 	rootCmd.AddCommand(NewDiscoverCommand())
 	rootCmd.AddCommand(NewGraphCommand())
+	rootCmd.AddCommand(NewCatalogCommand())
 	rootCmd.AddCommand(NewIFlowCommand())
 	rootCmd.AddCommand(NewSkillsCommand())
 	rootCmd.AddCommand(NewVersionCommand())

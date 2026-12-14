@@ -1,0 +1,418 @@
+// Package catalogfetch reads the system catalogue of the cpictl gateway
+// (cpicli#106): GET <gateway origin>/v1/catalog/<path> for manifest.json,
+// graph.json, discovery.json and the generated pages under docs/, with the
+// gateway login developers already use.
+//
+// The same rules as --graph URLs (cpicli#104): the token goes to the
+// gateway's origin only, never after a redirect; a file is cached per user
+// with its ETag (the bundle version), used without a request within MaxAge
+// and asked for again with If-None-Match after it. One new bundle makes
+// every other cached file stale at once. When the gateway cannot be reached
+// (network, 5xx) the cached copy is used with a warning; a 404 drops the
+// file's copy, a 401 or 403 every copy of that gateway (access gone).
+package catalogfetch
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/cpars-innovation/cpicli/internal/graphfetch"
+	"github.com/rs/zerolog/log"
+)
+
+// DefaultMaxAge is how long a cached file is used without asking.
+const DefaultMaxAge = 15 * time.Minute
+
+const (
+	maxDocBytes  = 8 << 20   // a generated page
+	maxJSONBytes = 256 << 20 // graph.json, discovery.json (as --graph)
+	flowPrefix   = "docs/flows/"
+)
+
+var (
+	// with a copy at hand a slow gateway is not waited for long
+	cachedTimeout = 5 * time.Second
+	// after a failed request the gateway is not asked again for this long
+	failBackoff = time.Minute
+)
+
+// JSONFiles are the catalogue's files outside docs/.
+var JSONFiles = []string{"manifest.json", "graph.json", "discovery.json"}
+
+// Doc is a catalogue file.
+type Doc struct {
+	Path string
+	Data []byte
+	// ETag is the bundle version the file is from.
+	ETag    string
+	Fetched time.Time
+	// Stale says why a cached copy was used ("" when it is current).
+	Stale string
+}
+
+// NotFoundError is a 404: the file is not in the catalogue, or the caller
+// may not read it (the gateway answers both alike, on purpose).
+type NotFoundError struct{ Path string }
+
+func (e *NotFoundError) Error() string {
+	return fmt.Sprintf("%s: not in the catalogue, or not granted to you", e.Path)
+}
+
+// Fetcher fetches and caches catalogue files.
+type Fetcher struct {
+	// Gateway is the cpictl gateway URL (gateway, --gateway).
+	Gateway string
+	// Token returns the gateway token ("" sends none: the gateway answers
+	// 401).
+	Token func(ctx context.Context) (string, error)
+	// CacheDir holds the copies (default: the user cache dir,
+	// cpictl/catalog).
+	CacheDir string
+	// MaxAge: a copy younger than this is used without a request.
+	MaxAge time.Duration
+	// Client makes the requests (redirects are not followed).
+	Client *http.Client
+	Now    func() time.Time
+
+	mu     sync.Mutex
+	locks  map[string]*sync.Mutex
+	failed map[string]failure
+}
+
+type failure struct {
+	at  time.Time
+	err error
+}
+
+type meta struct {
+	Path    string    `json:"path"`
+	ETag    string    `json:"etag,omitempty"`
+	Fetched time.Time `json:"fetched"`
+	SHA256  string    `json:"sha256"`
+}
+
+// bundle is the newest ETag seen for any file: a copy with another ETag is
+// from an older bundle and asked for again.
+type bundle struct {
+	ETag string    `json:"etag"`
+	Seen time.Time `json:"seen"`
+}
+
+// CheckPath refuses a path the catalogue does not serve: manifest.json,
+// graph.json, discovery.json or a page docs/…/<name>.md, by the gateway's
+// path rules.
+func CheckPath(p string) error {
+	if err := graphfetch.CheckPath(p); err != nil {
+		return fmt.Errorf("catalogue path %q: %w", p, err)
+	}
+	for _, f := range JSONFiles {
+		if p == f {
+			return nil
+		}
+	}
+	if strings.HasPrefix(p, "docs/") && strings.HasSuffix(p, ".md") && len(p) > len("docs/.md") {
+		return nil
+	}
+	return fmt.Errorf("catalogue path %q: only %s and docs/…/*.md are served", p, strings.Join(JSONFiles, ", "))
+}
+
+// FlowPath is the page of a flow: its artifact id, or a graph node id
+// iflow:<id> (as graph_search returns it).
+func FlowPath(flow string) (string, error) {
+	id := strings.TrimPrefix(strings.TrimSpace(flow), "iflow:")
+	if id == "" || id == "." || id == ".." || strings.Contains(id, "/") {
+		return "", fmt.Errorf("flow %q: give an artifact id or a graph node id iflow:<id>", flow)
+	}
+	p := flowPrefix + id + ".md"
+	if err := CheckPath(p); err != nil {
+		return "", fmt.Errorf("flow %q: %w", flow, err)
+	}
+	return p, nil
+}
+
+// Get returns the catalogue file at p, from the cache when it is current.
+func (f *Fetcher) Get(ctx context.Context, p string) (*Doc, error) {
+	if err := CheckPath(p); err != nil {
+		return nil, err
+	}
+	origin, err := graphfetch.GatewayOrigin(f.Gateway)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := f.cacheDir(origin.String())
+	if err != nil {
+		return nil, err
+	}
+	// per gateway: a failure of one says nothing about another
+	key := origin.String() + "/" + p
+	lock := f.lock(key)
+	lock.Lock()
+	defer lock.Unlock()
+
+	sum := sha256.Sum256([]byte(p))
+	base := filepath.Join(dir, hex.EncodeToString(sum[:12]))
+	file, metaFile := base+".data", base+".meta.json"
+	var m meta
+	var data []byte
+	if raw, _, err := graphfetch.ReadRegular(metaFile); err == nil && json.Unmarshal(raw, &m) == nil && m.Path == p {
+		if d, _, err := graphfetch.ReadRegular(file); err == nil && sha(d) == m.SHA256 {
+			data = d
+		}
+	}
+	cached := data != nil
+	b := f.bundle(dir)
+	now := f.now()
+	current := cached && (b.ETag == "" || b.ETag == m.ETag || b.Seen.Before(m.Fetched))
+	if current && now.Sub(m.Fetched) < f.maxAge() {
+		return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched}, nil
+	}
+	if last, ok := f.lastFailure(key); ok && now.Sub(last.at) < failBackoff {
+		if cached {
+			return f.stale(p, data, m, last.err), nil
+		}
+		return nil, last.err
+	}
+	etag, headers := "", time.Duration(0)
+	if cached {
+		etag, headers = m.ETag, cachedTimeout
+	}
+	limit := int64(maxDocBytes)
+	accept := "text/markdown"
+	if !strings.HasPrefix(p, "docs/") {
+		limit, accept = maxJSONBytes, "application/json"
+	}
+	newTag, body, err := graphfetch.Get(ctx, graphfetch.Request{URL: origin.JoinPath(append([]string{"v1", "catalog"}, strings.Split(p, "/")...)...),
+		ETag: etag, Headers: headers, Limit: limit, Token: f.Token, Client: f.Client, Accept: accept})
+	if err == nil && body != nil {
+		err = check(p, body)
+	}
+	var status *graphfetch.StatusError
+	switch {
+	case errors.As(err, &status) && (status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden):
+		// access gone: no copy of this gateway's catalogue is served any more
+		f.dropAll(dir)
+		return nil, statusError(p, status.Code)
+	case errors.As(err, &status) && status.Code == http.StatusNotFound:
+		// the file is gone, or no longer granted: its copy is not served
+		_ = os.Remove(file)
+		_ = os.Remove(metaFile)
+		return nil, statusError(p, status.Code)
+	case err != nil:
+		if errors.As(err, &status) {
+			err = statusError(p, status.Code)
+		} else {
+			err = fmt.Errorf("catalogue %s: %w", p, err)
+		}
+		if ctx.Err() == nil {
+			// a cancelled call says nothing about the gateway
+			f.setFailure(key, failure{at: now, err: err})
+		}
+		if cached {
+			return f.stale(p, data, m, err), nil
+		}
+		return nil, err
+	case body == nil: // 304
+		m.Fetched = now
+	default:
+		if err := graphfetch.WriteFile(file, body); err != nil {
+			return nil, err
+		}
+		data = body
+		m = meta{Path: p, ETag: newTag, Fetched: now, SHA256: sha(body)}
+	}
+	raw, _ := json.Marshal(m)
+	if err := graphfetch.WriteFile(metaFile, raw); err != nil {
+		return nil, err
+	}
+	if m.ETag != "" && m.ETag != b.ETag {
+		raw, _ := json.Marshal(bundle{ETag: m.ETag, Seen: now})
+		_ = graphfetch.WriteFile(filepath.Join(dir, "bundle.json"), raw)
+	}
+	return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched}, nil
+}
+
+// dropAll removes every cached file of the gateway (the folder stays).
+func (f *Fetcher) dropAll(dir string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		_ = os.Remove(filepath.Join(dir, e.Name()))
+	}
+}
+
+func (f *Fetcher) stale(p string, data []byte, m meta, err error) *Doc {
+	why := fmt.Sprintf("%v; using the copy from %s", err, m.Fetched.Local().Format(time.DateTime))
+	log.Warn().Msgf("catalogue %s: %s", p, why)
+	return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched, Stale: why}
+}
+
+// check refuses a body that is not what the path says: UTF-8 text for a
+// page, JSON for the other files.
+func check(p string, body []byte) error {
+	if strings.HasPrefix(p, "docs/") {
+		if !utf8.Valid(body) {
+			return fmt.Errorf("catalogue %s: not UTF-8 text", p)
+		}
+		return nil
+	}
+	if !json.Valid(body) {
+		return fmt.Errorf("catalogue %s: not JSON", p)
+	}
+	return nil
+}
+
+func statusError(p string, code int) error {
+	switch code {
+	case http.StatusNotFound:
+		return &NotFoundError{Path: p}
+	case http.StatusUnauthorized:
+		return errors.New("the gateway refused your login (HTTP 401): cpictl auth login, or CPICTL_GATEWAY_TOKEN")
+	case http.StatusForbidden:
+		return fmt.Errorf("%s: no access to the catalogue (HTTP 403)", p)
+	case http.StatusServiceUnavailable:
+		return errors.New("the catalogue is unavailable or withdrawn (HTTP 503)")
+	}
+	return fmt.Errorf("catalogue %s: HTTP %d", p, code)
+}
+
+// Index lists the pages of the catalogue: the docs files manifest.json
+// names, or else the overview page docs/README.md.
+type Index struct {
+	Files  []string `json:"files,omitempty"`
+	Readme *Doc     `json:"-"`
+	Stale  string   `json:"stale,omitempty"`
+}
+
+// List returns the index.
+func (f *Fetcher) List(ctx context.Context) (*Index, error) {
+	m, err := f.Get(ctx, "manifest.json")
+	var nf *NotFoundError
+	if err != nil && !errors.As(err, &nf) {
+		return nil, err
+	}
+	if m != nil {
+		if files := manifestFiles(m.Data); len(files) > 0 {
+			return &Index{Files: files, Stale: m.Stale}, nil
+		}
+	}
+	r, err := f.Get(ctx, "docs/README.md")
+	if err != nil {
+		return nil, err
+	}
+	return &Index{Readme: r, Stale: r.Stale}, nil
+}
+
+// manifestFiles reads the docs pages of a manifest: "files" as paths or
+// objects with a path.
+func manifestFiles(data []byte) []string {
+	var m struct {
+		Files []json.RawMessage `json:"files"`
+	}
+	if json.Unmarshal(data, &m) != nil {
+		return nil
+	}
+	var out []string
+	for _, raw := range m.Files {
+		var p string
+		if json.Unmarshal(raw, &p) != nil {
+			var o struct {
+				Path string `json:"path"`
+			}
+			if json.Unmarshal(raw, &o) != nil {
+				continue
+			}
+			p = o.Path
+		}
+		if strings.HasPrefix(p, "docs/") && CheckPath(p) == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (f *Fetcher) bundle(dir string) bundle {
+	var b bundle
+	if raw, _, err := graphfetch.ReadRegular(filepath.Join(dir, "bundle.json")); err == nil {
+		_ = json.Unmarshal(raw, &b)
+	}
+	return b
+}
+
+func (f *Fetcher) cacheDir(origin string) (string, error) {
+	dir := f.CacheDir
+	if dir == "" {
+		base, err := os.UserCacheDir()
+		if err != nil {
+			return "", fmt.Errorf("no cache directory for the catalogue: %w", err)
+		}
+		dir = filepath.Join(base, "cpictl", "catalog")
+	}
+	sum := sha256.Sum256([]byte(origin))
+	dir = filepath.Join(dir, hex.EncodeToString(sum[:8]))
+	// the copies are what agents read as the catalogue: a folder others
+	// can write, or a link to one, is not trusted
+	if err := graphfetch.PrivateDir(filepath.Dir(dir)); err != nil {
+		return "", fmt.Errorf("catalogue %w", err)
+	}
+	if err := graphfetch.PrivateDir(dir); err != nil {
+		return "", fmt.Errorf("catalogue %w", err)
+	}
+	return dir, nil
+}
+
+func (f *Fetcher) lock(key string) *sync.Mutex {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.locks == nil {
+		f.locks = map[string]*sync.Mutex{}
+	}
+	if f.locks[key] == nil {
+		f.locks[key] = &sync.Mutex{}
+	}
+	return f.locks[key]
+}
+
+func (f *Fetcher) lastFailure(key string) (failure, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	last, ok := f.failed[key]
+	return last, ok
+}
+
+func (f *Fetcher) setFailure(key string, x failure) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failed == nil {
+		f.failed = map[string]failure{}
+	}
+	f.failed[key] = x
+}
+
+func (f *Fetcher) maxAge() time.Duration {
+	if f.MaxAge <= 0 {
+		return DefaultMaxAge
+	}
+	return f.MaxAge
+}
+
+func (f *Fetcher) now() time.Time {
+	if f.Now != nil {
+		return f.Now()
+	}
+	return time.Now()
+}
+
+func sha(data []byte) string {
+	s := sha256.Sum256(data)
+	return hex.EncodeToString(s[:])
+}

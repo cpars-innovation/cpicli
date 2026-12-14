@@ -23,6 +23,9 @@ Every flag can also be set with an environment variable (`CPICTL_` + flag name i
 | [`backup diff`](#backup-diff) | Compare two backups, or a backup with the tenant |
 | [`backup restore`](#backup-restore) | Restore a backup into the tenant (--dry-run: write the plan only) |
 | [`backup verify`](#backup-verify) | Check a backup archive: checksums, artifact zips, completeness |
+| [`catalog`](#catalog) | Read the system catalogue of the cpictl gateway |
+| [`catalog get`](#catalog-get) | Print a catalogue file (docs/….md, manifest.json, graph.json, discovery.json) |
+| [`catalog list`](#catalog-list) | List the catalogue's pages (from manifest.json, else docs/README.md) |
 | [`changed-since`](#changed-since) | Has designtime content changed since a time? Lists the artifacts changed after it |
 | [`compare`](#compare) | Compare two tiers, Git refs or content trees per artifact (content, version, parameters, files) |
 | [`components`](#components) | Component catalogue: the adapter and step versions the tenant offers |
@@ -594,6 +597,53 @@ written. Offline. Exit code 5 when a problem is found.
 ```
 
 **Usage:** `cpictl backup verify <archive>`
+
+## catalog
+
+Read the system catalogue of the cpictl gateway
+
+```
+Read the system catalogue the cpictl gateway serves (gateway, --gateway or a
+gateway profile): one generated page per flow (docs/flows/<flow id>.md:
+description, triggers, receivers, parameters, scripts, callers and callees
+across teams, reuse status, the owning team's guide), overviews
+(docs/README.md, docs/reuse.md, docs/dependencies.md, docs/systems.md, package
+pages under docs/<team>/) and manifest.json, graph.json and discovery.json.
+
+Files are fetched with your gateway login (cpictl auth login, else
+CPICTL_GATEWAY_TOKEN), only from the gateway, and cached per user: within
+--max-age no request is made, after it a conditional one. When the gateway
+cannot be reached the cached copy is used with a warning. A file you may not
+read answers like a missing one. For the graph, cpictl graph --graph <gateway
+URL>/v1/catalog/graph.json joins it with your own.
+```
+
+**Examples:**
+
+```
+  cpictl catalog list
+  cpictl catalog get docs/flows/Orders_In.md
+  cpictl catalog get --flow iflow:Orders_In
+  cpictl catalog get manifest.json --output json
+```
+
+## catalog get
+
+Print a catalogue file (docs/….md, manifest.json, graph.json, discovery.json)
+
+**Usage:** `cpictl catalog get [PATH] [flags]`
+
+**Flags:**
+
+```
+      --flow string   Read the page of this flow: its artifact id or graph node id iflow:<id> (docs/flows/<id>.md)
+```
+
+## catalog list
+
+List the catalogue's pages (from manifest.json, else docs/README.md)
+
+**Usage:** `cpictl catalog list`
 
 ## changed-since
 
@@ -2747,6 +2797,7 @@ CPICTL_* environment variables.
       --all-tools[=true|false]              List every tool from the start (about 26,000 tokens per turn), for clients that do not reload the tool list on tools/list_changed. Default: the core tools, the rest on demand (enable_toolset)
       --branch-policy string                Policy file (YAML or JSON): tools that change the tenant are refused while a repository under --root is on a read-only branch (off without it)
       --cache-ttl int                       Seconds list_packages and list_artifacts results are reused (0: no cache); any tool that changes the tenant clears them (default 60)
+      --catalog-max-age duration            With a gateway (--gateway): catalog_doc uses a cached catalogue page for this long, then asks again (a conditional request) (default 15m0s)
       --disable-tools strings               Do not offer these tools (names or patterns); wins over --tools
       --dynamic-toolsets[=true|false]       List only help, doctor, list_toolsets and enable_toolset at the start; the agent enables the toolsets it needs (the client must support tools/list_changed). --toolset then names the toolsets enabled at the start. The listing is not an access limit: tools the server offers can be called before their toolset is enabled; limit access with --mode, --tools, --read-only or an access scope
       --full-results[=true|false]           Return results as the CLI prints them: no lean fields, empty values and columns (payloads are still stored and shown by reference)

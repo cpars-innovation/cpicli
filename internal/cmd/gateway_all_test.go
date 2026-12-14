@@ -18,7 +18,7 @@ import (
 
 // Every command works in gateway mode (cpicli#86): none asks for a tenant
 // host or a SAP key, and every request it sends goes to the gateway (the
-// SAP tenant's path, or /whoami). Commands run without arguments, so most
+// SAP tenant's path, /whoami, or the gateway's own catalogue API). Commands run without arguments, so most
 // stop at a usage error of their own; what must never come is a complaint
 // about a missing tmn-host or service key, or a request elsewhere. A new
 // command is covered without being listed here.
@@ -78,7 +78,8 @@ func TestEveryCommandWorksInGatewayMode(t *testing.T) {
 				t.Logf("NOREQ %s: %s", name, firstErrorLine(stderr.String()))
 			}
 			for _, s := range seen()[before:] {
-				assert.True(t, strings.Contains(s, " /t/dev/") || strings.HasSuffix(s, " /whoami"), "%s sent %s outside the gateway's tenant path", name, s)
+				assert.True(t, strings.Contains(s, " /t/dev/") || strings.HasSuffix(s, " /whoami") || strings.Contains(s, " /v1/catalog/"),
+					"%s sent %s outside the gateway's tenant path", name, s)
 			}
 		})
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cpars-innovation/cpicli/internal/catalogfetch"
 	"github.com/cpars-innovation/cpicli/internal/config"
 	"github.com/cpars-innovation/cpicli/internal/graphfetch"
 	"github.com/cpars-innovation/cpicli/internal/logger"
@@ -174,6 +175,7 @@ CPICTL_* environment variables.`,
 				ResolveGraphs: func(ctx context.Context) []ops.ExtraGraph {
 					return fetcher.Resolve(ctx, graphs)
 				},
+				Catalog: mcpCatalog(cmd),
 			}))
 			var branchPolicy *mcp.BranchPolicy
 			if file := config.GetString(cmd, "branch-policy"); file != "" {
@@ -321,6 +323,7 @@ CPICTL_* environment variables.`,
 	c.Flags().StringArray("graph", nil, "Also read this graph (repeatable, read-only): a file (e.g. a shared catalogue of every team's content), or an https:// URL on the cpictl gateway (--gateway), fetched with your gateway login and cached (--graph-max-age); a file may be outside --root. The graph tools search and connect the local graph and these, the local graph winning for the nodes it has; each node says which graph it came from")
 	c.Flags().Bool("gateway-skills", true, "With a gateway (--gateway): also serve the skills the gateway offers you, next to cpictl's own (a skill of cpictl wins on a name clash). Fetched with your gateway login, checked against their digests and cached; refreshed in the background after --skills-max-age")
 	c.Flags().Duration("skills-max-age", skillfetch.DefaultMaxAge, "Ask the gateway for its skills again after this long (a conditional request; no restart needed)")
+	c.Flags().Duration("catalog-max-age", catalogfetch.DefaultMaxAge, "With a gateway (--gateway): catalog_doc uses a cached catalogue page for this long, then asks again (a conditional request)")
 	c.Flags().Duration("graph-max-age", graphfetch.DefaultMaxAge, "Refresh a --graph URL when a graph tool runs after this long (a conditional request; no restart needed)")
 	c.Flags().StringArray("mask-pattern", nil, "Also mask the values of names (headers, properties, attributes, parameters) matching this regular expression (case-insensitive; repeatable)")
 	c.Flags().Bool("redact-payloads", true, "Withhold message bodies (test message responses, attachments, message store entries, trace payloads, data store entries, variables) and message error texts, and mask business keys (default on; see --send-payloads)")

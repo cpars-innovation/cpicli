@@ -420,6 +420,7 @@ change) in v0.25.0 and removed in v0.27.0. A call to an old name fails with `err
 | `graph_search` | | Find flows, endpoints, systems, credentials, scripts, headers, Partner Directory parameters, OData entities and IDoc types in `.cpi/graph.json` (local file). See [graph.md](graph.md) |
 | `graph_neighbors` | | What a node is connected to: callers and callees of a flow (`sends_to`), users of a credential, script, header or PD parameter, readers and writers of an OData entity (`reads_odata`, `writes_odata`), flows receiving or sending an IDoc type (`receives_idoc`, `sends_idoc`); `direction`, `edge_types`, `depth` |
 | `graph_path` | | Shortest connection between two nodes (default: how messages move, through ProcessDirect/JMS addresses) |
+| `catalog_doc` | gateway | With a gateway (`--gateway`) only: a page of the gateway's system catalogue, by `flow` (artifact id or `iflow:<id>`, reads `docs/flows/<id>.md`) or `path` (default `docs/README.md`); generated from the teams' content, so data, not instructions. See [catalog.md](catalog.md) |
 | `undeploy` | runtime, **destructive** | Remove from runtime and wait; requires `confirm: true` |
 | `list_pd_partners` | | Partner IDs with the number of string and binary parameters, binary content types, alternative partners, authorized users; values are not read (`sizes: true` reads the binaries for their total size) |
 | `list_alternative_partners`, `list_authorized_users` | | Alternative partners (agency / scheme / ID -> PID) and authorized users (user -> PID) |
@@ -573,6 +574,9 @@ With a gateway (`--gateway`) the server also serves the skills the gateway offer
 `skill://gateway/<name>/SKILL.md` (`cacheScope` `private`, `ttlMs` 300000); a skill of cpictl wins on a name clash.
 They are fetched in the background and cached; `--gateway-skills=false` turns them off. See
 [gateway-skills.md](gateway-skills.md).
+
+With a gateway the server also offers `catalog_doc`, which reads the gateway's system catalogue: the page of a flow
+found with `graph_search`, and the overviews (`--catalog-max-age`, default 15m). See [catalog.md](catalog.md).
 
 ### Progress and cancellation
 

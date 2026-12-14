@@ -40,7 +40,7 @@ const (
 
 // fullInline are tools with max_bytes whose content an agent usually needs
 // whole (scripts, mappings, parameters): 64 KiB inline.
-var fullInline = map[string]bool{"get_resource": true, "get_pd_parameters": true}
+var fullInline = map[string]bool{"get_resource": true, "get_pd_parameters": true, "catalog_doc": true}
 
 var reContentRef = regexp.MustCompile(`^c:[0-9a-f]{20}$`)
 

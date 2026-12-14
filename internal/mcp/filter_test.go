@@ -24,7 +24,7 @@ func toolNames(tools []Tool) []string {
 // A new tool must be classified, otherwise read-only servers could offer it.
 func TestEveryToolHasAnEffect(t *testing.T) {
 	// help is added by the server command after filtering
-	all := append(append(NewLedger(t.TempDir()).Wrap(Tools(Config{})), HelpTool(HelpInfo{}), testContentTool()), MaskingTools(func() *Redactor { return &Redactor{} }, MaskingTighten)...)
+	all := append(append(NewLedger(t.TempDir()).Wrap(Tools(Config{Catalog: noCatalog})), HelpTool(HelpInfo{}), testContentTool()), MaskingTools(func() *Redactor { return &Redactor{} }, MaskingTighten)...)
 	dyn := NewServer("x", "t", "", nil)
 	require.NoError(t, dyn.UseDynamicToolsets(nil))
 	all = append(all, dyn.tools...) // list_toolsets, enable_toolset
@@ -127,7 +127,7 @@ func TestToolsets(t *testing.T) {
 // allToolsForTest are the tools of a server: those of Tools and get_content
 // (the server command adds it, with help, after filtering).
 func allToolsForTest() []Tool {
-	return append(NewLedger(os.TempDir()).Wrap(Tools(Config{})), testContentTool())
+	return append(NewLedger(os.TempDir()).Wrap(Tools(Config{Catalog: noCatalog})), testContentTool())
 }
 
 func testContentTool() Tool {
