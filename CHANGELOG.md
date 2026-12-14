@@ -10,8 +10,9 @@ All notable changes to cpictl. Coming from FlashPipe? See
   callees across teams, reuse status, the team's guide) and the overviews. `catalog_doc {"flow": "iflow:<id>"}`
   goes straight from a `graph_search` hit to the flow's page. Fetched with your gateway login from the gateway
   only, cached per user (`--max-age`, `--catalog-max-age`, default 15m, then a conditional request; a new bundle
-  refreshes every page), the cached copy used when the gateway is down, none after a `401` or a `503` (withdrawn);
-  a page you may not read answers like a missing one. See [docs/catalog.md](docs/catalog.md).
+  refreshes every page), the cached copy (up to 7 days old) used when the gateway is down, none after a `401`, a
+  `403` or a withdrawal; a page you may not read answers like a missing one. See
+  [docs/catalog.md](docs/catalog.md).
 - Gateway skills: a damaged cached file is removed when it is read and fetched again; file paths with invisible
   characters (U+200B, U+00A0, U+2028, variation selectors, other default-ignorable ones) are refused; duplicate
   paths are found across all case pairs (`s`/`ſ`, `σ`/`ς`).

@@ -8,9 +8,9 @@
 // with its ETag (the bundle version), used without a request within MaxAge
 // and asked for again with If-None-Match after it. One new bundle makes
 // every other cached file stale at once. When the gateway cannot be reached
-// (network, timeout, a 5xx other than 503) the cached copy is used with a
-// warning; a 404 drops the file's copy, a 401, 403 or 503 (withdrawn)
-// every copy of that gateway.
+// (network, timeout, 5xx) the cached copy is used with a warning, up to a
+// week old; a 404 drops the file's copy, a 401, 403, a 503 with code
+// withdrawn or a 404 for manifest.json every copy of that gateway.
 package catalogfetch
 
 import (
@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -41,6 +42,8 @@ const (
 	maxJSONBytes     = 64 << 20 // graph.json, discovery.json: the gateway's limit per file
 	maxManifestBytes = 1 << 20  // the gateway's limit for the manifest
 	flowPrefix       = "docs/flows/"
+	// a copy older than this is not served when the gateway does not answer
+	maxStale = 7 * 24 * time.Hour
 )
 
 // The gateway serves exactly these paths (matched on the escaped path):
@@ -95,9 +98,10 @@ type Fetcher struct {
 	Client *http.Client
 	Now    func() time.Time
 
-	mu     sync.Mutex
-	locks  map[string]*sync.Mutex
-	failed map[string]failure
+	mu      sync.Mutex
+	locks   map[string]*sync.Mutex
+	gwLocks map[string]*sync.RWMutex
+	failed  map[string]failure
 }
 
 type failure struct {
@@ -163,6 +167,21 @@ func (f *Fetcher) Get(ctx context.Context, p string) (*Doc, error) {
 	if err != nil {
 		return nil, err
 	}
+	// reads and writes share the gateway's lock, dropping every copy has it
+	// alone: a request still on its way cannot write a copy back after it
+	gl := f.gatewayLock(dir)
+	gl.RLock()
+	d, drop, err := f.get(ctx, p, origin, dir)
+	gl.RUnlock()
+	if drop {
+		gl.Lock()
+		f.dropAll(dir)
+		gl.Unlock()
+	}
+	return d, err
+}
+
+func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string) (_ *Doc, drop bool, _ error) {
 	// per gateway: a failure of one says nothing about another
 	key := origin.String() + "/" + p
 	lock := f.lock(key)
@@ -184,13 +203,13 @@ func (f *Fetcher) Get(ctx context.Context, p string) (*Doc, error) {
 	now := f.now()
 	current := cached && (b.ETag == "" || b.ETag == m.ETag || b.Seen.Before(m.Fetched))
 	if current && now.Sub(m.Fetched) < f.maxAge() {
-		return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched}, nil
+		return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched}, false, nil
 	}
 	if last, ok := f.lastFailure(key); ok && now.Sub(last.at) < failBackoff {
 		if cached {
-			return f.stale(p, data, m, last.err), nil
+			return f.stale(p, data, m, last.err, now)
 		}
-		return nil, last.err
+		return nil, false, last.err
 	}
 	etag, headers := "", time.Duration(0)
 	if cached {
@@ -212,20 +231,21 @@ func (f *Fetcher) Get(ctx context.Context, p string) (*Doc, error) {
 	var status *graphfetch.StatusError
 	switch {
 	case errors.As(err, &status) && (status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden ||
-		status.Code == http.StatusServiceUnavailable):
-		// access gone, or the catalogue withdrawn (the gateway rides out
-		// store outages itself, so its 503 is a withdrawal): no copy of
-		// this gateway's catalogue is served any more
-		f.dropAll(dir)
-		return nil, statusError(p, status.Code)
+		status.Code == http.StatusServiceUnavailable && status.ErrorCode == "withdrawn" ||
+		status.Code == http.StatusNotFound && p == "manifest.json"):
+		// access gone, the catalogue withdrawn, or no catalogue (no
+		// manifest): no copy of this gateway's catalogue is served any more
+		return nil, true, statusError(p, status)
 	case errors.As(err, &status) && status.Code == http.StatusNotFound:
 		// the file is gone, or no longer granted: its copy is not served
 		_ = os.Remove(file)
 		_ = os.Remove(metaFile)
-		return nil, statusError(p, status.Code)
+		return nil, false, statusError(p, status)
 	case err != nil:
+		// network, timeout, 5xx (a 503 other than withdrawn: the gateway
+		// cannot read its store or this file): the copy, with a warning
 		if errors.As(err, &status) {
-			err = statusError(p, status.Code)
+			err = statusError(p, status)
 		} else {
 			err = fmt.Errorf("catalogue %s: %w", p, err)
 		}
@@ -234,41 +254,63 @@ func (f *Fetcher) Get(ctx context.Context, p string) (*Doc, error) {
 			f.setFailure(key, failure{at: now, err: err})
 		}
 		if cached {
-			return f.stale(p, data, m, err), nil
+			return f.stale(p, data, m, err, now)
 		}
-		return nil, err
+		return nil, false, err
 	case body == nil: // 304
 		m.Fetched = now
 	default:
 		if err := graphfetch.WriteFile(file, body); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		data = body
 		m = meta{Path: p, ETag: newTag, Fetched: now, SHA256: sha(body)}
 	}
 	raw, _ := json.Marshal(m)
 	if err := graphfetch.WriteFile(metaFile, raw); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if m.ETag != "" && m.ETag != b.ETag {
 		raw, _ := json.Marshal(bundle{ETag: m.ETag, Seen: now})
 		_ = graphfetch.WriteFile(filepath.Join(dir, "bundle.json"), raw)
 	}
-	return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched}, nil
+	return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched}, false, nil
 }
 
-// dropAll removes every cached file of the gateway (the folder stays).
+// dropAll removes every cached file of the gateway (the folder stays);
+// the caller holds the gateway's lock alone. Temporary files are another
+// process's writes in progress.
 func (f *Fetcher) dropAll(dir string) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		_ = os.Remove(filepath.Join(dir, e.Name()))
+		if !strings.HasPrefix(e.Name(), ".tmp-") {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
 	}
 }
 
-func (f *Fetcher) stale(p string, data []byte, m meta, err error) *Doc {
+func (f *Fetcher) gatewayLock(dir string) *sync.RWMutex {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gwLocks == nil {
+		f.gwLocks = map[string]*sync.RWMutex{}
+	}
+	if f.gwLocks[dir] == nil {
+		f.gwLocks[dir] = &sync.RWMutex{}
+	}
+	return f.gwLocks[dir]
+}
+
+// stale serves the cached copy when the gateway does not answer, but not
+// one older than maxStale: a withdrawal must reach a client some time.
+func (f *Fetcher) stale(p string, data []byte, m meta, err error, now time.Time) (*Doc, bool, error) {
+	if now.Sub(m.Fetched) > maxStale {
+		return nil, false, fmt.Errorf("%w; the cached copy from %s is older than %s and not used", err,
+			m.Fetched.Local().Format(time.DateTime), maxStale)
+	}
 	why := fmt.Sprintf("%v; using the copy from %s", err, m.Fetched.Local().Format(time.DateTime))
 	log.Warn().Msgf("catalogue %s: %s", p, why)
-	return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched, Stale: why}
+	return &Doc{Path: p, Data: data, ETag: m.ETag, Fetched: m.Fetched, Stale: why}, false, nil
 }
 
 // check refuses a body that is not what the path says: UTF-8 text for a
@@ -286,8 +328,8 @@ func check(p string, body []byte) error {
 	return nil
 }
 
-func statusError(p string, code int) error {
-	switch code {
+func statusError(p string, st *graphfetch.StatusError) error {
+	switch code := st.Code; code {
 	case http.StatusNotFound:
 		return &NotFoundError{Path: p}
 	case http.StatusUnauthorized:
@@ -295,9 +337,12 @@ func statusError(p string, code int) error {
 	case http.StatusForbidden:
 		return fmt.Errorf("%s: no access to the catalogue (HTTP 403)", p)
 	case http.StatusServiceUnavailable:
-		return errors.New("the catalogue is unavailable or withdrawn (HTTP 503)")
+		if st.ErrorCode == "withdrawn" {
+			return errors.New("the catalogue is withdrawn (HTTP 503)")
+		}
+		return fmt.Errorf("catalogue %s: the gateway cannot serve it now (HTTP 503)", p)
 	}
-	return fmt.Errorf("catalogue %s: HTTP %d", p, code)
+	return fmt.Errorf("catalogue %s: HTTP %d", p, st.Code)
 }
 
 // Index lists the pages of the catalogue: the docs files manifest.json

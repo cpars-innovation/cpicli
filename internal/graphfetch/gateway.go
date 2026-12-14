@@ -2,6 +2,7 @@ package graphfetch
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -39,7 +40,12 @@ func GatewayOrigin(gateway string) (*url.URL, error) {
 }
 
 // StatusError is an answer other than 200 (and 304 to a conditional GET).
-type StatusError struct{ Code int }
+// ErrorCode is the gateway's error code from a JSON body ({"code": ...}
+// or {"error": {"code": ...}}), when it sent one.
+type StatusError struct {
+	Code      int
+	ErrorCode string
+}
 
 func (e *StatusError) Error() string { return fmt.Sprintf("HTTP %d", e.Code) }
 
@@ -113,8 +119,8 @@ func Get(ctx context.Context, r Request) (_ string, _ []byte, err error) {
 	case resp.StatusCode == http.StatusNotModified && r.ETag != "":
 		return r.ETag, nil, nil
 	case resp.StatusCode != http.StatusOK:
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return "", nil, &StatusError{Code: resp.StatusCode}
+		head, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return "", nil, &StatusError{Code: resp.StatusCode, ErrorCode: errorCode(head)}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, r.Limit+1))
 	if err != nil {
@@ -124,6 +130,27 @@ func Get(ctx context.Context, r Request) (_ string, _ []byte, err error) {
 		return "", nil, fmt.Errorf("larger than %d bytes", r.Limit)
 	}
 	return resp.Header.Get("ETag"), body, nil
+}
+
+// errorCode reads the code of a gateway error body; "" for anything else.
+func errorCode(body []byte) string {
+	var e struct {
+		Code  string          `json:"code"`
+		Error json.RawMessage `json:"error"`
+	}
+	if json.Unmarshal(body, &e) != nil {
+		return ""
+	}
+	if e.Code != "" {
+		return e.Code
+	}
+	var inner struct {
+		Code string `json:"code"`
+	}
+	if json.Unmarshal(e.Error, &inner) == nil {
+		return inner.Code
+	}
+	return ""
 }
 
 // PrivateDir creates dir for the current user only, and refuses one that

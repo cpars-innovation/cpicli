@@ -21,10 +21,11 @@ import (
 type gateway struct {
 	srv *httptest.Server
 
-	mu     sync.Mutex
-	files  map[string]string
-	etag   string
-	status int
+	mu      sync.Mutex
+	files   map[string]string
+	etag    string
+	status  int
+	errBody string // with status
 
 	gets, notModified atomic.Int32
 	auth, inm, path   atomic.Value
@@ -41,6 +42,7 @@ func newGateway(t *testing.T) *gateway {
 		g.path.Store(r.URL.EscapedPath())
 		if g.status != 0 {
 			w.WriteHeader(g.status)
+			_, _ = w.Write([]byte(g.errBody))
 			return
 		}
 		body, ok := g.files[strings.TrimPrefix(r.URL.Path, "/v1/catalog/")]
@@ -167,28 +169,46 @@ func TestStatusAnswers(t *testing.T) {
 	require.ErrorAs(t, err, &nf)
 
 	// 503 without a copy
-	g.set(func(g *gateway) { g.status = http.StatusServiceUnavailable })
+	g.set(func(g *gateway) { g.status, g.errBody = http.StatusServiceUnavailable, `{"code":"unavailable"}` })
 	_, err = f.Get(ctx, "docs/README.md")
-	assert.EqualError(t, err, "the catalogue is unavailable or withdrawn (HTTP 503)")
+	assert.EqualError(t, err, "catalogue docs/README.md: the gateway cannot serve it now (HTTP 503)")
 	_, err = f.Get(ctx, "docs/README.md")
 	assert.Error(t, err, "backed off, still an error")
-
-	// another 5xx with a copy: the copy, with a warning
-	g.set(func(g *gateway) { g.status = 0 })
+	g.set(func(g *gateway) { g.errBody = `{"error":{"code":"withdrawn","message":"x"}}` })
 	f.failed = nil
 	_, err = f.Get(ctx, "docs/README.md")
-	require.NoError(t, err)
-	now = now.Add(11 * time.Minute)
-	g.set(func(g *gateway) { g.status = http.StatusBadGateway })
-	d, err := f.Get(ctx, "docs/README.md")
-	require.NoError(t, err)
-	assert.Equal(t, "# Catalogue\n", string(d.Data))
-	assert.Contains(t, d.Stale, "HTTP 502")
+	assert.EqualError(t, err, "the catalogue is withdrawn (HTTP 503)")
 
-	// access gone: the copy is dropped, not served
+	// a 5xx (also a 503 other than withdrawn) with a copy: the copy, with a
+	// warning
+	for _, st := range []struct {
+		code int
+		body string
+		says string
+	}{{http.StatusBadGateway, "", "HTTP 502"}, {http.StatusServiceUnavailable, `{"code":"unavailable"}`, "cannot serve it now"},
+		{http.StatusServiceUnavailable, "", "cannot serve it now"}} {
+		g.set(func(g *gateway) { g.status, g.errBody = 0, "" })
+		f.failed = nil
+		_, err = f.Get(ctx, "docs/README.md")
+		require.NoError(t, err)
+		now = now.Add(11 * time.Minute)
+		g.set(func(g *gateway) { g.status, g.errBody = st.code, st.body })
+		d, err := f.Get(ctx, "docs/README.md")
+		require.NoError(t, err, st.says)
+		assert.Equal(t, "# Catalogue\n", string(d.Data))
+		assert.Contains(t, d.Stale, st.says)
+	}
+
+	// but not a copy older than a week
 	f.failed = nil
-	for _, code := range []int{http.StatusForbidden, http.StatusUnauthorized, http.StatusNotFound, http.StatusServiceUnavailable} {
-		g.set(func(g *gateway) { g.status = 0 })
+	now = now.Add(8 * 24 * time.Hour)
+	_, err = f.Get(ctx, "docs/README.md")
+	assert.ErrorContains(t, err, "older than")
+
+	// the file gone: its copy is dropped, not served
+	for _, code := range []int{http.StatusNotFound, http.StatusUnauthorized} {
+		g.set(func(g *gateway) { g.status, g.errBody = 0, "" })
+		f.failed = nil
 		_, err = f.Get(ctx, "docs/README.md")
 		require.NoError(t, err)
 		now = now.Add(11 * time.Minute)
@@ -198,9 +218,9 @@ func TestStatusAnswers(t *testing.T) {
 		g.set(func(g *gateway) { g.status = http.StatusBadGateway })
 		_, err = f.Get(ctx, "docs/README.md")
 		require.Error(t, err, "%d: no copy left to fall back on", code)
-		f.failed = nil
 	}
 	g.set(func(g *gateway) { g.status = http.StatusUnauthorized })
+	f.failed = nil
 	_, err = f.Get(ctx, "docs/README.md")
 	assert.ErrorContains(t, err, "cpictl auth login")
 }
@@ -213,22 +233,93 @@ func TestLostAccessDropsEveryCopy(t *testing.T) {
 	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	f := fetcher(t, g, &now)
 	ctx := context.Background()
-	for _, code := range []int{http.StatusForbidden, http.StatusUnauthorized, http.StatusServiceUnavailable} {
+	for _, c := range []struct {
+		name, path, body string
+		code             int
+	}{
+		{"403", "docs/README.md", "", http.StatusForbidden},
+		{"401", "docs/README.md", "", http.StatusUnauthorized},
+		{"withdrawn", "docs/README.md", `{"code":"withdrawn"}`, http.StatusServiceUnavailable},
+		{"no manifest", "manifest.json", "", http.StatusNotFound},
+	} {
 		f.failed = nil
-		g.set(func(g *gateway) { g.status = 0 })
+		g.set(func(g *gateway) { g.status, g.errBody = 0, "" })
 		_, err := f.Get(ctx, "docs/README.md")
 		require.NoError(t, err)
 		now = now.Add(11 * time.Minute)
 		_, err = f.Get(ctx, "docs/flows/A.md") // fresh: within MaxAge
 		require.NoError(t, err)
-		g.set(func(g *gateway) { g.status = code })
-		_, err = f.Get(ctx, "docs/README.md") // stale: asks, and is refused
-		require.Error(t, err)
+		g.set(func(g *gateway) { g.status, g.errBody = c.code, c.body })
+		_, err = f.Get(ctx, c.path) // asks, and is refused
+		require.Error(t, err, c.name)
 		n := g.gets.Load()
 		_, err = f.Get(ctx, "docs/flows/A.md")
-		assert.Error(t, err, "%d: the fresh copy of A is not served either", code)
-		assert.Equal(t, n+1, g.gets.Load(), "%d: A is asked for, not taken from the cache", code)
+		assert.Error(t, err, "%s: the fresh copy of A is not served either", c.name)
+		assert.Equal(t, n+1, g.gets.Load(), "%s: A is asked for, not taken from the cache", c.name)
 	}
+
+	// a 503 that is no withdrawal keeps the copies
+	f.failed = nil
+	g.set(func(g *gateway) { g.status, g.errBody = 0, "" })
+	_, err := f.Get(ctx, "docs/README.md")
+	require.NoError(t, err)
+	now = now.Add(11 * time.Minute)
+	_, err = f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	g.set(func(g *gateway) { g.status, g.errBody = http.StatusServiceUnavailable, `{"code":"unavailable"}` })
+	d, err := f.Get(ctx, "docs/README.md")
+	require.NoError(t, err)
+	assert.NotEmpty(t, d.Stale)
+	n := g.gets.Load()
+	_, err = f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.Equal(t, n, g.gets.Load(), "A is still served from the cache")
+}
+
+// A request still on its way when the copies are dropped cannot write its
+// copy back afterwards.
+func TestDropWaitsForWrites(t *testing.T) {
+	release := make(chan struct{})
+	var started sync.WaitGroup
+	started.Add(1)
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	slow := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/catalog/docs/flows/A.md" {
+			started.Done()
+			<-release
+			w.Header().Set("ETag", `"b1"`)
+			_, _ = w.Write([]byte("a"))
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(slow.Close)
+	now := time.Now()
+	f := &Fetcher{Gateway: slow.URL, Token: func(context.Context) (string, error) { return "t", nil },
+		CacheDir: t.TempDir(), Client: slow.Client(), Now: func() time.Time { return now }}
+	ctx := context.Background()
+	done := make(chan error)
+	go func() { _, err := f.Get(ctx, "docs/flows/A.md"); done <- err }()
+	started.Wait()
+	dropped := make(chan struct{})
+	go func() { _, _ = f.Get(ctx, "docs/README.md"); close(dropped) }() // 401: drop all
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	require.NoError(t, <-done)
+	<-dropped
+	entries, err := os.ReadDir(filepath.Join(f.CacheDir, dirName(t, f.CacheDir)))
+	require.NoError(t, err)
+	for _, e := range entries {
+		assert.False(t, strings.HasSuffix(e.Name(), ".data"), "copy %s written back after the drop", e.Name())
+	}
+}
+
+func dirName(t *testing.T, cache string) string {
+	entries, err := os.ReadDir(cache)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	return entries[0].Name()
 }
 
 func TestBodyMustMatchThePath(t *testing.T) {

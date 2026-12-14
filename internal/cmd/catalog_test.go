@@ -73,3 +73,8 @@ func TestCatalogGet(t *testing.T) {
 	assert.NotEqual(t, 0, r.code)
 	assert.True(t, strings.Contains(r.stderr, "no cpictl gateway"), r.stderr)
 }
+
+func TestStripControl(t *testing.T) {
+	in := "# T\x1b]8;;http://x\x07link\x1b[2J\tok\r\n\u0085\u009bé\x7f"
+	assert.Equal(t, "# T]8;;http://xlink[2J\tok\r\né", string(stripControl([]byte(in))))
+}

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/cpars-innovation/cpicli/internal/catalogfetch"
@@ -10,6 +11,7 @@ import (
 	"github.com/cpars-innovation/cpicli/internal/output"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 func NewCatalogCommand() *cobra.Command {
@@ -74,7 +76,7 @@ URL>/v1/catalog/graph.json joins it with your own.`,
 				output.SetResult(cmd.Context(), res)
 				return nil
 			}
-			_, err = cmd.OutOrStdout().Write(d.Data)
+			_, err = cmd.OutOrStdout().Write(forTerminal(cmd, d.Data))
 			return err
 		},
 	}
@@ -103,15 +105,39 @@ URL>/v1/catalog/graph.json joins it with your own.`,
 				return nil
 			}
 			if ix.Readme != nil {
-				_, err = cmd.OutOrStdout().Write(ix.Readme.Data)
+				_, err = cmd.OutOrStdout().Write(forTerminal(cmd, ix.Readme.Data))
 				return err
 			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), strings.Join(ix.Files, "\n"))
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), string(forTerminal(cmd, []byte(strings.Join(ix.Files, "\n")))))
 			return err
 		},
 	}
 	c.AddCommand(get, list)
 	return c
+}
+
+// forTerminal drops the control characters other than tab, newline and
+// carriage return (C0, DEL, C1) when stdout is a terminal: the pages are the
+// teams' content, and an escape sequence in one must not drive the terminal.
+// Piped output stays byte for byte.
+func forTerminal(cmd *cobra.Command, b []byte) []byte {
+	f, ok := cmd.OutOrStdout().(*os.File)
+	if !ok || !term.IsTerminal(int(f.Fd())) {
+		return b
+	}
+	return stripControl(b)
+}
+
+func stripControl(b []byte) []byte {
+	return []byte(strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t' || r == '\n' || r == '\r':
+			return r
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0):
+			return -1
+		}
+		return r
+	}, string(b)))
 }
 
 // catalogFetcher reads the gateway's catalogue with the gateway token, from

@@ -52,14 +52,17 @@ The same as for gateway graph URLs (`--graph`) and gateway skills:
   - After that, cpictl asks again with `If-None-Match` and a `304` keeps the copy.
   - The ETag is the bundle version: once any file comes from a newer bundle, every other cached file is asked for
     again on its next read.
-- **Gateway not reachable** (network error, timeout, a `5xx` other than `503`): the cached copy is used with a
-  warning. cpictl waits at most 5 s for the gateway when it has a copy, and does not ask again for a minute after a
-  failed request.
+- **Gateway not reachable** (network error, timeout, a `5xx`, a `503` other than a withdrawal): the cached copy is
+  used with a warning, if it was fetched in the last 7 days; an older copy is not used. cpictl waits at most 5 s for
+  the gateway when it has a copy, and does not ask again for a minute after a failed request.
 - **No access:**
   - `404`: "not in the catalogue, or not granted to you", and that file's cached copy is dropped. A gateway without a
-    catalogue answers the same.
-  - `401`: not signed in, or the token is no longer valid. Every cached file of the gateway is dropped.
-  - `503`: "the catalogue is unavailable or withdrawn". The gateway rides out its own store outages, so a `503` is
-    a withdrawal: every cached file of the gateway is dropped, nothing old is served.
-- **Size and type:** a page is UTF-8 text of at most 8 MiB; `manifest.json` JSON of at most 1 MiB, `graph.json` and
-  `discovery.json` at most 64 MiB (the gateway's limits).
+    catalogue answers the same; a `404` for `manifest.json` drops every cached file of the gateway.
+  - `401` (not signed in, or the token is no longer valid) or `403`: every cached file of the gateway is dropped.
+  - `503` with the code `withdrawn`: "the catalogue is withdrawn", and every cached file of the gateway is dropped.
+  - A withdrawal or a lost grant is seen on the next request: within `--max-age` (default 15m) a cached file is
+    used without asking. Use a shorter `--max-age` (e.g. `1s`) where that matters.
+- **Size and type:** a page is UTF-8 text of at most 8 MiB (cpictl's limit; the gateway serves files up to 64 MiB);
+  `manifest.json` is JSON of at most 1 MiB, `graph.json` and `discovery.json` at most 64 MiB (the gateway's limits).
+- **Terminal output:** on a terminal, `catalog get` and `catalog list` drop control characters other than tab and
+  newlines (escape sequences), since the pages are the teams' content. Piped or `--output json` output is unchanged.

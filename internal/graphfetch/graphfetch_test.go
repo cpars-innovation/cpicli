@@ -384,3 +384,15 @@ func TestCopyChecksumAndOpen(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, ownedByOther(info))
 }
+
+func TestErrorCode(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"code":"withdrawn"}`:                         "withdrawn",
+		`{"error":{"code":"withdrawn","message":"x"}}`: "withdrawn",
+		`{"error":"withdrawn"}`:                        "",
+		`not json`:                                     "",
+		``:                                             "",
+	} {
+		assert.Equal(t, want, errorCode([]byte(body)), body)
+	}
+}
