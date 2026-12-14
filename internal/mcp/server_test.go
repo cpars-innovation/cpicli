@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,6 +33,11 @@ func session(t *testing.T, mock *cpitest.Tenant, root string, msgs ...string) ma
 
 func sessionWith(t *testing.T, cfg Config, msgs ...string) map[string]rpcResp {
 	t.Helper()
+	if cfg.Root != "" { // as cpictl mcp does
+		undo, err := ConfineWrites(cfg.Root)
+		require.NoError(t, err)
+		defer undo()
+	}
 	return serve(t, NewServer("cpicli", "test", Instructions, Tools(cfg)), msgs...)
 }
 
@@ -648,9 +652,6 @@ func TestLayoutToolLinkOutsideRoot(t *testing.T) {
 	require.NoError(t, os.WriteFile(outside, data, 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "flow"), 0o755))
 	require.NoError(t, os.Symlink(outside, filepath.Join(root, "flow", "IFlow1.iflw")))
-	require.NoError(t, atomicfile.Confine(root))
-	t.Cleanup(func() { _ = atomicfile.Confine("") })
-
 	mock := cpitest.NewTenant(t, map[string]*cpitest.Artifact{})
 	resp := session(t, mock, root, call(1, "layout_iflow", map[string]any{"paths": []string{"flow"}, "mode": "full"}))
 	res := toolResult(t, resp["1"])
@@ -659,4 +660,26 @@ func TestLayoutToolLinkOutsideRoot(t *testing.T) {
 	after, err := os.ReadFile(outside)
 	require.NoError(t, err)
 	assert.Equal(t, string(data), string(after), "the outside file is untouched")
+}
+
+// compare normalises the tenant copy in a scratch folder outside the root:
+// the confinement of cpictl mcp does not stand in its way (a tenant
+// download with CRLF line ends).
+func TestCompareToolConfinedNormalises(t *testing.T) {
+	root := t.TempDir()
+	manifest := "Manifest-Version: 1.0\nBundle-SymbolicName: A\nBundle-Version: 1.0.1\nSAP-BundleType: IntegrationFlow\n"
+	p := filepath.Join(root, "packages", "P", "A", "META-INF", "MANIFEST.MF")
+	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+	require.NoError(t, os.WriteFile(p, []byte(manifest), 0o644))
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("META-INF/MANIFEST.MF")
+	_, _ = w.Write([]byte(strings.ReplaceAll(manifest, "\n", "\r\n")))
+	require.NoError(t, zw.Close())
+	mock := cpitest.NewTenant(t, map[string]*cpitest.Artifact{"A": {Type: "Integration", DesignVersion: "1.0.1", Package: "P", Name: "A", Zip: buf.Bytes()}})
+	mock.Packages = []cpitest.Package{{ID: "P", Version: "1.0.0"}}
+	resp := session(t, mock, root, call(1, "compare", map[string]any{"a": "packages", "b": "tenant"}))
+	res := toolResult(t, resp["1"])
+	require.False(t, res.IsError, res.Content[0].Text)
+	assert.Contains(t, res.Content[0].Text, `"same"`)
 }

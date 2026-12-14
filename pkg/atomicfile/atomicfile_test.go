@@ -106,7 +106,9 @@ func TestConfine(t *testing.T) {
 	assert.ErrorIs(t, WriteFile(link, []byte("x"), 0o644), ErrOutside)
 	assert.Equal(t, "theirs", read(t, outside), "the outside file is untouched")
 	assert.ErrorIs(t, WriteFile(filepath.Join(root, "up", "new.iflw"), []byte("x"), 0o644), ErrOutside, "a new file through a linked folder")
-	assert.ErrorIs(t, WriteFile(filepath.Join(base, "x.iflw"), []byte("x"), 0o644), ErrOutside)
+	scratch := filepath.Join(base, "cpictl-compare-1", "x.iflw") // cpictl's own scratch folder
+	require.NoError(t, os.MkdirAll(filepath.Dir(scratch), 0o755))
+	require.NoError(t, WriteFile(scratch, []byte("x"), 0o644), "a file requested outside the folder is not its business")
 	require.NoError(t, WriteFile(filepath.Join(root, "flow", "alias.iflw"), []byte("new"), 0o644), "a link inside the folder")
 	assert.Equal(t, "new", read(t, inner))
 	require.NoError(t, WriteFile(filepath.Join(root, "flow", "fresh.iflw"), []byte("f"), 0o644))

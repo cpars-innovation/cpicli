@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io"
 	"os"
 	"slices"
@@ -111,12 +110,11 @@ CPICTL_* environment variables.`,
 				return err
 			}
 			root := config.GetString(cmd, "root")
-			// model files are rewritten in place (layout, lint --fix, normalisation):
-			// a link in the root must not lead such a write outside it
-			if err := atomicfile.Confine(root); err != nil {
+			undo, err := mcp.ConfineWrites(root)
+			if err != nil {
 				return err
 			}
-			defer func() { _ = atomicfile.Confine("") }()
+			defer undo()
 			ledger := mcp.NewLedger(root)
 			ledger.Policy = mcp.LoopPolicy{Required: config.GetBool(cmd, "loop-required"), Caps: mcp.LoopLimits{
 				MaxIterations: config.GetInt(cmd, "loop-max-iterations"), SameErrorLimit: config.GetInt(cmd, "loop-max-same-errors"),

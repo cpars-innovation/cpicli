@@ -293,10 +293,10 @@ func placeInCollection(collDir string, fx *lintFix, a *lintArtifact, written map
 			return "", err
 		}
 		id := filepath.Base(collDir)
-		if err := os.WriteFile(filepath.Join(collDir, "META-INF", "MANIFEST.MF"), []byte(fmt.Sprintf(scriptCollectionManifest, id)), 0o644); err != nil {
+		if err := atomicfile.WriteFile(filepath.Join(collDir, "META-INF", "MANIFEST.MF"), []byte(fmt.Sprintf(scriptCollectionManifest, id)), 0o644); err != nil {
 			return "", err
 		}
-		if err := os.WriteFile(filepath.Join(collDir, "metainfo.prop"), []byte("description=Scripts shared by several integration flows (created by cpictl lint --fix)\n"), 0o644); err != nil {
+		if err := atomicfile.WriteFile(filepath.Join(collDir, "metainfo.prop"), []byte("description=Scripts shared by several integration flows (created by cpictl lint --fix)\n"), 0o644); err != nil {
 			return "", err
 		}
 	}

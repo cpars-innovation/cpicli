@@ -204,7 +204,7 @@ func renameIFlow(o IFlowCopyOptions, res *IFlowCopyResult) error {
 		newSym += ";" + suffix
 	}
 	mf = setManifestHeaders(mf, map[string]string{"Bundle-SymbolicName": newSym, "Bundle-Name": o.Name, "Bundle-Version": o.Version})
-	if err := os.WriteFile(mfPath, mf, 0o644); err != nil {
+	if err := atomicfile.WriteFile(mfPath, mf, 0o644); err != nil {
 		return err
 	}
 	res.Changes = append(res.Changes, fmt.Sprintf("MANIFEST.MF: Bundle-SymbolicName %s -> %s, Bundle-Name %q -> %q, Bundle-Version %s -> %s",
@@ -213,7 +213,7 @@ func renameIFlow(o IFlowCopyOptions, res *IFlowCopyResult) error {
 	// models: addresses, then the file name
 	for _, m := range models {
 		if contents[m] != "" {
-			if err := os.WriteFile(m, []byte(contents[m]), 0o644); err != nil {
+			if err := atomicfile.WriteFile(m, []byte(contents[m]), 0o644); err != nil {
 				return err
 			}
 		}

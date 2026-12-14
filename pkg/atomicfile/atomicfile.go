@@ -25,11 +25,17 @@ func IsTemp(name string) bool {
 	return strings.HasPrefix(name, ".") && strings.Contains(name, TempInfix)
 }
 
-var confined atomic.Pointer[string]
+// confinedRoot is the folder of Confine, as given (absolute) and with its
+// links resolved.
+type confinedRoot struct{ abs, resolved string }
 
-// Confine makes WriteFile refuse every file that resolves outside root
-// (links followed): cpictl mcp serves one folder, and a link in it must not
-// lead a write outside. An empty root lifts it.
+var confined atomic.Pointer[confinedRoot]
+
+// Confine keeps writes inside root from leaving it: a file requested inside
+// root whose target (links followed; for a new file, its folder) resolves
+// outside it is refused. cpictl mcp serves one folder, and a link in it
+// must not lead a write outside. Files requested outside root (cpictl's own
+// scratch folders) are not affected. An empty root lifts it.
 func Confine(root string) error {
 	if root == "" {
 		confined.Store(nil)
@@ -39,15 +45,23 @@ func Confine(root string) error {
 	if err != nil {
 		return err
 	}
+	c := &confinedRoot{abs: abs, resolved: abs}
 	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = resolved
+		c.resolved = resolved
 	}
-	confined.Store(&abs)
+	confined.Store(c)
 	return nil
 }
 
-// ErrOutside is a write to a file outside the confined folder.
-var ErrOutside = errors.New("outside the folder writes are confined to")
+// within reports whether p is root or below it.
+func within(root, p string) bool {
+	rel, err := filepath.Rel(root, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+// ErrOutside is a write inside the confined folder whose file resolves
+// outside it.
+var ErrOutside = errors.New("leads outside the folder writes are confined to")
 
 // WriteFile writes data to path through a temporary file in the same
 // folder, synced and renamed over it.
@@ -59,7 +73,8 @@ var ErrOutside = errors.New("outside the folder writes are confined to")
 //     new file gets perm less the umask.
 //   - A file with more than one hard link, and on Windows a file another
 //     program holds open, is written in place, as os.WriteFile does.
-//   - Under Confine, a file outside the folder is refused.
+//   - Under Confine, a file inside the folder that resolves outside it is
+//     refused.
 func WriteFile(path string, data []byte, perm fs.FileMode) error {
 	target := path
 	if li, err := os.Lstat(path); err == nil && li.Mode()&fs.ModeSymlink != 0 {
@@ -136,12 +151,19 @@ func createTemp(target string, perm fs.FileMode) (*os.File, error) {
 	return nil, &fs.PathError{Op: "createtemp", Path: target, Err: fs.ErrExist}
 }
 
-// inside checks target (links resolved; for a new file, its folder) against
-// the confined folder.
+// inside checks a write requested inside the confined folder: its target
+// (links resolved; for a new file, its folder) must be inside it too.
 func inside(path, target string) error {
 	root := confined.Load()
 	if root == nil {
 		return nil
+	}
+	req, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if !within(root.abs, req) && !within(root.resolved, req) {
+		return nil // not a file of the folder (a scratch folder of cpictl)
 	}
 	abs, err := filepath.Abs(target)
 	if err != nil {
@@ -152,8 +174,7 @@ func inside(path, target string) error {
 	} else if dir, derr := filepath.EvalSymlinks(filepath.Dir(abs)); derr == nil {
 		abs = filepath.Join(dir, filepath.Base(abs))
 	}
-	rel, err := filepath.Rel(*root, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+	if !within(root.resolved, abs) {
 		return &fs.PathError{Op: "write", Path: path, Err: ErrOutside}
 	}
 	return nil
