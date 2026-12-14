@@ -99,12 +99,13 @@ type Fetcher struct {
 	Client *http.Client
 	Now    func() time.Time
 
-	mu      sync.Mutex
-	locks   map[string]*sync.Mutex
-	gwLocks map[string]*sync.RWMutex
-	gen     map[string]int // per gateway folder: drops in this process
-	swept   map[string]bool
-	failed  map[string]failure
+	mu       sync.Mutex
+	locks    map[string]*sync.Mutex
+	gwLocks  map[string]*sync.RWMutex
+	gen      map[string]int // per gateway folder: drops in this process
+	swept    map[string]bool
+	unmarked map[string]bool // folders whose drop marker cannot be written
+	failed   map[string]failure
 }
 
 type failure struct {
@@ -217,16 +218,23 @@ func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string
 	if bad != "" {
 		// an unreadable marker, or one from the future (a clock jump):
 		// counted as a drop now, and written again
-		log.Warn().Msgf("catalogue cache: drop marker %s, so every copy is fetched again", bad)
-		gl.Lock()
-		dropped = f.mark(dir)
-		gl.Unlock()
+		if f.isUnmarked(dir) {
+			dropped = f.now() // warned once already: the cache stays off
+		} else {
+			log.Warn().Msgf("catalogue cache: drop marker %s, so every copy is fetched again", bad)
+			gl.Lock()
+			dropped = f.mark(dir)
+			gl.Unlock()
+		}
+	}
+	now := f.now()
+	if m.Fetched.After(now.Add(futureSlack)) {
+		data = nil // dated in the future (the clock was ahead): not trusted
 	}
 	if !m.Fetched.After(dropped) {
 		data = nil // fetched by a request not newer than the last drop
 	}
 	cached := data != nil
-	now := f.now()
 	if !now.After(dropped) {
 		// this request read the marker, so it started after that drop: its
 		// copy counts as newer, also within the same clock tick
@@ -302,14 +310,18 @@ func (f *Fetcher) get(ctx context.Context, p string, origin *url.URL, dir string
 	if f.generation(dir) != gen {
 		return doc, false, nil // every copy was dropped meanwhile: this one is not kept
 	}
+	// a copy that cannot be written does not fail the request: without
+	// both files (or with the old ones) it is fetched again next time
 	if body != nil {
 		if err := graphfetch.WriteFile(file, body); err != nil {
-			return nil, false, err
+			log.Warn().Err(err).Msgf("catalogue %s: not cached", p)
+			return doc, false, nil
 		}
 	}
 	raw, _ := json.Marshal(m)
 	if err := graphfetch.WriteFile(metaFile, raw); err != nil {
-		return nil, false, err
+		log.Warn().Err(err).Msgf("catalogue %s: not cached", p)
+		return doc, false, nil
 	}
 	if m.ETag != "" && m.ETag != b.ETag {
 		raw, _ := json.Marshal(bundle{ETag: m.ETag, Seen: now})
@@ -349,13 +361,34 @@ type dropMarker struct {
 
 // mark writes the drop marker with the current time; the caller holds the
 // gateway's lock alone.
+// Whatever is in the marker's place (a folder, say) is removed first when
+// the write fails. A marker that still cannot be written turns the cache
+// off for this Fetcher, with one warning.
 func (f *Fetcher) mark(dir string) time.Time {
 	now := f.now()
 	raw, _ := json.Marshal(dropMarker{At: now})
-	if err := graphfetch.WriteFile(filepath.Join(dir, droppedFile), raw); err != nil {
-		log.Warn().Err(err).Msg("catalogue cache: the drop marker is not written")
+	path := filepath.Join(dir, droppedFile)
+	err := graphfetch.WriteFile(path, raw)
+	if err != nil {
+		_ = os.RemoveAll(path)
+		err = graphfetch.WriteFile(path, raw)
+	}
+	if err != nil {
+		log.Warn().Err(err).Msg("catalogue cache: the drop marker is not written, so no cached copy is used")
+		f.mu.Lock()
+		if f.unmarked == nil {
+			f.unmarked = map[string]bool{}
+		}
+		f.unmarked[dir] = true
+		f.mu.Unlock()
 	}
 	return now
+}
+
+func (f *Fetcher) isUnmarked(dir string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.unmarked[dir]
 }
 
 // droppedAt reads the drop marker: zero without one, and a reason when it

@@ -2,6 +2,8 @@ package catalogfetch
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -579,4 +581,70 @@ func TestSweepOldTemporaryFiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.NoFileExists(t, old)
 	assert.FileExists(t, recent)
+}
+
+// Something else in the marker's place is replaced: the cache works again.
+func TestDropMarkerReplaced(t *testing.T) {
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	f := fetcher(t, g, &now)
+	ctx := context.Background()
+	_, err := f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	gw := filepath.Join(f.CacheDir, dirName(t, f.CacheDir))
+	require.NoError(t, os.MkdirAll(filepath.Join(gw, droppedFile, "x"), 0o700))
+
+	now = now.Add(time.Minute)
+	n := g.gets.Load()
+	_, err = f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.Equal(t, n+1, g.gets.Load())
+	at, bad := droppedAt(gw, now)
+	assert.Empty(t, bad, "the folder is replaced by a marker")
+	assert.Equal(t, now, at)
+	now = now.Add(time.Minute)
+	_, err = f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.Equal(t, n+1, g.gets.Load(), "the cache works again")
+}
+
+// A copy dated in the future (fetched while the clock was ahead) is asked
+// for again, and not used when the gateway fails.
+func TestCopyFromTheFuture(t *testing.T) {
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC).Add(time.Hour) // ahead
+	f := fetcher(t, g, &now)
+	ctx := context.Background()
+	_, err := f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+
+	now = now.Add(-time.Hour) // corrected
+	g.set(func(g *gateway) { g.status = http.StatusBadGateway })
+	_, err = f.Get(ctx, "docs/flows/A.md")
+	assert.Error(t, err, "not served as a stale copy either")
+	g.set(func(g *gateway) { g.status = 0 })
+	f.failed = nil
+	n := g.gets.Load()
+	_, err = f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.Equal(t, n+1, g.gets.Load(), "asked for again")
+}
+
+// A copy that cannot be written does not fail the request.
+func TestCacheWriteFails(t *testing.T) {
+	g := newGateway(t)
+	g.files["docs/flows/A.md"] = "a"
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	f := fetcher(t, g, &now)
+	ctx := context.Background()
+	_, err := f.Get(ctx, "docs/README.md") // makes the folder
+	require.Error(t, err)
+	gw := filepath.Join(f.CacheDir, dirName(t, f.CacheDir))
+	sum := sha256.Sum256([]byte("docs/flows/A.md"))
+	require.NoError(t, os.MkdirAll(filepath.Join(gw, hex.EncodeToString(sum[:12])+".data", "x"), 0o700))
+	d, err := f.Get(ctx, "docs/flows/A.md")
+	require.NoError(t, err)
+	assert.Equal(t, "a", string(d.Data))
 }
