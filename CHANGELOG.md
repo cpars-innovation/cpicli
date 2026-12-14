@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.49.0
+
+Verified by the cpictl gateway's independent verifier before the tag.
 
 - Catalogue cache: the first reads of a cache folder wait for its write check (a fresh `cpictl mcp` answering
   several requests at once in a read-only folder).
