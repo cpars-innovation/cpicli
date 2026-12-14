@@ -63,7 +63,7 @@ func TestCatalogDoc(t *testing.T) {
 	r := toolResult(t, resp["3"])
 	assert.True(t, r.IsError)
 	assert.Contains(t, r.Content[0].Text, "not in the catalogue, or not granted to you")
-	for id, want := range map[string]string{"4": "not both", "5": "graph tools", "6": "segment", "7": "artifact id"} {
+	for id, want := range map[string]string{"4": "not both", "5": "graph tools", "6": "are served", "7": "artifact id"} {
 		r := toolResult(t, resp[id])
 		assert.True(t, r.IsError, id)
 		assert.Contains(t, r.Content[0].Text, want, id)

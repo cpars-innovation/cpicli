@@ -155,7 +155,7 @@ file outside `--root`.
 
 A gateway that serves the shared graph can be read directly: give the URL instead of a file. Every
 developer then reads the same graph with the login they already use, and nobody keeps a copy current
-by hand. The gateway serves its catalogue's graph at `/v1/catalog/graph.json` (cpictl-gateway v0.4.0 and later);
+by hand. The gateway serves its catalogue's graph at `/v1/catalog/graph.json` (cpictl-gateway after v0.3.0);
 the flow pages next to it are read with `cpictl catalog` and `catalog_doc` ([catalog.md](catalog.md)).
 
 ```

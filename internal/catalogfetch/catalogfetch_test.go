@@ -173,21 +173,21 @@ func TestStatusAnswers(t *testing.T) {
 	_, err = f.Get(ctx, "docs/README.md")
 	assert.Error(t, err, "backed off, still an error")
 
-	// 503 with a copy: the copy, with a warning
+	// another 5xx with a copy: the copy, with a warning
 	g.set(func(g *gateway) { g.status = 0 })
 	f.failed = nil
 	_, err = f.Get(ctx, "docs/README.md")
 	require.NoError(t, err)
 	now = now.Add(11 * time.Minute)
-	g.set(func(g *gateway) { g.status = http.StatusServiceUnavailable })
+	g.set(func(g *gateway) { g.status = http.StatusBadGateway })
 	d, err := f.Get(ctx, "docs/README.md")
 	require.NoError(t, err)
 	assert.Equal(t, "# Catalogue\n", string(d.Data))
-	assert.Contains(t, d.Stale, "unavailable or withdrawn")
+	assert.Contains(t, d.Stale, "HTTP 502")
 
 	// access gone: the copy is dropped, not served
 	f.failed = nil
-	for _, code := range []int{http.StatusForbidden, http.StatusUnauthorized, http.StatusNotFound} {
+	for _, code := range []int{http.StatusForbidden, http.StatusUnauthorized, http.StatusNotFound, http.StatusServiceUnavailable} {
 		g.set(func(g *gateway) { g.status = 0 })
 		_, err = f.Get(ctx, "docs/README.md")
 		require.NoError(t, err)
@@ -213,7 +213,8 @@ func TestLostAccessDropsEveryCopy(t *testing.T) {
 	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	f := fetcher(t, g, &now)
 	ctx := context.Background()
-	for _, code := range []int{http.StatusForbidden, http.StatusUnauthorized} {
+	for _, code := range []int{http.StatusForbidden, http.StatusUnauthorized, http.StatusServiceUnavailable} {
+		f.failed = nil
 		g.set(func(g *gateway) { g.status = 0 })
 		_, err := f.Get(ctx, "docs/README.md")
 		require.NoError(t, err)
@@ -244,11 +245,12 @@ func TestBodyMustMatchThePath(t *testing.T) {
 
 func TestPaths(t *testing.T) {
 	for _, p := range []string{"manifest.json", "graph.json", "discovery.json", "docs/README.md", "docs/flows/Orders_In.md",
-		"docs/team-a/Billing.md", "docs/flows/Größe.md"} {
+		"docs/team-a/Billing.md", "docs/flows/INT_COM_-_Outbound_Error_Handler.md", "docs/..md"} {
 		assert.NoError(t, CheckPath(p), p)
 	}
 	for _, p := range []string{"", "docs/", "docs/.md", "docs/a.txt", "docs/../graph.json", "/docs/a.md", "other.json",
-		"docs/a​.md", "docs/a\\b.md", "docs//a.md", "docs/a%2F.md:x", "Manifest.json", "docs/ä.md", "v1/skills"} {
+		"docs/a​.md", "docs/a\\b.md", "docs//a.md", "docs/a%2F.md:x", "Manifest.json", "docs/ä.md", "v1/skills",
+		"docs/flows/Größe.md", "docs/a b.md", "docs/./a.md", "docs/a/../b.md", "docs/a.MD", "manifest.json/"} {
 		assert.Error(t, CheckPath(p), "%q", p)
 	}
 	for in, want := range map[string]string{"Orders_In": "docs/flows/Orders_In.md", "iflow:Orders_In": "docs/flows/Orders_In.md",
@@ -257,7 +259,7 @@ func TestPaths(t *testing.T) {
 		require.NoError(t, err, in)
 		assert.Equal(t, want, got)
 	}
-	for _, in := range []string{"", "iflow:", "a/b", "..", "iflow:../x"} {
+	for _, in := range []string{"", "iflow:", "a/b", "..", ".", "iflow:../x", "Größe", "a b", "a%2Fb"} {
 		_, err := FlowPath(in)
 		assert.Error(t, err, "%q", in)
 	}

@@ -8,8 +8,9 @@
 // with its ETag (the bundle version), used without a request within MaxAge
 // and asked for again with If-None-Match after it. One new bundle makes
 // every other cached file stale at once. When the gateway cannot be reached
-// (network, 5xx) the cached copy is used with a warning; a 404 drops the
-// file's copy, a 401 or 403 every copy of that gateway (access gone).
+// (network, timeout, a 5xx other than 503) the cached copy is used with a
+// warning; a 404 drops the file's copy, a 401, 403 or 503 (withdrawn)
+// every copy of that gateway.
 package catalogfetch
 
 import (
@@ -22,6 +23,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -35,9 +37,17 @@ import (
 const DefaultMaxAge = 15 * time.Minute
 
 const (
-	maxDocBytes  = 8 << 20   // a generated page
-	maxJSONBytes = 256 << 20 // graph.json, discovery.json (as --graph)
-	flowPrefix   = "docs/flows/"
+	maxDocBytes      = 8 << 20  // a generated page
+	maxJSONBytes     = 64 << 20 // graph.json, discovery.json: the gateway's limit per file
+	maxManifestBytes = 1 << 20  // the gateway's limit for the manifest
+	flowPrefix       = "docs/flows/"
+)
+
+// The gateway serves exactly these paths (matched on the escaped path):
+// anything else is a 404, so it is refused before a request.
+var (
+	rePath   = regexp.MustCompile(`^(manifest\.json|graph\.json|discovery\.json|docs/[A-Za-z0-9._/-]+\.md)$`)
+	reFlowID = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 )
 
 var (
@@ -110,29 +120,28 @@ type bundle struct {
 }
 
 // CheckPath refuses a path the catalogue does not serve: manifest.json,
-// graph.json, discovery.json or a page docs/…/<name>.md, by the gateway's
-// path rules.
+// graph.json, discovery.json or a page docs/…/<name>.md in ASCII letters,
+// digits and . _ -, without empty, "." or ".." segments (the gateway's
+// rule).
 func CheckPath(p string) error {
-	if err := graphfetch.CheckPath(p); err != nil {
-		return fmt.Errorf("catalogue path %q: %w", p, err)
+	if !rePath.MatchString(p) {
+		return fmt.Errorf("catalogue path %q: only %s and docs/…/*.md of letters, digits and . _ - are served",
+			p, strings.Join(JSONFiles, ", "))
 	}
-	for _, f := range JSONFiles {
-		if p == f {
-			return nil
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return fmt.Errorf(`catalogue path %q: empty, "." or ".." segment`, p)
 		}
 	}
-	if strings.HasPrefix(p, "docs/") && strings.HasSuffix(p, ".md") && len(p) > len("docs/.md") {
-		return nil
-	}
-	return fmt.Errorf("catalogue path %q: only %s and docs/…/*.md are served", p, strings.Join(JSONFiles, ", "))
+	return nil
 }
 
 // FlowPath is the page of a flow: its artifact id, or a graph node id
 // iflow:<id> (as graph_search returns it).
 func FlowPath(flow string) (string, error) {
 	id := strings.TrimPrefix(strings.TrimSpace(flow), "iflow:")
-	if id == "" || id == "." || id == ".." || strings.Contains(id, "/") {
-		return "", fmt.Errorf("flow %q: give an artifact id or a graph node id iflow:<id>", flow)
+	if !reFlowID.MatchString(id) || id == "." || id == ".." {
+		return "", fmt.Errorf("flow %q: give an artifact id (letters, digits, . _ -) or a graph node id iflow:<id>", flow)
 	}
 	p := flowPrefix + id + ".md"
 	if err := CheckPath(p); err != nil {
@@ -189,7 +198,10 @@ func (f *Fetcher) Get(ctx context.Context, p string) (*Doc, error) {
 	}
 	limit := int64(maxDocBytes)
 	accept := "text/markdown"
-	if !strings.HasPrefix(p, "docs/") {
+	switch {
+	case p == "manifest.json":
+		limit, accept = maxManifestBytes, "application/json"
+	case !strings.HasPrefix(p, "docs/"):
 		limit, accept = maxJSONBytes, "application/json"
 	}
 	newTag, body, err := graphfetch.Get(ctx, graphfetch.Request{URL: origin.JoinPath(append([]string{"v1", "catalog"}, strings.Split(p, "/")...)...),
@@ -199,8 +211,11 @@ func (f *Fetcher) Get(ctx context.Context, p string) (*Doc, error) {
 	}
 	var status *graphfetch.StatusError
 	switch {
-	case errors.As(err, &status) && (status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden):
-		// access gone: no copy of this gateway's catalogue is served any more
+	case errors.As(err, &status) && (status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden ||
+		status.Code == http.StatusServiceUnavailable):
+		// access gone, or the catalogue withdrawn (the gateway rides out
+		// store outages itself, so its 503 is a withdrawal): no copy of
+		// this gateway's catalogue is served any more
 		f.dropAll(dir)
 		return nil, statusError(p, status.Code)
 	case errors.As(err, &status) && status.Code == http.StatusNotFound:

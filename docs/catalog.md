@@ -1,6 +1,6 @@
 # The gateway's system catalogue
 
-The cpictl gateway serves a system catalogue of every team's content (cpictl-gateway v0.4.0 and later): the graph
+The cpictl gateway serves a system catalogue of every team's content (cpictl-gateway after v0.3.0): the graph
 (`graph.json`), the discovery (`discovery.json`), a `manifest.json` and generated pages under `docs/`:
 
 | Page | What it holds |
@@ -44,18 +44,22 @@ The same as for gateway graph URLs (`--graph`) and gateway skills:
   `GET <gateway origin>/v1/catalog/<path>`.
 - **Token and requests:** the token goes to the gateway's origin only, never to another host. Redirects are not
   followed, and `https://` is required (plain `http://` only for localhost).
-- **Paths** are checked before any request: `manifest.json`, `graph.json`, `discovery.json` or `docs/…/*.md`. They
-  follow the gateway's path rules: relative, no `.`, `..` or empty segment, no `\` or `:`, NFC, no invisible
-  characters, at most 512 bytes. A flow id is one segment.
+- **Paths** are checked before any request, with the gateway's own rule: `manifest.json`, `graph.json`,
+  `discovery.json` or `docs/…/*.md` in ASCII letters, digits and `.` `_` `-`, without an empty, `.` or `..` segment.
+  The gateway answers anything else with `404`. A flow id is letters, digits and `.` `_` `-`.
 - **Cache:** per user and gateway (`<user cache dir>/cpictl/catalog`, readable by you only).
   - Within `--max-age` (`cpictl mcp`: `--catalog-max-age`, default 15m) a file is used without a request.
   - After that, cpictl asks again with `If-None-Match` and a `304` keeps the copy.
   - The ETag is the bundle version: once any file comes from a newer bundle, every other cached file is asked for
     again on its next read.
-- **Gateway not reachable** (network error, `5xx`): the cached copy is used with a warning. cpictl waits at most
-  5 s for the gateway when it has a copy, and does not ask again for a minute after a failed request.
+- **Gateway not reachable** (network error, timeout, a `5xx` other than `503`): the cached copy is used with a
+  warning. cpictl waits at most 5 s for the gateway when it has a copy, and does not ask again for a minute after a
+  failed request.
 - **No access:**
-  - `401`, `403` or `404` drops the cached copy; nothing old is served.
-  - `404`: "not in the catalogue, or not granted to you". A gateway without a catalogue answers the same.
-  - `503`: "the catalogue is unavailable or withdrawn".
-- **Size and type:** a page is UTF-8 text of at most 8 MiB; the JSON files at most 256 MiB.
+  - `404`: "not in the catalogue, or not granted to you", and that file's cached copy is dropped. A gateway without a
+    catalogue answers the same.
+  - `401`: not signed in, or the token is no longer valid. Every cached file of the gateway is dropped.
+  - `503`: "the catalogue is unavailable or withdrawn". The gateway rides out its own store outages, so a `503` is
+    a withdrawal: every cached file of the gateway is dropped, nothing old is served.
+- **Size and type:** a page is UTF-8 text of at most 8 MiB; `manifest.json` JSON of at most 1 MiB, `graph.json` and
+  `discovery.json` at most 64 MiB (the gateway's limits).
