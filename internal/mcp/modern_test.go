@@ -150,18 +150,32 @@ func TestModernOnDemandListsEveryTool(t *testing.T) {
 // refusal and the tools a filter removed (cpicli#93).
 func TestModernToolCallChecks(t *testing.T) {
 	mock := cpitest.NewTenant(t, nil)
-	srv := NewServer("cpicli", "test", Instructions, Tools(Config{Exe: mock.Executer(), Root: t.TempDir(), PollInterval: time.Millisecond, MaxChecks: 3}))
-	srv.Removed = map[string]string{"gone_tool": "the server is read-only"}
+	all := Tools(Config{Exe: mock.Executer(), Root: t.TempDir(), PollInterval: time.Millisecond, MaxChecks: 3})
+	srv := NewServer("cpicli", "test", Instructions, all)
 	resp := serve(t, srv,
 		modern(1, "tools/call", fmt.Sprintf(`"name":"set_parameters","arguments":{"artifact_id":"A","parameters":{"Password":%q}}`, Masked)),
-		modern(2, "tools/call", `"name":"gone_tool","arguments":{}`),
 	)
 	res := toolResult(t, resp["1"])
 	assert.True(t, res.IsError)
-	assert.Contains(t, res.Content[0].Text, "masked")
+	assert.Contains(t, res.Content[0].Text, "a masked view cannot be written back")
+
+	// the tools the discover mode really removes (deploy writes)
+	kept, removed, err := ApplyFiltersWithReasons(all, "discover", ToolFilter{})
+	require.NoError(t, err)
+	reasons := map[string]string{}
+	for _, r := range removed {
+		reasons[r.Name] = r.Reason
+	}
+	require.Contains(t, reasons, "deploy")
+	srv = NewServer("cpicli", "test", Instructions, kept)
+	srv.Removed = reasons
+	resp = serve(t, srv, modern(2, "tools/call", `"name":"deploy","arguments":{"artifact_id":"A"}`))
 	res = toolResult(t, resp["2"])
 	assert.True(t, res.IsError)
-	assert.Contains(t, res.Content[0].Text, "the server is read-only")
+	assert.Contains(t, res.Content[0].Text, reasons["deploy"])
+	for _, r := range mock.Requests() {
+		assert.True(t, strings.HasPrefix(r, "GET ") || strings.HasPrefix(r, "HEAD "), "no write reached the tenant: %s", r)
+	}
 }
 
 // A cancellation names a request of its own era: a modern

@@ -3,6 +3,18 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- `cpictl compare` (and MCP `compare`) skips a tenant package or artifact whose ID is not a plain ID (letters, digits,
+  `_` `.` `-`, not starting with a dot) and reports it in `errors`: such an ID could have placed the download outside
+  the comparison's scratch folder. A `..` entry in a git archive is refused.
+- `cpictl mcp`: folders are created only inside `--root` (or cpictl's own scratch folders); a path that would leave it
+  is refused before any folder is made. A scratch folder stops being writable once it is removed. A path that names a
+  folder (`a/b/`, `.` or `..`) is an error instead of a file written inside it.
+- Credentials files: a key given as a YAML alias (`*k :`) is refused; it could hide that it sets a description.
+- `pkg/atomicfile` (the MCP write confinement) is on the list of paths whose changes need the independent security
+  verification before a release (SECURITY.md).
+
 ## 0.50.0
 
 Verified by the cpictl gateway's independent verifier before the tag.

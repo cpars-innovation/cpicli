@@ -80,7 +80,7 @@ func (t *Text) Resolve(what string) (string, error) {
 
 // checkDescriptions refuses, in a credentials file, a description that is
 // empty ("description:" with nothing: give text, or "" to clear) or carries
-// a YAML anchor or alias. Which variables secrets read is checked on the
+// a YAML anchor or alias, and any key given as an alias. Which variables secrets read is checked on the
 // decoded file (checkSharedSources), not here.
 func checkDescriptions(data []byte) error {
 	var root yaml.Node
@@ -102,6 +102,11 @@ func checkDescriptions(data []byte) error {
 		if n.Kind == yaml.MappingNode {
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				k, v := n.Content[i], n.Content[i+1]
+				if k.Kind == yaml.AliasNode {
+					// "*k :" would hide which field it sets from this check
+					found = output.Usagef("line %d: a key cannot be a YAML alias", k.Line)
+					return
+				}
 				if k.Value == "description" {
 					switch {
 					case v.Kind == yaml.AliasNode || v.Anchor != "":

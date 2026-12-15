@@ -166,6 +166,16 @@ sshKeys:
 		_, err := LoadCredentialsFile(file)
 		assert.ErrorContains(t, err, "anchor or alias", doc)
 	}
+	// a key given as an alias: a bare "*k :" would otherwise keep the tenant's
+	// description instead of being refused as empty (cpicli#94)
+	for _, doc := range []string{
+		"userCredentials:\n  - {name: A, user: &k description, password: {env: X}, *k : }\n",
+		"userCredentials:\n  - {name: A, user: &k description, password: {env: X}, *k : {env: CPI_DESC_OWN}}\n",
+	} {
+		require.NoError(t, os.WriteFile(file, []byte(doc), 0o600))
+		_, err := LoadCredentialsFile(file)
+		assert.ErrorContains(t, err, "a key cannot be a YAML alias", doc)
+	}
 
 	// set directly (not from a file): still only CPI_DESC_*
 	_, err := (&Text{Env: "CPI_SECRET_USER_ERP"}).Resolve("x")
