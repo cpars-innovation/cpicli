@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.51.0
+
+Verified by the cpictl gateway's independent verifier before the tag.
 
 - `cpictl compare` (and MCP `compare`) skips a tenant package or artifact whose ID is not a plain ID (letters,
   digits, `_` `.` `-`, not starting with a dot; on Windows also not ending with one and not a name Windows reserves
@@ -19,6 +21,9 @@ All notable changes to cpictl. Coming from FlashPipe? See
   that it sets a description.
 - `pkg/atomicfile` (the MCP write confinement) is on the list of paths whose changes need the independent security
   verification before a release (SECURITY.md).
+- File copies (`copy_iflow`, sync, transport, artifact downloads) no longer copy the source file's mode: a new
+  copy gets the usual mode (0644 less the umask), and an existing target keeps its own. CPI artifacts carry no
+  executable files, and git file modes no longer change through a copy.
 
 ## 0.50.0
 
