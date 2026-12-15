@@ -175,3 +175,24 @@ func TestCompareModel(t *testing.T) {
 	assert.Nil(t, itemOf(res, "Flow").Files[0].Model)
 	assert.Contains(t, itemOf(res, "Flow").Files[0].Diff, "/orders/route/v2")
 }
+
+// A tenant ID is a folder name in the compare tree: one that could climb out
+// of it ("..") or clash with the scratch folder (".zip") is skipped with an
+// error, and nothing is written outside the tree.
+func TestCompareTenantHostileIDs(t *testing.T) {
+	zip := zipOf(t, cmpFlowFiles("Flow", "1.0.0", "v1\n", ""))
+	mock := cpitest.NewTenant(t, map[string]*cpitest.Artifact{
+		"..":   {Type: "Integration", DesignVersion: "1.0.0", Package: "P", Name: "up", Zip: zip},
+		"Flow": {Type: "Integration", DesignVersion: "1.0.0", Package: ".zip", Name: "Flow", Zip: zip},
+	})
+	mock.Packages = []cpitest.Package{{ID: "P", Version: "1.0.0"}, {ID: ".zip", Version: "1.0.0"}}
+	dir := t.TempDir()
+	tr, err := downloadTenantTree(context.Background(), mock.Executer(), filepath.Join(dir, "tree"), CompareOptions{})
+	require.NoError(t, err)
+	assert.Len(t, tr.errs, 2, "%v", tr.errs)
+	assert.Empty(t, tr.info)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		assert.Equal(t, "tree", e.Name(), "nothing written beside the tree")
+	}
+}

@@ -289,7 +289,7 @@ func placeInCollection(collDir string, fx *lintFix, a *lintArtifact, written map
 		return name, nil
 	}
 	if _, err := os.Stat(filepath.Join(collDir, "META-INF", "MANIFEST.MF")); os.IsNotExist(err) {
-		if err := os.MkdirAll(filepath.Join(collDir, "META-INF"), 0o755); err != nil {
+		if err := atomicfile.MkdirAll(filepath.Join(collDir, "META-INF"), 0o755); err != nil {
 			return "", err
 		}
 		id := filepath.Base(collDir)
@@ -300,7 +300,7 @@ func placeInCollection(collDir string, fx *lintFix, a *lintArtifact, written map
 			return "", err
 		}
 	}
-	if err := os.MkdirAll(scriptDir, 0o755); err != nil {
+	if err := atomicfile.MkdirAll(scriptDir, 0o755); err != nil {
 		return "", err
 	}
 	return name, atomicfile.WriteFile(filepath.Join(scriptDir, name), []byte(normalizeScript(data)+"\n"), 0o644)

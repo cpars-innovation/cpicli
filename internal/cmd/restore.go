@@ -86,7 +86,7 @@ func runRestore(cmd *cobra.Command) error {
 	}
 	// a folder of its own in --dir-work, removed after the run
 	if workDir != "" {
-		if err := os.MkdirAll(workDir, 0o755); err != nil {
+		if err := atomicfile.MkdirAll(workDir, 0o755); err != nil {
 			return err
 		}
 	}
@@ -96,7 +96,7 @@ func runRestore(cmd *cobra.Command) error {
 	if config.GetBoolWithFallback(cmd, "keep-work-dir", "restore.keepWorkDir") {
 		log.Info().Msgf("Work directory %s is kept", workDir)
 	} else {
-		defer os.RemoveAll(workDir)
+		defer atomicfile.RemoveTemp(workDir)
 	}
 	err = restoreSnapshot(serviceDetails, artifactsBaseDir, workDir, includedIds, excludedIds, mode)
 	if err != nil {

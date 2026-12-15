@@ -2,7 +2,6 @@ package ops
 
 import (
 	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -79,7 +78,7 @@ func DownloadLogArchive(exe *httpclnt.HTTPExecuter, logType, file string) (*LogA
 			if err != nil {
 				return nil, err
 			}
-			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			if err := atomicfile.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 				return nil, err
 			}
 			if err := atomicfile.WriteFile(file, data, 0o644); err != nil {

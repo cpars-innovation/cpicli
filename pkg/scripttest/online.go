@@ -317,7 +317,7 @@ func uploadOnlineFlow(exe *httpclnt.HTTPExecuter, f testtools.ScriptFlow, pkgID 
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	defer atomicfile.RemoveTemp(dir)
 	if err := f.WriteDir(dir); err != nil {
 		return err
 	}

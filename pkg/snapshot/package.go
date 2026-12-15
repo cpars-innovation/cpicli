@@ -33,7 +33,7 @@ func WritePackageDetails(dir, packageID string, details *cpi.PackageSingleData) 
 	if err != nil {
 		return false, err
 	}
-	if err := os.MkdirAll(dir, os.ModePerm); err != nil {
+	if err := atomicfile.MkdirAll(dir, os.ModePerm); err != nil {
 		return false, err
 	}
 	return true, atomicfile.WriteFile(path, data, 0o666)

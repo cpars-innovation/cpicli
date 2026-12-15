@@ -211,7 +211,7 @@ func (b *backupBuilder) area(name string, err error) bool {
 
 func (b *backupBuilder) write(rel string, data []byte) error {
 	p := filepath.Join(b.dir, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+	if err := atomicfile.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
 	return os.WriteFile(p, data, 0o600)
@@ -246,7 +246,7 @@ func CreateBackup(ctx context.Context, exe *httpclnt.HTTPExecuter, host string, 
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(work)
+	defer atomicfile.RemoveTemp(work)
 	b := newBackupBuilder(work, exe, host, opts, true)
 	if err := b.collect(ctx, opts); err != nil {
 		return nil, err
@@ -330,7 +330,7 @@ func BuildTenantIndex(ctx context.Context, exe *httpclnt.HTTPExecuter, host stri
 	if err != nil {
 		return nil, nil, err
 	}
-	defer os.RemoveAll(work)
+	defer atomicfile.RemoveTemp(work)
 	b := newBackupBuilder(work, exe, host, opts, false)
 	if err := b.collect(ctx, opts); err != nil {
 		return nil, nil, err
@@ -425,7 +425,7 @@ func (b *backupBuilder) download(pkg string, a *cpi.ArtifactDetails, r *BackupAr
 	}
 	rel := "packages/" + safeName(pkg) + "/" + safeName(a.Id) + ".zip"
 	target := filepath.Join(b.dir, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+	if err := atomicfile.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		b.warn("artifact %s: %v", a.Id, err)
 		return
 	}

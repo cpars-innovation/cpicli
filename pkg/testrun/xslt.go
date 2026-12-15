@@ -336,7 +336,7 @@ func runXSLTCase(ctx context.Context, c XSLTCase, o XSLTOptions) CaseResult {
 	if err != nil {
 		return errResult(err)
 	}
-	defer os.RemoveAll(tmp)
+	defer atomicfile.RemoveTemp(tmp)
 	in, out := filepath.Join(tmp, "input.xml"), filepath.Join(tmp, "output")
 	if err := os.WriteFile(in, input, 0o600); err != nil {
 		return errResult(err)

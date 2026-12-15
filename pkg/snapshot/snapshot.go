@@ -181,7 +181,7 @@ func Take(ctx context.Context, exe *httpclnt.HTTPExecuter, dir string, o Options
 	if o.KeepWorkDir {
 		log.Info().Msgf("Work directory %s is kept", workDir)
 	} else {
-		defer os.RemoveAll(workDir)
+		defer atomicfile.RemoveTemp(workDir)
 	}
 
 	r := &run{ctx: ctx, exe: exe, o: &o, state: state, slots: make(chan struct{}, o.Parallel), paths: map[string]bool{}}
@@ -208,7 +208,7 @@ func Take(ctx context.Context, exe *httpclnt.HTTPExecuter, dir string, o Options
 // temporary directory), so that removing it never touches other files.
 func newWorkDir(base string) (string, error) {
 	if base != "" {
-		if err := os.MkdirAll(base, 0o755); err != nil {
+		if err := atomicfile.MkdirAll(base, 0o755); err != nil {
 			return "", fmt.Errorf("work directory %s: %w", base, err)
 		}
 	}
@@ -379,7 +379,7 @@ func (r *run) snapshotPackage(details *cpi.PackageSingleData, packageId, workDir
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Join(workDir, "download"), os.ModePerm); err != nil {
+	if err := atomicfile.MkdirAll(filepath.Join(workDir, "download"), os.ModePerm); err != nil {
 		return err
 	}
 

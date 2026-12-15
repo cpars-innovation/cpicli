@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -65,6 +66,68 @@ func MkdirTemp(dir, pattern string) (string, error) {
 	return name, nil
 }
 
+// RemoveTemp removes a folder of MkdirTemp and everything in it, and takes
+// it off the scratch folders: a later folder at the same path is not one of
+// cpictl's.
+func RemoveTemp(dir string) error {
+	resolved, rerr := resolveDir(dir)
+	err := os.RemoveAll(dir)
+	if rerr == nil {
+		scratchMu.Lock()
+		scratch = slices.DeleteFunc(scratch, func(d string) bool { return d == resolved })
+		scratchMu.Unlock()
+	}
+	return err
+}
+
+// MkdirAll is os.MkdirAll that, under Confine, refuses a folder resolving
+// outside the confined folder before it creates anything.
+func MkdirAll(path string, perm fs.FileMode) error {
+	if confined.Load() != nil {
+		target, err := resolveNew(path)
+		if err != nil {
+			return err
+		}
+		if err := inside(path, target); err != nil {
+			return err
+		}
+	}
+	return os.MkdirAll(path, perm)
+}
+
+// separators are the path separators of the system ("/" also on Windows).
+var separators = string(filepath.Separator) + "/"
+
+// resolveNew is where path resolves once its missing folders are created:
+// the longest leading part of it that exists, taken as given (not cleaned:
+// "link/.." leaves the link's target), with its links resolved, then the
+// rest, which has no links yet.
+func resolveNew(path string) (string, error) {
+	cur, rest := path, ""
+	for {
+		if _, err := os.Lstat(cur); err == nil {
+			break
+		}
+		vol := filepath.VolumeName(cur)
+		trimmed := strings.TrimRight(cur[len(vol):], separators)
+		i := strings.LastIndexAny(trimmed, separators)
+		rest = filepath.Join(trimmed[i+1:], rest)
+		if i < 0 {
+			cur = vol // the current folder (of the drive)
+			if cur == "" {
+				cur = "."
+			}
+			break
+		}
+		cur = vol + trimmed[:i+1]
+	}
+	resolved, err := resolveDir(cur)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(resolved, rest), nil
+}
+
 // resolveDir is dir absolute, with its links resolved.
 func resolveDir(dir string) (string, error) {
 	abs, err := filepath.Abs(dir)
@@ -96,7 +159,17 @@ var ErrOutside = errors.New("outside the folder writes are confined to")
 //   - The path is resolved as given (a ".." after a link leaves the
 //     link's target), and the file is written where it resolves.
 //   - Under Confine, a file that resolves outside the folder is refused.
+//     The check and the rename are separate steps: a process that can
+//     change links inside the folder between them can still redirect the
+//     write. Confine guards against paths and links cpictl is given, not
+//     against a concurrent attacker on the same machine (that would need
+//     openat2 with RESOLVE_BENEATH on Linux and has no portable equivalent).
+//   - A path ending in a separator, ".", or ".." names no file and is an
+//     error.
 func WriteFile(path string, data []byte, perm fs.FileMode) error {
+	if base := filepath.Base(path); path == "" || strings.ContainsRune(separators, rune(path[len(path)-1])) || base == "." || base == ".." {
+		return &fs.PathError{Op: "write", Path: path, Err: errors.New("not a file name")}
+	}
 	target, err := resolve(path)
 	if err != nil {
 		return err

@@ -478,7 +478,7 @@ func textResource(p string) bool {
 func prepareTarget(dir string) (created bool, err error) {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
-		return true, os.MkdirAll(dir, 0o755)
+		return true, atomicfile.MkdirAll(dir, 0o755)
 	}
 	if err != nil {
 		return false, err
@@ -538,7 +538,7 @@ func copyTree(src, dst string) error {
 			if d.Name() == ".git" {
 				return filepath.SkipDir
 			}
-			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
+			return atomicfile.MkdirAll(filepath.Join(dst, rel), 0o755)
 		}
 		if !d.Type().IsRegular() {
 			return nil

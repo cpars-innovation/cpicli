@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
-	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -219,7 +218,7 @@ func uploadTestTool(exe *httpclnt.HTTPExecuter, id, pkgID string) (*UploadResult
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	defer atomicfile.RemoveTemp(dir)
 	if err := testtools.WriteDir(id, dir); err != nil {
 		return nil, err
 	}

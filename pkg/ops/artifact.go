@@ -83,7 +83,7 @@ func UploadArtifact(exe *httpclnt.HTTPExecuter, req UploadRequest) (*UploadResul
 	if err != nil {
 		return nil, fmt.Errorf("failed to create work directory: %w", err)
 	}
-	defer os.RemoveAll(workDir)
+	defer atomicfile.RemoveTemp(workDir)
 
 	syncer := sync.New(exe)
 	syncer.Versioning = req.Versioning

@@ -6,7 +6,6 @@ import (
 	"github.com/cpars-innovation/cpicli/internal/config"
 	"github.com/cpars-innovation/cpicli/internal/output"
 	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -169,7 +168,7 @@ func runConfigurePull(cmd *cobra.Command, outputDir string, packageIDs []string)
 		return err
 	}
 
-	if err := os.MkdirAll(outputDir, 0755); err != nil {
+	if err := atomicfile.MkdirAll(outputDir, 0755); err != nil {
 		return err
 	}
 	res := ConfigurePullResult{Files: []string{}, LeftOut: []PulledLeftOut{}}

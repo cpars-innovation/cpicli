@@ -91,7 +91,7 @@ func newTransportCheckCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer os.RemoveAll(work)
+			defer atomicfile.RemoveTemp(work)
 			target, _ := cmd.Flags().GetString("target")
 			side, err := compareSide(cmd, target, filepath.Join(work, "unused"))
 			if err != nil {
@@ -181,7 +181,7 @@ func newTransportCopyCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer os.RemoveAll(work)
+			defer atomicfile.RemoveTemp(work)
 			from, _ := cmd.Flags().GetString("from")
 			to, _ := cmd.Flags().GetString("to")
 			if from == "" || to == "" {

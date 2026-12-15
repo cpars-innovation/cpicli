@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io"
 	"os"
 	"os/exec"
@@ -18,9 +17,11 @@ import (
 
 	"github.com/cpars-innovation/cpicli/internal/file"
 	"github.com/cpars-innovation/cpicli/internal/output"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"github.com/cpars-innovation/cpicli/pkg/cpi"
 	"github.com/cpars-innovation/cpicli/pkg/httpclnt"
 	"github.com/cpars-innovation/cpicli/pkg/iflow"
+	"github.com/cpars-innovation/cpicli/pkg/scope"
 )
 
 // Compare statuses of an artifact.
@@ -142,7 +143,7 @@ func Compare(ctx context.Context, a, b CompareSide, o CompareOptions) (*CompareR
 		if err != nil {
 			return nil, err
 		}
-		defer os.RemoveAll(tmp)
+		defer atomicfile.RemoveTemp(tmp)
 		work = tmp
 	}
 	trees := make([]*compareTree, 2)
@@ -390,14 +391,23 @@ func downloadTenantTree(ctx context.Context, exe *httpclnt.HTTPExecuter, dir str
 		if !MatchAny(o.Packages, p) {
 			continue
 		}
+		if !tenantPathID(p) {
+			t.errs = append(t.errs, fmt.Sprintf("%q: not a package ID cpictl can store as a folder, skipped", p))
+			continue
+		}
 		arts, err := ip.GetAllArtifacts(p)
 		if err != nil {
 			return nil, err
 		}
 		for _, a := range arts {
-			if MatchAny(o.Artifacts, a.Id) {
-				jobs = append(jobs, job{p, a})
+			if !MatchAny(o.Artifacts, a.Id) {
+				continue
 			}
+			if !tenantPathID(a.Id) {
+				t.errs = append(t.errs, fmt.Sprintf("%s/%q: not an artifact ID cpictl can store as a folder, skipped", p, a.Id))
+				continue
+			}
+			jobs = append(jobs, job{p, a})
 		}
 	}
 	rt := cpi.NewRuntime(exe)
@@ -427,10 +437,10 @@ func downloadTenantTree(ctx context.Context, exe *httpclnt.HTTPExecuter, dir str
 					return err
 				}
 				zip := filepath.Join(dir, ".zip", j.pkg, j.a.Id+".zip")
-				if err := os.MkdirAll(filepath.Dir(zip), 0o755); err != nil {
+				if err := atomicfile.MkdirAll(filepath.Dir(zip), 0o755); err != nil {
 					return err
 				}
-				if err := os.WriteFile(zip, data, 0o644); err != nil {
+				if err := atomicfile.WriteFile(zip, data, 0o644); err != nil {
 					return err
 				}
 				target := filepath.Join(dir, j.pkg, j.a.Id)
@@ -455,6 +465,13 @@ func downloadTenantTree(ctx context.Context, exe *httpclnt.HTTPExecuter, dir str
 	_ = os.RemoveAll(filepath.Join(dir, ".zip"))
 	sort.Strings(t.errs)
 	return t, nil
+}
+
+// tenantPathID reports whether a tenant's package or artifact ID can be used
+// as a folder name under the compare tree: letters, digits, _ . - and not
+// starting with a dot (no "..", and no clash with the .zip scratch folder).
+func tenantPathID(id string) bool {
+	return scope.ValidID(id) && !strings.HasPrefix(id, ".")
 }
 
 // GitTree extracts ref (and only subPath, if given) of the Git repository
@@ -489,7 +506,7 @@ func GitTree(ctx context.Context, repo, ref, subPath, dest string) error {
 			break
 		}
 		name := path.Clean(h.Name)
-		if strings.HasPrefix(name, "../") || path.IsAbs(name) {
+		if name == ".." || strings.HasPrefix(name, "../") || path.IsAbs(name) {
 			extractErr = fmt.Errorf("unsafe path %q in the archive", h.Name)
 			break
 		}
@@ -506,13 +523,12 @@ func GitTree(ctx context.Context, repo, ref, subPath, dest string) error {
 		target := filepath.Join(dest, filepath.FromSlash(name))
 		switch h.Typeflag {
 		case tar.TypeDir:
-			extractErr = os.MkdirAll(target, 0o755)
+			extractErr = atomicfile.MkdirAll(target, 0o755)
 		case tar.TypeReg:
-			if extractErr = os.MkdirAll(filepath.Dir(target), 0o755); extractErr == nil {
-				var f *os.File
-				if f, extractErr = os.Create(target); extractErr == nil {
-					_, extractErr = io.Copy(f, tr)
-					f.Close()
+			if extractErr = atomicfile.MkdirAll(filepath.Dir(target), 0o755); extractErr == nil {
+				var data []byte
+				if data, extractErr = io.ReadAll(tr); extractErr == nil {
+					extractErr = atomicfile.WriteFile(target, data, 0o644)
 				}
 			}
 		}

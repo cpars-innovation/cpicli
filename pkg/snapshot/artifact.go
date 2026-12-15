@@ -439,7 +439,7 @@ func numericVersion(v string) bool {
 func (r *run) downloadNormalized(workDir string, artifact *cpi.ArtifactDetails) (string, error) {
 	dt := cpi.NewDesigntimeArtifact(artifact.ArtifactType, r.exe)
 	zip := filepath.Join(workDir, "download", artifact.Id+".zip")
-	if err := os.MkdirAll(filepath.Dir(zip), 0o755); err != nil {
+	if err := atomicfile.MkdirAll(filepath.Dir(zip), 0o755); err != nil {
 		return "", err
 	}
 	if err := dt.Download(zip, artifact.Id); err != nil {

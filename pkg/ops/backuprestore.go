@@ -179,7 +179,7 @@ func RestoreBackup(ctx context.Context, exe *httpclnt.HTTPExecuter, archive stri
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	defer atomicfile.RemoveTemp(dir)
 	if err := extractBackup(archive, dir); err != nil {
 		return nil, err
 	}
@@ -238,7 +238,7 @@ func extractBackup(archive, dir string) error {
 			return fmt.Errorf("%s: entry %q leaves the archive", archive, name)
 		}
 		target := filepath.Join(dir, filepath.FromSlash(clean))
-		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		if err := atomicfile.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
 		f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
@@ -358,7 +358,7 @@ func (r *restorer) artifact(pkg string, a BackupArtifact) {
 		r.step(RestoreArtifacts, a.ID, RestoreFailed, "", err)
 		return
 	}
-	defer os.RemoveAll(dir)
+	defer atomicfile.RemoveTemp(dir)
 	if err := unzipTo(r.file(a.File), dir); err != nil {
 		r.step(RestoreArtifacts, a.ID, RestoreFailed, "", err)
 		return
@@ -409,12 +409,12 @@ func unzipTo(file, dir string) error {
 		}
 		target := filepath.Join(dir, filepath.FromSlash(clean))
 		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0o700); err != nil {
+			if err := atomicfile.MkdirAll(target, 0o700); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		if err := atomicfile.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
 		rc, err := f.Open()
@@ -958,7 +958,7 @@ func WriteRestorePlan(res *RestoreResult, file string) error {
 		data = RestorePlanMarkdown(res)
 	}
 	if dir := filepath.Dir(file); dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := atomicfile.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
 	}

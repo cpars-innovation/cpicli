@@ -164,3 +164,61 @@ func TestDotDotAfterLink(t *testing.T) {
 	assert.FileExists(t, filepath.Join(base, "etc", "x"), "written where the system resolves it")
 	assert.NoFileExists(t, filepath.Join(root, "x"))
 }
+
+// A removed scratch folder is no longer allowed: a folder made later at the
+// same path is not cpictl's.
+func TestRemoveTemp(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "root")
+	require.NoError(t, os.Mkdir(root, 0o755))
+	require.NoError(t, Confine(root))
+	t.Cleanup(func() { _ = Confine("") })
+	scratch, err := MkdirTemp(base, "cpictl-*")
+	require.NoError(t, err)
+	require.NoError(t, WriteFile(filepath.Join(scratch, "a"), []byte("x"), 0o644))
+	require.NoError(t, RemoveTemp(scratch))
+	assert.NoDirExists(t, scratch)
+	require.NoError(t, os.Mkdir(scratch, 0o755))
+	assert.ErrorIs(t, WriteFile(filepath.Join(scratch, "a"), []byte("x"), 0o644), ErrOutside)
+}
+
+// A path that names a folder is not a file: "a/b/" would otherwise write
+// a/b/b.
+func TestNotAFileName(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "b"), 0o755))
+	for _, p := range []string{dir + string(filepath.Separator) + "b" + string(filepath.Separator), dir + "/b/", filepath.Join(dir, "b") + "/.", dir + "/b/..", ""} {
+		assert.Error(t, WriteFile(p, []byte("x"), 0o644), "%q", p)
+	}
+	assert.NoFileExists(t, filepath.Join(dir, "b", "b"))
+}
+
+// Under Confine, MkdirAll refuses a folder outside before creating any of it.
+func TestMkdirAllConfined(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "root")
+	require.NoError(t, os.Mkdir(root, 0o755))
+	require.NoError(t, Confine(root))
+	t.Cleanup(func() { _ = Confine("") })
+
+	assert.ErrorIs(t, MkdirAll(filepath.Join(root, "..", "esc", "deep"), 0o755), ErrOutside)
+	assert.ErrorIs(t, MkdirAll(root+"/new/../../esc2/x", 0o755), ErrOutside, "climbing through a new folder")
+	assert.NoDirExists(t, filepath.Join(base, "esc"))
+	assert.NoDirExists(t, filepath.Join(root, "new"), "nothing created before the refusal")
+	require.NoError(t, MkdirAll(filepath.Join(root, "a", "b"), 0o755))
+	require.NoError(t, MkdirAll(root+"/n/../c/d", 0o755), "a .. that stays inside")
+	assert.DirExists(t, filepath.Join(root, "c", "d"))
+
+	if runtime.GOOS != "windows" {
+		require.NoError(t, os.Symlink(base, filepath.Join(root, "up")))
+		assert.ErrorIs(t, MkdirAll(filepath.Join(root, "up", "esc3"), 0o755), ErrOutside, "through a linked folder")
+		require.NoError(t, os.Symlink(filepath.Join(root, "a", "b"), filepath.Join(root, "deep")))
+		assert.ErrorIs(t, MkdirAll(root+"/deep/../../../esc4", 0o755), ErrOutside, "a .. after a link leaves its target")
+		require.NoError(t, MkdirAll(root+"/deep/../x", 0o755), "root/a/x")
+		assert.DirExists(t, filepath.Join(root, "a", "x"))
+		assert.NoDirExists(t, filepath.Join(base, "esc3"))
+		assert.NoDirExists(t, filepath.Join(base, "esc4"))
+	}
+	require.NoError(t, Confine(""))
+	require.NoError(t, MkdirAll(filepath.Join(base, "free"), 0o755), "not confined")
+}

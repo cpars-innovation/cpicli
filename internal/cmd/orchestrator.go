@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -275,7 +274,7 @@ func runOrchestrator(cmd *cobra.Command, mode OperationMode, packagesDir, deploy
 		workDir = tempDir
 
 		if !keepTemp {
-			defer os.RemoveAll(tempDir)
+			defer atomicfile.RemoveTemp(tempDir)
 		} else {
 			log.Info().Msgf("Temporary directory: %s", tempDir)
 		}

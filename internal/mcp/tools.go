@@ -1396,7 +1396,7 @@ func toolList(cfg Config, readOnly map[string]any, tenant ops.Tenant, endpoints 
 					if err != nil {
 						return nil, err
 					}
-					if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+					if err := atomicfile.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 						return nil, err
 					}
 					if err := atomicfile.WriteFile(target, data, 0o644); err != nil {
@@ -1675,7 +1675,7 @@ func toolList(cfg Config, readOnly map[string]any, tenant ops.Tenant, endpoints 
 				if err != nil {
 					return nil, err
 				}
-				defer os.RemoveAll(work)
+				defer atomicfile.RemoveTemp(work)
 				sides := make([]ops.CompareSide, 2)
 				for i, spec := range []string{a.A, a.B} {
 					switch {
@@ -1750,7 +1750,7 @@ func toolList(cfg Config, readOnly map[string]any, tenant ops.Tenant, endpoints 
 						if err != nil {
 							return nil, err
 						}
-						defer os.RemoveAll(work)
+						defer atomicfile.RemoveTemp(work)
 						if err := ops.GitTree(ctx, root, ref, sub, work); err != nil {
 							return nil, err
 						}

@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -56,7 +55,7 @@ it, who changed the artifact last.`,
 			if err != nil {
 				return err
 			}
-			defer os.RemoveAll(work)
+			defer atomicfile.RemoveTemp(work)
 			sides := make([]ops.CompareSide, 2)
 			for i, spec := range args {
 				if sides[i], err = compareSide(cmd, spec, filepath.Join(work, fmt.Sprintf("git%d", i))); err != nil {

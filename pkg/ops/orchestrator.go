@@ -499,7 +499,7 @@ func (orc *Orchestrator) Close() error {
 	if orc.tempDir == "" {
 		return nil
 	}
-	return os.RemoveAll(orc.tempDir)
+	return atomicfile.RemoveTemp(orc.tempDir)
 }
 
 // Plan returns what would be done (Plan option), in the order of the
@@ -675,7 +675,7 @@ func (orc *Orchestrator) updatePackage(pkg *models.Package, finalPackageID, fina
 		return fmt.Errorf("failed to marshal package JSON: %w", err)
 	}
 	packageJSONPath := filepath.Join(orc.workDir, "modified", fmt.Sprintf("package_%s.json", pkg.ID))
-	if err := os.MkdirAll(filepath.Dir(packageJSONPath), 0755); err != nil {
+	if err := atomicfile.MkdirAll(filepath.Dir(packageJSONPath), 0755); err != nil {
 		return fmt.Errorf("failed to create package JSON directory: %w", err)
 	}
 	if err := os.WriteFile(packageJSONPath, jsonData, 0644); err != nil {
@@ -788,7 +788,7 @@ func (orc *Orchestrator) uploadOneArtifact(pkg *models.Package, artifact *models
 			}
 		} else if data, err := os.ReadFile(paramsPath); err == nil {
 			// No overrides, copy to modified location
-			os.MkdirAll(filepath.Dir(modifiedParamsPath), 0755)
+			atomicfile.MkdirAll(filepath.Dir(modifiedParamsPath), 0755)
 			os.WriteFile(modifiedParamsPath, data, 0644)
 		}
 	}
