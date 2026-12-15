@@ -13,6 +13,7 @@ import (
 
 	"github.com/cpars-innovation/cpicli/internal/file"
 	"github.com/cpars-innovation/cpicli/internal/output"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"github.com/cpars-innovation/cpicli/pkg/cpi"
 	"github.com/cpars-innovation/cpicli/pkg/httpclnt"
 	"github.com/cpars-innovation/cpicli/pkg/manifest"
@@ -329,7 +330,7 @@ func DownloadArtifactToDir(exe *httpclnt.HTTPExecuter, artifactType, id, version
 			return nil, err
 		}
 	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := atomicfile.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
 	if err := file.UnzipSource(tmp.Name(), dir); err != nil {

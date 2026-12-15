@@ -107,6 +107,13 @@ func checkDescriptions(data []byte) error {
 					found = output.Usagef("line %d: a key cannot be a YAML alias", k.Line)
 					return
 				}
+				// a key is plain text (or the merge key "<<"): a tagged or
+				// typed key (!!binary ZGVzY3JpcHRpb24=) decodes to a field
+				// name this check would not see
+				if k.Kind != yaml.ScalarNode || !plainKey(k) {
+					found = output.Usagef("line %d: a key is plain text, without a YAML tag", k.Line)
+					return
+				}
 				if k.Value == "description" {
 					switch {
 					case v.Kind == yaml.AliasNode || v.Anchor != "":
@@ -133,6 +140,18 @@ func checkDescriptions(data []byte) error {
 	}
 	walk(&root)
 	return found
+}
+
+// plainKey reports whether a mapping key is the text it reads: a string
+// with no explicit tag other than !!str, or the merge key.
+func plainKey(k *yaml.Node) bool {
+	switch k.ShortTag() {
+	case "!!str":
+		return k.Tag == "" || k.Tag == "!!str" || k.Tag == "tag:yaml.org,2002:str"
+	case "!!merge":
+		return k.Value == "<<" && k.Style&yaml.TaggedStyle == 0
+	}
+	return false
 }
 
 var (

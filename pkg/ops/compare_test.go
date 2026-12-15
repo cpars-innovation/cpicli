@@ -196,3 +196,12 @@ func TestCompareTenantHostileIDs(t *testing.T) {
 		assert.Equal(t, "tree", e.Name(), "nothing written beside the tree")
 	}
 }
+
+func TestTenantPathID(t *testing.T) {
+	for _, id := range []string{"Flow_1", "a.b", "Console", "COM10", "nul_flow", "LPTX"} {
+		assert.True(t, tenantPathID(id), id)
+	}
+	for _, id := range []string{"", "..", ".", ".zip", "a.", "CON", "con", "NUL.txt", "com1", "LPT9.x", "a/b", `a\b`, "Flöw"} {
+		assert.False(t, tenantPathID(id), id)
+	}
+}

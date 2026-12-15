@@ -469,9 +469,22 @@ func downloadTenantTree(ctx context.Context, exe *httpclnt.HTTPExecuter, dir str
 
 // tenantPathID reports whether a tenant's package or artifact ID can be used
 // as a folder name under the compare tree: letters, digits, _ . - and not
-// starting with a dot (no "..", and no clash with the .zip scratch folder).
+// starting with a dot (no "..", and no clash with the .zip scratch folder),
+// not ending with one and not a name Windows reserves (CON, NUL.txt, COM1):
+// on Windows those fail or name another file.
 func tenantPathID(id string) bool {
-	return scope.ValidID(id) && !strings.HasPrefix(id, ".")
+	if !scope.ValidID(id) || strings.HasPrefix(id, ".") || strings.HasSuffix(id, ".") {
+		return false
+	}
+	stem, _, _ := strings.Cut(strings.ToUpper(id), ".")
+	switch stem {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+		return false
+	}
+	if len(stem) == 4 && (strings.HasPrefix(stem, "COM") || strings.HasPrefix(stem, "LPT")) && stem[3] >= '0' && stem[3] <= '9' {
+		return false
+	}
+	return true
 }
 
 // GitTree extracts ref (and only subPath, if given) of the Git repository

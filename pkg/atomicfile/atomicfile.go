@@ -128,13 +128,15 @@ func resolveNew(path string) (string, error) {
 	return filepath.Join(resolved, rest), nil
 }
 
-// resolveDir is dir absolute, with its links resolved.
+// resolveDir is dir absolute, with its links resolved as the system
+// resolves them: links first, then absolute (filepath.Abs first would clean
+// "link/.." away before the link is followed).
 func resolveDir(dir string) (string, error) {
-	abs, err := filepath.Abs(dir)
+	resolved, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", err
 	}
-	return filepath.EvalSymlinks(abs)
+	return filepath.Abs(resolved)
 }
 
 // within reports whether p is root or below it.

@@ -176,9 +176,34 @@ sshKeys:
 		_, err := LoadCredentialsFile(file)
 		assert.ErrorContains(t, err, "a key cannot be a YAML alias", doc)
 	}
+	// a tagged key decodes to a field name the check would not see
+	for _, doc := range []string{
+		"userCredentials:\n  - {name: A, user: u, password: {env: X}, !!binary ZGVzY3JpcHRpb24= : }\n",
+		"userCredentials:\n  - {name: A, user: u, password: {env: X}, !!binary ZGVzY3JpcHRpb24= : x}\n",
+		"userCredentials:\n  - {name: A, user: u, password: {env: X}, !custom description : }\n",
+		"userCredentials:\n  - {name: A, user: u, password: {env: X}, ? [description] : x}\n",
+	} {
+		require.NoError(t, os.WriteFile(file, []byte(doc), 0o600))
+		_, err := LoadCredentialsFile(file)
+		require.Error(t, err, doc)
+		assert.Equal(t, exitcode.Usage, output.ExitCode(err), doc)
+	}
+	// a key tagged as text is still the text it reads, and a merge key works
+	for _, doc := range []string{
+		"userCredentials:\n  - {name: A, user: u, password: {env: X}, !!str description : }\n",
+		"x: &b {description: }\nuserCredentials:\n  - {<<: *b, name: A, user: u, password: {env: X}}\n",
+	} {
+		require.NoError(t, os.WriteFile(file, []byte(doc), 0o600))
+		_, err := LoadCredentialsFile(file)
+		assert.Error(t, err, doc)
+	}
+	require.NoError(t, os.WriteFile(file, []byte("userCredentials:\n  - {name: A, user: u, password: {env: X}, !!str description : ok}\n"), 0o600))
+	tagged, err := LoadCredentialsFile(file)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", tagged.UserCredentials[0].Description.Value)
 
 	// set directly (not from a file): still only CPI_DESC_*
-	_, err := (&Text{Env: "CPI_SECRET_USER_ERP"}).Resolve("x")
+	_, err = (&Text{Env: "CPI_SECRET_USER_ERP"}).Resolve("x")
 	assert.Error(t, err)
 
 	// and a CPI_DESC_* variable of its own is fine

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cpars-innovation/cpicli/internal/output"
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"github.com/cpars-innovation/cpicli/pkg/ops"
 	"github.com/cpars-innovation/cpicli/pkg/testrun"
 )
@@ -270,7 +271,7 @@ func scriptDefining(dir, function string) (string, error) {
 // runPlan writes the plan, runs the Gradle task and reads the outcomes.
 func runPlan(ctx context.Context, plan []planCase, o CaseOptions) (map[string]testrun.ScriptOutcome, error) {
 	dir := filepath.Join(o.Project, "build", "cpictl")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := atomicfile.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
 	planFile, resultsFile := filepath.Join(dir, "script-cases.json"), filepath.Join(dir, "script-results.json")
@@ -278,7 +279,7 @@ func runPlan(ctx context.Context, plan []planCase, o CaseOptions) (map[string]te
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(planFile, data, 0o600); err != nil {
+	if err := atomicfile.WriteFile(planFile, data, 0o600); err != nil {
 		return nil, err
 	}
 	_ = os.Remove(resultsFile)

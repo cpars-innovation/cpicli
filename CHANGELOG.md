@@ -5,13 +5,17 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
-- `cpictl compare` (and MCP `compare`) skips a tenant package or artifact whose ID is not a plain ID (letters, digits,
-  `_` `.` `-`, not starting with a dot) and reports it in `errors`: such an ID could have placed the download outside
-  the comparison's scratch folder. A `..` entry in a git archive is refused.
-- `cpictl mcp`: folders are created only inside `--root` (or cpictl's own scratch folders); a path that would leave it
-  is refused before any folder is made. A scratch folder stops being writable once it is removed. A path that names a
-  folder (`a/b/`, `.` or `..`) is an error instead of a file written inside it.
-- Credentials files: a key given as a YAML alias (`*k :`) is refused; it could hide that it sets a description.
+- `cpictl compare` (and MCP `compare`) skips a tenant package or artifact whose ID is not a plain ID (letters,
+  digits, `_` `.` `-`, not starting or ending with a dot, not a name Windows reserves such as `CON` or `NUL.txt`)
+  and reports it in `errors`: such an ID could have placed the download outside the comparison's scratch folder. A
+  `..` entry in a git archive is refused.
+- `cpictl mcp`: folders are created only inside `--root` (or cpictl's own scratch folders); a path that would leave
+  it is refused before any folder is made. A `..` after a linked folder is resolved from the link's target, as the
+  system resolves it. The script-case plan file (`build/cpictl`) and content downloads are confined too. A scratch
+  folder stops being writable once it is removed. A path that names a folder (`a/b/`, `.` or `..`) is an error
+  instead of a file written inside it.
+- Credentials files: a key given as a YAML alias (`*k :`) or with a YAML tag (`!!binary …`) is refused; it could hide
+  that it sets a description.
 - `pkg/atomicfile` (the MCP write confinement) is on the list of paths whose changes need the independent security
   verification before a release (SECURITY.md).
 
