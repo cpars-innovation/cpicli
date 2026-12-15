@@ -198,10 +198,19 @@ func TestCompareTenantHostileIDs(t *testing.T) {
 }
 
 func TestTenantPathID(t *testing.T) {
-	for _, id := range []string{"Flow_1", "a.b", "Console", "COM10", "nul_flow", "LPTX"} {
-		assert.True(t, tenantPathID(id), id)
-	}
-	for _, id := range []string{"", "..", ".", ".zip", "a.", "CON", "con", "NUL.txt", "com1", "LPT9.x", "a/b", `a\b`, "Flöw"} {
+	for _, id := range []string{"", "..", ".", ".zip", "a/b", `a\b`, "Flöw"} {
 		assert.False(t, tenantPathID(id), id)
+	}
+	windows := []string{"a.", "CON", "con", "NUL.txt", "com1", "LPT9.x", "CON.Orders", "nul.flow", "Aux.v2"}
+	for _, win := range []bool{false, true} {
+		old := windowsNames
+		windowsNames = win
+		for _, id := range []string{"Flow_1", "a.b", "Console", "COM10", "nul_flow", "LPTX", "AUXILIARY"} {
+			assert.True(t, tenantPathID(id), "%s (windows %v)", id, win)
+		}
+		for _, id := range windows {
+			assert.Equal(t, !win, tenantPathID(id), "%s: only Windows reserves it (windows %v)", id, win)
+		}
+		windowsNames = old
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -467,13 +468,22 @@ func downloadTenantTree(ctx context.Context, exe *httpclnt.HTTPExecuter, dir str
 	return t, nil
 }
 
+// windowsNames applies the Windows file name rules in tenantPathID.
+var windowsNames = runtime.GOOS == "windows"
+
 // tenantPathID reports whether a tenant's package or artifact ID can be used
 // as a folder name under the compare tree: letters, digits, _ . - and not
 // starting with a dot (no "..", and no clash with the .zip scratch folder),
-// not ending with one and not a name Windows reserves (CON, NUL.txt, COM1):
-// on Windows those fail or name another file.
+// and on Windows not ending with one and not a name Windows reserves (CON,
+// NUL.txt, COM1): there those fail or name another file.
 func tenantPathID(id string) bool {
-	if !scope.ValidID(id) || strings.HasPrefix(id, ".") || strings.HasSuffix(id, ".") {
+	if !scope.ValidID(id) || strings.HasPrefix(id, ".") {
+		return false
+	}
+	if !windowsNames {
+		return true
+	}
+	if strings.HasSuffix(id, ".") {
 		return false
 	}
 	stem, _, _ := strings.Cut(strings.ToUpper(id), ".")

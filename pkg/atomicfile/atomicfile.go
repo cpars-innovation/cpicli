@@ -110,6 +110,10 @@ func resolveNew(path string) (string, error) {
 		}
 		vol := filepath.VolumeName(cur)
 		trimmed := strings.TrimRight(cur[len(vol):], separators)
+		if li, err := os.Lstat(vol + trimmed); err == nil && li.Mode()&fs.ModeSymlink != 0 {
+			// "dl/" of a link to nothing: not a missing folder to create
+			return "", &fs.PathError{Op: "mkdir", Path: path, Err: errors.New("a link to nothing")}
+		}
 		i := strings.LastIndexAny(trimmed, separators)
 		rest = filepath.Join(trimmed[i+1:], rest)
 		if i < 0 {

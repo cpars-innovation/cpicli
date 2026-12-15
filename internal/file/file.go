@@ -4,60 +4,31 @@ import (
 	"archive/zip"
 	"encoding/base64"
 	"fmt"
-	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"github.com/go-errors/errors"
 )
 
 func CopyFile(src, dst string) (err error) {
-	// Reference - https://gist.github.com/r0l1/92462b38df26839a3ca324697c8cba04
-	in, err := os.Open(src)
+	// through atomicfile: the target is replaced in one step, and under
+	// cpictl mcp's confinement neither the folder nor the file (or a link
+	// at it) may lead outside the root
+	data, err := os.ReadFile(src)
 	if err != nil {
 		return errors.Wrap(err, 0)
 	}
-	defer in.Close()
-
-	// Create directory for target file if it doesn't exist yet
-	err = os.MkdirAll(filepath.Dir(dst), os.ModePerm)
-	if err != nil {
+	if err := atomicfile.MkdirAll(filepath.Dir(dst), os.ModePerm); err != nil {
 		return errors.Wrap(err, 0)
 	}
-
-	out, err := os.Create(dst)
-	if err != nil {
+	if err := atomicfile.WriteFile(dst, data, 0o666); err != nil {
 		return errors.Wrap(err, 0)
 	}
-	defer func() {
-		if e := out.Close(); e != nil {
-			err = errors.Wrap(e, 0)
-		}
-	}()
-
-	_, err = io.Copy(out, in)
-	if err != nil {
-		return errors.Wrap(err, 0)
-	}
-
-	err = out.Sync()
-	if err != nil {
-		return errors.Wrap(err, 0)
-	}
-
-	si, err := os.Stat(src)
-	if err != nil {
-		return errors.Wrap(err, 0)
-	}
-	err = os.Chmod(dst, si.Mode())
-	if err != nil {
-		return errors.Wrap(err, 0)
-	}
-
-	return
+	return nil
 }
 
 func copyDir(src string, dst string) (err error) {
