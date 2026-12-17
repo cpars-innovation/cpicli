@@ -1686,19 +1686,41 @@ func (g *Guard) processDirectFlow(ctx context.Context, addr string) string {
 		ids = append(ids, id)
 	}
 	g.mu.Unlock()
-	m := map[string]string{}
+	// the build reads one archive per allowed artifact: in parallel, and
+	// detached from the caller, whose client may give up first; a cancelled
+	// request would otherwise drop every flow not read yet from a map that
+	// is then trusted (as packageOf's map)
+	bctx, cancel := context.WithTimeout(context.WithoutCancel(ictx), mapBuildTimeout)
+	defer cancel()
+	var (
+		mu    sync.Mutex
+		m     = map[string]string{}
+		wg    sync.WaitGroup
+		slots = make(chan struct{}, mapParallel)
+	)
 	for _, id := range ids {
-		addrs, err := g.ProcessDirectAddresses(ictx, id)
-		if err != nil {
-			continue
-		}
-		for _, a := range addrs {
-			m[a] = id
-		}
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			addrs, err := g.ProcessDirectAddresses(bctx, id)
+			if err != nil {
+				return // not a flow, or an ambiguous archive: no address
+			}
+			mu.Lock()
+			for _, a := range addrs {
+				m[a] = id
+			}
+			mu.Unlock()
+		}()
 	}
-	g.mu.Lock()
-	g.pdFlows, g.pdBuiltAt = m, time.Now()
-	g.mu.Unlock()
+	wg.Wait()
+	// ponytail: concurrent harness calls may build at once; single-flight as in packageOf if that costs
+	if bctx.Err() == nil { // a build cut short by the timeout is incomplete: not kept
+		g.mu.Lock()
+		g.pdFlows, g.pdBuiltAt = m, time.Now()
+		g.mu.Unlock()
+	}
 	return m[addr]
 }
 

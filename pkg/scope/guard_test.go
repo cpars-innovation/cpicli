@@ -1322,6 +1322,55 @@ func TestGuardHarnessMapFollowsTheContent(t *testing.T) {
 	assert.NoError(t, call("/sd/new"))
 }
 
+// The harness address map reads one archive per allowed artifact. A client
+// that gives up during the build must not cut it short: every flow not read
+// yet would be missing from a map that is then trusted. The reads run in
+// parallel, so the build ends before such a client gives up.
+func TestGuardHarnessMapSurvivesACancelledCaller(t *testing.T) {
+	g := testGuard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`)
+	var ids []string
+	for i := range 20 {
+		ids = append(ids, fmt.Sprintf("SD_%02d", i))
+	}
+	fetch := g.Fetch
+	g.Fetch = func(ctx context.Context, path string) ([]byte, error) {
+		if strings.HasPrefix(path, "/api/v1/IntegrationPackages('SD_Orders')/IntegrationDesigntimeArtifacts") {
+			rows := []map[string]string{}
+			for _, id := range ids {
+				rows = append(rows, map[string]string{"Id": id})
+			}
+			return json.Marshal(map[string]any{"d": map[string]any{"results": rows}})
+		}
+		return fetch(ctx, path)
+	}
+	ctx, giveUp := context.WithCancel(context.Background())
+	var inFlight, most atomic.Int32
+	g.ProcessDirectAddresses = func(c context.Context, id string) ([]string, error) {
+		n := inFlight.Add(1)
+		defer inFlight.Add(-1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		giveUp() // the client times out while the archives are read
+		time.Sleep(10 * time.Millisecond)
+		if c.Err() != nil {
+			return nil, c.Err()
+		}
+		return []string{"/sd/" + id}, nil
+	}
+	runs(g, map[string]string{"SD_19": `{"d":{"Id":"SD_19","Status":"STARTED","Version":"1.0.1","DeployedOn":"/Date(1700000100000)/"}}`}, nil)
+	endpoints(g, `{"d":{"results":[{"Name":"CPICTL_Test_Harness","EntryPoints":{"results":[{"Url":"https://rt/http/cpictl/test"}]}}]}}`)
+	call := func(c context.Context) error {
+		return g.Before(&httpclnt.GuardRequest{Ctx: c, Method: "POST", Base: "https://rt:443", Path: "/http/cpictl/test",
+			Header: map[string]string{"CpictlTargetAddress": "/sd/SD_19"}})
+	}
+	_ = call(ctx)
+	assert.Greater(t, most.Load(), int32(1), "the archives are read in parallel")
+	g.mu.Lock()
+	assert.Equal(t, "SD_19", g.pdFlows["/sd/SD_19"], "the map holds the flows read after the caller gave up")
+	g.mu.Unlock()
+	assert.NoError(t, call(context.Background()))
+}
+
 // A list invalidated during every read is refused after a few reads, not
 // read for ever (cpicli#65).
 func TestEndpointCacheInvalidatedOnEveryRead(t *testing.T) {

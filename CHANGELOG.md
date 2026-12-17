@@ -3,6 +3,14 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- Test harness through an access scope (the cpictl gateway): the map of ProcessDirect addresses is read in parallel
+  (8 archives at once, as the artifact map) and detached from the request. A client that gave up during the build
+  (cpictl's 30 s timeout; a scope with 36 flows took longer read one by one) cut it short, and the flows not read
+  yet were missing from a map that was then kept: every harness call was refused ("... is not one"). A build cut
+  short by its own timeout is no longer kept.
+
 ## 0.51.0
 
 Verified by the cpictl gateway's independent verifier before the tag.
