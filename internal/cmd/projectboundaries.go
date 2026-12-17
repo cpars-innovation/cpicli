@@ -192,7 +192,7 @@ func isScalar(v any) bool {
 // working directory, which is inside the repository (the project file is
 // found from there).
 func withinRepository(repo, p string) error {
-	if filepath.IsAbs(p) || filepath.VolumeName(p) != "" || strings.HasPrefix(p, `\`) || strings.HasPrefix(p, "~") ||
+	if filepath.IsAbs(p) || filepath.VolumeName(p) != "" || strings.HasPrefix(p, `\`) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, "~") ||
 		slices.Contains(strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' }), "..") {
 		return fmt.Errorf("a repository file may only name a path inside the repository (relative, without ..)")
 	}
@@ -258,12 +258,19 @@ func checkStateDir(dir string) error {
 		return nil
 	}
 	outside := func(p string) bool {
-		real, err := filepath.EvalSymlinks(p)
+		// absolute first: a relative link (.cpi -> st) resolves to a
+		// relative path, and Abs would join it to the raw working folder,
+		// which on Windows may be spelled with short names (RUNNER~1)
+		// while cwd is resolved to the long ones
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return false
+		}
+		real, err := filepath.EvalSymlinks(abs)
 		if err != nil {
 			return false // a broken link: writing through it fails or creates the target, checked below
 		}
-		real, err = filepath.Abs(real)
-		return err == nil && !isWithin(cwd, real)
+		return !isWithin(cwd, real)
 	}
 	refuse := func(p string) error {
 		return fmt.Errorf("%s is a symbolic link that leads outside the working directory: cpictl writes its state there. Replace it with a folder or file of its own", p)

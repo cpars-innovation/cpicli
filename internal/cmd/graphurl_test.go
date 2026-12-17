@@ -42,6 +42,7 @@ func TestGraphFromGatewayURL(t *testing.T) {
 	cache := t.TempDir()
 	env := func() {
 		t.Setenv("XDG_CACHE_HOME", cache)
+		t.Setenv("LOCALAPPDATA", cache) // the user cache dir on Windows
 		t.Setenv("CPICTL_GATEWAY_TOKEN", "gw-token")
 	}
 	url := gw.URL + "/catalog/graph.json"

@@ -3,6 +3,13 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- Windows: a repository `cpictl.yaml` path starting with `/` (`/etc`) is refused as a path outside the repository
+  with the right message; a `.cpi` link to a folder inside the working folder is no longer taken for one leading
+  outside when the folder is spelled with short names (`RUNNER~1`); the MCP write confinement removes `..` by the
+  text of the path, as Windows does (`new\..` needs no folder `new`). The Windows CI job is green again.
+
 ## 0.51.0
 
 Verified by the cpictl gateway's independent verifier before the tag.
