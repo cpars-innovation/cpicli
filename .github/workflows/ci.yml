@@ -64,8 +64,5 @@ jobs:
           go-version: '1.27'
           check-latest: true
 
-      - name: debug
-        run: go test ./internal/graphfetch -run TestZZWindowsDebug -v -count=1
-
       - name: test
         run: go test ./...
