@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -141,7 +142,9 @@ func TestFetchServesAndCaches(t *testing.T) {
 	assert.Equal(t, int32(3), g.gets.Load())
 	info, err := os.Stat(f.CacheDir)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+	if runtime.GOOS != "windows" { // no Unix modes there
+		assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+	}
 
 	// within MaxAge: no request
 	now = now.Add(time.Minute)
