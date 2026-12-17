@@ -99,10 +99,11 @@ func MkdirAll(path string, perm fs.FileMode) error {
 var separators = string(filepath.Separator) + "/"
 
 // resolveNew is where path resolves once its missing folders are created:
-// the longest leading part of it that exists, taken as given (not cleaned:
-// "link/.." leaves the link's target), with its links resolved, then the
-// rest, which has no links yet.
+// the longest leading part of it that exists, taken as the system takes it
+// (systemPath: on Unix not cleaned, "link/.." leaves the link's target),
+// with its links resolved, then the rest, which has no links yet.
 func resolveNew(path string) (string, error) {
+	path = systemPath(path)
 	cur, rest := path, ""
 	for {
 		if _, err := os.Lstat(cur); err == nil {
@@ -130,6 +131,16 @@ func resolveNew(path string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(resolved, rest), nil
+}
+
+// systemPath is path as the system reads it before any link: Windows
+// removes ".." by the text of the path ("link\.." is the folder holding the
+// link, and "new\.." needs no folder new), Unix leaves it to the folders.
+func systemPath(path string) string {
+	if runtime.GOOS == "windows" {
+		return filepath.Clean(path)
+	}
+	return path
 }
 
 // resolveDir is dir absolute, with its links resolved as the system
@@ -162,8 +173,9 @@ var ErrOutside = errors.New("outside the folder writes are confined to")
 //     new file gets perm less the umask.
 //   - A file with more than one hard link, and on Windows a file another
 //     program holds open, is written in place, as os.WriteFile does.
-//   - The path is resolved as given (a ".." after a link leaves the
-//     link's target), and the file is written where it resolves.
+//   - The path is resolved as the system resolves it (on Unix a ".."
+//     after a link leaves the link's target; Windows removes ".." by the
+//     text of the path first), and the file is written where it resolves.
 //   - Under Confine, a file that resolves outside the folder is refused.
 //     The check and the rename are separate steps: a process that can
 //     change links inside the folder between them can still redirect the
@@ -251,6 +263,7 @@ func createTemp(target string, perm fs.FileMode) (*os.File, error) {
 // resolves them (the path as given, not cleaned first). A link to nothing
 // is an error; for a new file the folder must exist.
 func resolve(path string) (string, error) {
+	path = systemPath(path)
 	if li, err := os.Lstat(path); err == nil && li.Mode()&fs.ModeSymlink != 0 {
 		resolved, err := filepath.EvalSymlinks(path)
 		if err != nil {
