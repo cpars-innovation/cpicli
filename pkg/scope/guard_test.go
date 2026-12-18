@@ -1291,6 +1291,13 @@ func TestEndpointCacheInvalidateDuringRead(t *testing.T) {
 // changed (and was deployed) after the map was built is read again, so its
 // old address no longer reaches it (cpicli#65).
 func TestGuardHarnessMapFollowsTheContent(t *testing.T) {
+	harnessMapFollowsTheContent(t)
+	// the same with a clock that does not advance between the calls, as
+	// Windows' coarse clock: equal readings
+	synctest.Test(t, harnessMapFollowsTheContent)
+}
+
+func harnessMapFollowsTheContent(t *testing.T) {
 	g := testGuard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`)
 	addr := atomic.Value{}
 	addr.Store("/sd/in")
@@ -1454,6 +1461,33 @@ func TestGuardHarnessFlowCheckedAgainstItsOwnMap(t *testing.T) {
 		r := refused(t, <-x)
 		assert.Contains(t, r.Audit, "no longer listens")
 	})
+}
+
+// The cpicli#65 re-read uses only a map built after it began (third
+// verification of the harness map, F1): a concurrent build kept in between,
+// which read the flow before its change, must not answer it.
+func TestGuardHarnessRereadIgnoresOlderMaps(t *testing.T) {
+	g := harnessScope(t, func(_ context.Context, id string) ([]string, error) {
+		if id == "SD_A" {
+			return []string{"/sd/y"}, nil // SD_A has left /sd/x
+		}
+		return nil, nil
+	})
+	reread := time.Now()
+	g.mu.Lock() // a fresh map, kept by a build that started just before the re-read
+	g.pdFlows, g.pdBuiltAt = map[string]string{"/sd/x": "SD_A"}, reread.Add(-time.Millisecond)
+	g.mu.Unlock()
+	flow, _ := g.processDirectFlow(context.Background(), "/sd/x", time.Time{})
+	assert.Equal(t, "SD_A", flow, "the first lookup trusts the fresh map")
+	flow, built := g.processDirectFlow(context.Background(), "/sd/x", reread)
+	assert.Empty(t, flow, "the re-read builds anew")
+	assert.False(t, built.Before(reread))
+	// a map with the same clock reading (Windows' coarse clock) is not trusted
+	g.mu.Lock()
+	g.pdFlows, g.pdBuiltAt = map[string]string{"/sd/x": "SD_A"}, reread
+	g.mu.Unlock()
+	flow, _ = g.processDirectFlow(context.Background(), "/sd/x", reread)
+	assert.Empty(t, flow, "a map started at the same reading is built anew")
 }
 
 // A build cut short by its own timeout is incomplete and not kept; a reader
