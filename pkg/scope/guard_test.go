@@ -1421,6 +1421,41 @@ func TestGuardHarnessMapIsAsOldAsItsFirstRead(t *testing.T) {
 	})
 }
 
+// A flow named by a build that was not kept (its timeout, while a newer
+// build was kept) is checked against that build's own stamp, not the kept
+// map's (verification of cpicli#108, F1): changed after the build started,
+// it is read again and its old address no longer reaches it.
+func TestGuardHarnessFlowCheckedAgainstItsOwnMap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		t0 := time.Now()
+		changed := t0.Add(5 * time.Second)
+		var hung atomic.Bool
+		g := harnessScope(t, func(ctx context.Context, id string) ([]string, error) {
+			if id == "SD_B" {
+				if hung.CompareAndSwap(false, true) { // the first build hangs until its timeout
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
+				return nil, nil
+			}
+			if time.Now().Before(changed) {
+				return []string{"/sd/x"}, nil
+			}
+			return []string{"/sd/y"}, nil
+		})
+		ms := func(t time.Time) string { return fmt.Sprintf("/Date(%d)/", t.UnixMilli()) }
+		runs(g, map[string]string{"SD_A": `{"d":{"Id":"SD_A","Status":"STARTED","Version":"1.0.1","DeployedOn":"` + ms(changed.Add(time.Second)) + `"}}`},
+			map[string]string{"SD_A": `{"d":{"Version":"1.0.1","ModifiedAt":"` + ms(changed) + `"}}`})
+		endpoints(g, harnessEndpoints)
+		x := make(chan error, 1)
+		go func() { x <- harnessCall(g, "/sd/x") }()
+		time.Sleep(70 * time.Second)
+		_ = harnessCall(g, "/sd/other") // a newer build, kept
+		r := refused(t, <-x)
+		assert.Contains(t, r.Audit, "no longer listens")
+	})
+}
+
 // A build cut short by its own timeout is incomplete and not kept; a reader
 // that panics on an archive leaves that flow without an address and does not
 // end the process (verification of cpicli#107).
