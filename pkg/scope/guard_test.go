@@ -1107,6 +1107,27 @@ func TestGuardArtifactMapRebuildsInTheBackground(t *testing.T) {
 	}
 	close(release)
 	assert.NoError(t, <-done)
+
+	// a rebuild runs (caller A waits for it): caller B with the same map older
+	// than mapMaxStale waits too, it does not answer from that map
+	release = make(chan struct{})
+	age(mapMaxStale + time.Second)
+	go func() { done <- g.Before(deploy) }()
+	require.Eventually(t, func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return g.building != nil
+	}, 5*time.Second, time.Millisecond)
+	doneB := make(chan error, 1)
+	go func() { doneB <- g.Before(deploy) }()
+	select {
+	case <-doneB:
+		t.Fatal("answered from a map older than mapMaxStale while a rebuild runs")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	assert.NoError(t, <-done)
+	assert.NoError(t, <-doneB)
 }
 
 // The runtime decodes a path and drops path parameters before it routes: the

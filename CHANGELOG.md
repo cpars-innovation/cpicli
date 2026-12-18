@@ -6,7 +6,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
 ## Unreleased
 
 - Access scope: the artifact map (artifact to package of the allowed packages) is rebuilt in the background while
-  the last good map, at most 5 minutes old (as after a failed rebuild), answers. A scope of ~200 packages takes about a
+  the last good map, at most 5 minutes old (or Refresh, if longer; as after a failed rebuild), answers. A scope of ~200 packages takes about a
   minute to list; every 30 s a request waited for it, longer than cpictl's 30 s client timeout, so test harness
   calls through the gateway with a personal user were refused. Only a guard without a usable map waits.
 

@@ -350,8 +350,10 @@ func (g *Guard) packageOf(ctx context.Context, id string) string {
 // when it is done.
 func (g *Guard) rebuildArtifactMap(ctx context.Context, ch chan struct{}) {
 	m, err := func() (m map[string]string, err error) {
-		// a panic must not leave g.building set (every caller would wait)
-		// or end the process (the rebuild may run in its own goroutine)
+		// a panic while listing the packages must not leave g.building set
+		// (every caller would wait) or end the process (the rebuild may run
+		// in its own goroutine); a panic in a per-package listing still does,
+		// as before
 		defer func() {
 			if p := recover(); p != nil {
 				err = fmt.Errorf("listing the artifacts failed: %v", p)
@@ -375,8 +377,8 @@ func (g *Guard) rebuildArtifactMap(ctx context.Context, ch chan struct{}) {
 const (
 	// mapRetry is the pause after a failed rebuild of the artifact map.
 	mapRetry = 5 * time.Second
-	// mapMaxStale is how long the last good artifact map is used while
-	// rebuilds fail.
+	// mapMaxStale is how long the last good artifact map is used while a
+	// rebuild runs or after rebuilds failed.
 	mapMaxStale = 5 * time.Minute
 	// mapBuildTimeout limits one rebuild.
 	mapBuildTimeout = 2 * time.Minute
