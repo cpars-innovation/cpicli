@@ -18,6 +18,9 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - Second verification: the re-read check compares the flow's last change with the stamp of the map that named it,
   not of the map kept now (S2). A build not kept (its timeout, or a newer build kept first) returned an old address
   that skipped the check.
+- Third verification: the re-read after a flow changed uses only a map whose build started after the re-read
+  began (S3). A concurrent build that read the flow before its change, kept between the reset and the re-read,
+  could answer it with the address the flow had left.
 - Windows: a repository `cpictl.yaml` path starting with `/` (`/etc`) is refused as a path outside the repository
   with the right message; a `.cpi` link to a folder inside the working folder is no longer taken for one leading
   outside when the folder is spelled with short names (`RUNNER~1`); the MCP write confinement removes `..` by the

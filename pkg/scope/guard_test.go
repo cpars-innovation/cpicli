@@ -1456,6 +1456,27 @@ func TestGuardHarnessFlowCheckedAgainstItsOwnMap(t *testing.T) {
 	})
 }
 
+// The cpicli#65 re-read uses only a map built after it began (third
+// verification of the harness map, F1): a concurrent build kept in between,
+// which read the flow before its change, must not answer it.
+func TestGuardHarnessRereadIgnoresOlderMaps(t *testing.T) {
+	g := harnessScope(t, func(_ context.Context, id string) ([]string, error) {
+		if id == "SD_A" {
+			return []string{"/sd/y"}, nil // SD_A has left /sd/x
+		}
+		return nil, nil
+	})
+	reread := time.Now()
+	g.mu.Lock() // a fresh map, kept by a build that started just before the re-read
+	g.pdFlows, g.pdBuiltAt = map[string]string{"/sd/x": "SD_A"}, reread.Add(-time.Millisecond)
+	g.mu.Unlock()
+	flow, _ := g.processDirectFlow(context.Background(), "/sd/x", time.Time{})
+	assert.Equal(t, "SD_A", flow, "the first lookup trusts the fresh map")
+	flow, built := g.processDirectFlow(context.Background(), "/sd/x", reread)
+	assert.Empty(t, flow, "the re-read builds anew")
+	assert.False(t, built.Before(reread))
+}
+
 // A build cut short by its own timeout is incomplete and not kept; a reader
 // that panics on an archive leaves that flow without an address and does not
 // end the process (verification of cpicli#107).

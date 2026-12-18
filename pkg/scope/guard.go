@@ -1154,7 +1154,7 @@ func (g *Guard) classifyEndpoint(r *httpclnt.GuardRequest) (decision, error) {
 		if g.ProcessDirectAddresses == nil {
 			return decision{}, g.refuse(&Refusal{Reason: "the test harness (ProcessDirect tests) is off under this scope"})
 		}
-		to, built := g.processDirectFlow(r.Ctx, addr)
+		to, built := g.processDirectFlow(r.Ctx, addr, time.Time{})
 		if to == "" {
 			return decision{}, g.refuse(&Refusal{Reason: fmt.Sprintf("the test harness may only call ProcessDirect addresses of flows in the scope (%q is not one)", addr)})
 		}
@@ -1168,11 +1168,11 @@ func (g *Guard) classifyEndpoint(r *httpclnt.GuardRequest) (decision, error) {
 		// (cpicli#65). built is the stamp of the map that named the flow,
 		// not of the map kept now: a build that was not kept (timeout, a
 		// newer build kept first) has its own, older stamp
+		// The re-read takes only a map whose build started after it began: a
+		// concurrent build that read the flow before its change must not
+		// answer it.
 		if modified.After(built.Add(-pdClockSkew)) {
-			g.mu.Lock()
-			g.pdFlows = nil
-			g.mu.Unlock()
-			if again, _ := g.processDirectFlow(r.Ctx, addr); again != to {
+			if again, _ := g.processDirectFlow(r.Ctx, addr, time.Now()); again != to {
 				return decision{}, g.refuse(&Refusal{Reason: fmt.Sprintf("the test harness may only call ProcessDirect addresses of flows in the scope (%q is not one)", addr),
 					Audit: "flow " + to + " changed since the address map was built and no longer listens on it"})
 			}
@@ -1661,8 +1661,9 @@ func paramsDiffer(entry, url string) bool {
 
 // processDirectFlow returns the allowed flow whose ProcessDirect sender
 // listens on addr, or "", and the start of the build of the map it was found
-// in.
-func (g *Guard) processDirectFlow(ctx context.Context, addr string) (string, time.Time) {
+// in. A kept map whose build started before notBefore is not used: the
+// address map is built anew.
+func (g *Guard) processDirectFlow(ctx context.Context, addr string, notBefore time.Time) (string, time.Time) {
 	if addr == "" || g.ProcessDirectAddresses == nil {
 		return "", time.Time{}
 	}
@@ -1674,7 +1675,7 @@ func (g *Guard) processDirectFlow(ctx context.Context, addr string) (string, tim
 	// a known address is trusted for pdMaxAge (a rebuild downloads every
 	// allowed flow); then the map is rebuilt, so an address that moved to
 	// another team's flow is decided anew
-	if fresh || (flow != "" && age < max(pdMaxAge, g.Refresh)) {
+	if !built.Before(notBefore) && (fresh || (flow != "" && age < max(pdMaxAge, g.Refresh))) {
 		return flow, built
 	}
 	// (re)build from the allowed flows, with the guard's own lookups
