@@ -1291,6 +1291,13 @@ func TestEndpointCacheInvalidateDuringRead(t *testing.T) {
 // changed (and was deployed) after the map was built is read again, so its
 // old address no longer reaches it (cpicli#65).
 func TestGuardHarnessMapFollowsTheContent(t *testing.T) {
+	harnessMapFollowsTheContent(t)
+	// the same with a clock that does not advance between the calls, as
+	// Windows' coarse clock: equal readings
+	synctest.Test(t, harnessMapFollowsTheContent)
+}
+
+func harnessMapFollowsTheContent(t *testing.T) {
 	g := testGuard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`)
 	addr := atomic.Value{}
 	addr.Store("/sd/in")
