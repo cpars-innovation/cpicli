@@ -1671,7 +1671,8 @@ type AddressCache struct {
 	// without an address.
 	Read func(ctx context.Context, artifactID string) ([]string, error)
 
-	mu    sync.Mutex
+	mu sync.Mutex
+	// ponytail: never evicted; bounded by the flow IDs ever deployed on the tenant (one small entry each)
 	flows map[string]pdEntry
 }
 
@@ -1765,13 +1766,16 @@ func (c *AddressCache) find(ctx context.Context, flows []deployedFlow, addr stri
 			if err != nil {
 				return // an ambiguous archive or a failed read: no address
 			}
-			// ponytail: errors are not cached; an ambiguous archive is read on every lookup that misses
+			// ponytail: errors are not cached; an ambiguous archive is read on every lookup that misses (cache them per deployment if that costs)
+			// ponytail: no single-flight; concurrent lookups after a start may read the same missing flows
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			if c.flows == nil {
 				c.flows = map[string]pdEntry{}
 			}
-			// a concurrent lookup may have stored a later read
+			// keep the later of two concurrent reads of one deployment (safety
+			// does not depend on it: the cpicli#65 check uses the read time of
+			// the entry that answers)
 			if e, ok := c.flows[f.id]; !ok || e.version != f.version || e.deployedOn != f.deployedOn || !start.Before(e.read) {
 				c.flows[f.id] = pdEntry{version: f.version, deployedOn: f.deployedOn, addrs: addrs, read: start}
 			}
