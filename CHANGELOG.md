@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.51.1
+
+Verified independently before the tag (four rounds, the last VERIFIED; see cpicli#110).
 
 - Test harness through an access scope (the cpictl gateway): the map of ProcessDirect addresses is read in parallel
   (8 archives at once, as the artifact map) and detached from the request. A client that gave up during the build
