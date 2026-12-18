@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.53.0
+
+Verified independently before the tag (VERIFIED, see cpicli#114).
 
 - Access scope: the artifact map (artifact to package of the allowed packages) is rebuilt in the background while
   the last good map, at most 5 minutes old (or Refresh, if longer; as after a failed rebuild), answers. A scope of ~200 packages takes about a
