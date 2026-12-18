@@ -1725,9 +1725,11 @@ func (g *Guard) processDirectFlow(ctx context.Context, addr string, notBefore ti
 	wg.Wait()
 	// a build cut short by the timeout is incomplete: not kept. Concurrent
 	// harness calls may build at once; a build that started before the kept
-	// one does not replace it, so older content never overwrites newer. One
-	// with the same clock reading does (Windows' coarse clock): each map
-	// holds only reads made at or after its stamp.
+	// one does not replace it. One with the same clock reading does
+	// (Windows' coarse clock), and may hold older content; that is safe:
+	// each map holds only reads made at or after its stamp, so a flow
+	// changed after its read has ModifiedAt after the stamp and the
+	// harness branch reads it again.
 	// ponytail: no single-flight (each such call reads every archive); add one as in packageOf if that load matters
 	g.mu.Lock()
 	if bctx.Err() == nil && !start.Before(g.pdBuiltAt) {
