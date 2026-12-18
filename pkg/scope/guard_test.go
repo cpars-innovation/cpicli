@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cpars-innovation/cpicli/pkg/httpclnt"
@@ -1369,6 +1370,85 @@ func TestGuardHarnessMapSurvivesACancelledCaller(t *testing.T) {
 	assert.Equal(t, "SD_19", g.pdFlows["/sd/SD_19"], "the map holds the flows read after the caller gave up")
 	g.mu.Unlock()
 	assert.NoError(t, call(context.Background()))
+}
+
+// harnessScope is a guard over SD_A and SD_B (both in SD_Orders) whose
+// address reader is read, with the endpoint list of the harness.
+func harnessScope(t *testing.T, read func(ctx context.Context, id string) ([]string, error)) *Guard {
+	g := testGuard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`)
+	fetch := g.Fetch
+	g.Fetch = func(ctx context.Context, path string) ([]byte, error) {
+		if strings.HasPrefix(path, "/api/v1/IntegrationPackages('SD_Orders')/IntegrationDesigntimeArtifacts") {
+			return []byte(`{"d":{"results":[{"Id":"SD_A"},{"Id":"SD_B"}]}}`), nil
+		}
+		return fetch(ctx, path)
+	}
+	g.ProcessDirectAddresses = read
+	return g
+}
+
+func harnessCall(g *Guard, addr string) error {
+	return g.Before(&httpclnt.GuardRequest{Ctx: context.Background(), Method: "POST", Base: "https://rt:443", Path: "/http/cpictl/test",
+		Header: map[string]string{"CpictlTargetAddress": addr}})
+}
+
+const harnessEndpoints = `{"d":{"results":[{"Name":"CPICTL_Test_Harness","EntryPoints":{"results":[{"Url":"https://rt/http/cpictl/test"}]}}]}}`
+
+// The address map is as old as its first read (verification of cpicli#107,
+// S2): a flow read early in a long build, then changed and deployed while
+// the build runs, is read again; its old address no longer reaches it.
+func TestGuardHarnessMapIsAsOldAsItsFirstRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var firstDone atomic.Bool
+		g := harnessScope(t, func(_ context.Context, id string) ([]string, error) {
+			if id == "SD_B" {
+				time.Sleep(90 * time.Second) // a slow archive
+				firstDone.Store(true)
+				return nil, nil
+			}
+			if !firstDone.Load() {
+				return []string{"/sd/x"}, nil
+			}
+			return []string{"/sd/y"}, nil // SD_A as changed during the first build
+		})
+		ms := func(t time.Time) string { return fmt.Sprintf("/Date(%d)/", t.UnixMilli()) }
+		changed := time.Now().Add(5 * time.Second)
+		runs(g, map[string]string{"SD_A": `{"d":{"Id":"SD_A","Status":"STARTED","Version":"1.0.1","DeployedOn":"` + ms(changed.Add(time.Second)) + `"}}`},
+			map[string]string{"SD_A": `{"d":{"Version":"1.0.1","ModifiedAt":"` + ms(changed) + `"}}`})
+		endpoints(g, harnessEndpoints)
+		r := refused(t, harnessCall(g, "/sd/x"))
+		assert.Contains(t, r.Audit, "no longer listens")
+	})
+}
+
+// A build cut short by its own timeout is incomplete and not kept; a reader
+// that panics on an archive leaves that flow without an address and does not
+// end the process (verification of cpicli#107).
+func TestGuardHarnessMapIncompleteOrPanicking(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := harnessScope(t, func(ctx context.Context, id string) ([]string, error) {
+			if id == "SD_B" {
+				<-ctx.Done() // never answers
+				return nil, ctx.Err()
+			}
+			return []string{"/sd/a"}, nil
+		})
+		runs(g, map[string]string{"SD_A": `{"d":{"Id":"SD_A","Status":"STARTED","Version":"1.0.1","DeployedOn":"/Date(1700000100000)/"}}`}, nil)
+		endpoints(g, harnessEndpoints)
+		assert.NoError(t, harnessCall(g, "/sd/a"), "an address read before the timeout is still decided")
+		g.mu.Lock()
+		assert.Nil(t, g.pdFlows, "the incomplete map is not kept")
+		g.mu.Unlock()
+	})
+	g := harnessScope(t, func(_ context.Context, id string) ([]string, error) {
+		if id == "SD_B" {
+			panic("a malformed archive")
+		}
+		return []string{"/sd/a"}, nil
+	})
+	runs(g, map[string]string{"SD_A": `{"d":{"Id":"SD_A","Status":"STARTED","Version":"1.0.1","DeployedOn":"/Date(1700000100000)/"}}`}, nil)
+	endpoints(g, harnessEndpoints)
+	assert.NoError(t, harnessCall(g, "/sd/a"))
 }
 
 // A list invalidated during every read is refused after a few reads, not
