@@ -1690,6 +1690,9 @@ func (g *Guard) processDirectFlow(ctx context.Context, addr string) string {
 	// detached from the caller, whose client may give up first; a cancelled
 	// request would otherwise drop every flow not read yet from a map that
 	// is then trusted (as packageOf's map)
+	// the map is as old as its first read: a flow changed during a long
+	// build must be caught by the cpicli#65 check in the harness branch
+	start := time.Now()
 	bctx, cancel := context.WithTimeout(context.WithoutCancel(ictx), mapBuildTimeout)
 	defer cancel()
 	var (
@@ -1703,6 +1706,9 @@ func (g *Guard) processDirectFlow(ctx context.Context, addr string) string {
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
+			// a panic while reading a tenant archive must not end the
+			// process: the flow gets no address, as on an error
+			defer func() { _ = recover() }()
 			addrs, err := g.ProcessDirectAddresses(bctx, id)
 			if err != nil {
 				return // not a flow, or an ambiguous archive: no address
@@ -1715,12 +1721,15 @@ func (g *Guard) processDirectFlow(ctx context.Context, addr string) string {
 		}()
 	}
 	wg.Wait()
-	// ponytail: concurrent harness calls may build at once; single-flight as in packageOf if that costs
-	if bctx.Err() == nil { // a build cut short by the timeout is incomplete: not kept
-		g.mu.Lock()
-		g.pdFlows, g.pdBuiltAt = m, time.Now()
-		g.mu.Unlock()
+	// a build cut short by the timeout is incomplete: not kept. Concurrent
+	// harness calls may build at once; only a build that started after the
+	// kept one replaces it, so older content never overwrites newer.
+	// ponytail: no single-flight (each such call reads every archive); add one as in packageOf if that load matters
+	g.mu.Lock()
+	if bctx.Err() == nil && start.After(g.pdBuiltAt) {
+		g.pdFlows, g.pdBuiltAt = m, start
 	}
+	g.mu.Unlock()
 	return m[addr]
 }
 

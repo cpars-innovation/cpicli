@@ -10,6 +10,11 @@ All notable changes to cpictl. Coming from FlashPipe? See
   (cpictl's 30 s timeout; a scope with 36 flows took longer read one by one) cut it short, and the flows not read
   yet were missing from a map that was then kept: every harness call was refused ("... is not one"). A build cut
   short by its own timeout is no longer kept.
+- Independent verification of the change above: the address map is stamped with the start of its build, not its
+  end (S2). A flow read early in a long build, then changed and deployed while the build ran, was not read again, so
+  its old address could reach whichever flow listened on it next (the weakness existed before; the detached build
+  that runs up to 2 minutes widened it). Of concurrent builds only a newer one replaces the kept map, and a panic
+  while reading an archive leaves that flow without an address instead of ending the process.
 - Windows: a repository `cpictl.yaml` path starting with `/` (`/etc`) is refused as a path outside the repository
   with the right message; a `.cpi` link to a folder inside the working folder is no longer taken for one leading
   outside when the folder is spelled with short names (`RUNNER~1`); the MCP write confinement removes `..` by the
