@@ -284,7 +284,6 @@ func TestGuardHarnessTargets(t *testing.T) {
 	assert.Contains(t, r.Error(), "ProcessDirect addresses of flows in the scope")
 	refused(t, g.Before(call("")))
 	g.ProcessDirectAddresses = nil
-	g.pdFlows = nil
 	refused(t, g.Before(call("/sd/in")))
 }
 
@@ -307,6 +306,16 @@ func endpoints(g *Guard, eps string) {
 func runs(g *Guard, rt, dt map[string]string) {
 	fetch := g.Fetch
 	g.Fetch = func(ctx context.Context, path string) ([]byte, error) {
+		if path == "/api/v1/IntegrationRuntimeArtifacts" { // the runtime list: the flows of rt, as their entities say
+			var rows []map[string]any
+			for id, e := range rt {
+				var v struct{ D map[string]any }
+				_ = json.Unmarshal([]byte(e), &v)
+				v.D["Id"], v.D["Type"] = id, "INTEGRATION_FLOW"
+				rows = append(rows, v.D)
+			}
+			return json.Marshal(map[string]any{"d": map[string]any{"results": rows}})
+		}
 		for id, e := range rt {
 			if path == "/api/v1/IntegrationRuntimeArtifacts('"+id+"')" {
 				return []byte(e), nil
@@ -341,7 +350,7 @@ func TestGuardHarnessNeedsTheRunningFlow(t *testing.T) {
 		rt, dt map[string]string
 		why    string
 	}{
-		{"not deployed", nil, nil, "not deployed"},
+		{"not deployed", nil, nil, `"/sd/in" is not one`}, // not in the runtime list: never looked up
 		{"stopped", map[string]string{"SD_A": strings.Replace(started, "STARTED", "ERROR", 1)}, nil, "not running (status ERROR)"},
 		{"older version runs", map[string]string{"SD_A": started},
 			map[string]string{"SD_A": `{"d":{"Version":"1.0.2","ModifiedAt":"1700000000000"}}`}, "deploy it first"},
@@ -1325,35 +1334,176 @@ func harnessMapFollowsTheContent(t *testing.T) {
 	addr.Store("/sd/new")
 	now := time.Now().Add(time.Second)
 	set(now, now.Add(time.Second))
+	// the deployment changed: SD_A is read again, /sd/in is nobody's
 	r := refused(t, call("/sd/in"))
-	assert.Contains(t, r.Audit, "no longer listens")
+	assert.Contains(t, r.Error(), `"/sd/in" is not one`)
 	assert.NoError(t, call("/sd/new"))
 }
 
-// The harness address map reads one archive per allowed artifact. A client
-// that gives up during the build must not cut it short: every flow not read
-// yet would be missing from a map that is then trusted. The reads run in
-// parallel, so the build ends before such a client gives up.
-func TestGuardHarnessMapSurvivesACancelledCaller(t *testing.T) {
-	g := testGuard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`)
+// harnessTenant is a tenant for test harness lookups: SD_A and SD_B in
+// SD_Orders, FI_B in FI_Billing; deployed flows are STARTED in version 1.0.1,
+// their designtime content changed a second before their deployment.
+type harnessTenant struct {
+	mu       sync.Mutex
+	packages map[string][]string
+	deployed map[string]time.Time
+}
+
+func newHarnessTenant(deployed ...string) *harnessTenant {
+	h := &harnessTenant{packages: map[string][]string{"SD_Orders": {"SD_A", "SD_B"}, "FI_Billing": {"FI_B"}}, deployed: map[string]time.Time{}}
+	for _, id := range deployed {
+		h.deployed[id] = time.Now().Add(-time.Hour)
+	}
+	return h
+}
+
+func (h *harnessTenant) deploy(id string, at time.Time) {
+	h.mu.Lock()
+	h.deployed[id] = at
+	h.mu.Unlock()
+}
+
+// guard returns a guard over h under scopeJSON whose addresses come from c.
+func (h *harnessTenant) guard(t *testing.T, scopeJSON string, c *AddressCache) *Guard {
+	sc, err := Parse([]byte(scopeJSON))
+	require.NoError(t, err)
+	ms := func(t time.Time) string { return fmt.Sprintf("/Date(%d)/", t.UnixMilli()) }
+	rows := func(v []map[string]any) ([]byte, error) {
+		return json.Marshal(map[string]any{"d": map[string]any{"results": v}})
+	}
+	g := &Guard{Scope: sc, Addresses: c, Fetch: func(_ context.Context, path string) ([]byte, error) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if path == "/api/v1/IntegrationPackages" {
+			return rows([]map[string]any{{"Id": "SD_Orders"}, {"Id": "FI_Billing"}})
+		}
+		for pkg, ids := range h.packages {
+			if strings.HasPrefix(path, "/api/v1/IntegrationPackages('"+pkg+"')/IntegrationDesigntimeArtifacts") {
+				var v []map[string]any
+				for _, id := range ids {
+					v = append(v, map[string]any{"Id": id})
+				}
+				return rows(v)
+			}
+		}
+		if path == "/api/v1/IntegrationRuntimeArtifacts" {
+			var v []map[string]any
+			for id, at := range h.deployed {
+				v = append(v, map[string]any{"Id": id, "Version": "1.0.1", "Type": "INTEGRATION_FLOW", "Status": "STARTED", "DeployedOn": ms(at)})
+			}
+			return rows(v)
+		}
+		for id, at := range h.deployed {
+			switch path {
+			case "/api/v1/IntegrationRuntimeArtifacts('" + id + "')":
+				return json.Marshal(map[string]any{"d": map[string]any{"Id": id, "Version": "1.0.1", "Status": "STARTED", "DeployedOn": ms(at)}})
+			case "/api/v1/IntegrationDesigntimeArtifacts(Id='" + id + "',Version='active')":
+				return json.Marshal(map[string]any{"d": map[string]any{"Id": id, "Version": "1.0.1", "ModifiedAt": ms(at.Add(-time.Second))}})
+			}
+		}
+		if strings.HasPrefix(path, "/api/v1/IntegrationPackages(") {
+			return rows(nil)
+		}
+		return nil, fmt.Errorf("404 not found")
+	}}
+	endpoints(g, harnessEndpoints)
+	return g
+}
+
+// countingReader reads addrs[id] and counts the reads per flow.
+func countingReader(addrs func(id string) []string) (func(context.Context, string) ([]string, error), func(id string) int) {
+	var mu sync.Mutex
+	n := map[string]int{}
+	return func(_ context.Context, id string) ([]string, error) {
+			mu.Lock()
+			n[id]++
+			mu.Unlock()
+			return addrs(id), nil
+		}, func(id string) int {
+			mu.Lock()
+			defer mu.Unlock()
+			return n[id]
+		}
+}
+
+func harnessCall(g *Guard, addr string) error {
+	return g.Before(&httpclnt.GuardRequest{Ctx: context.Background(), Method: "POST", Base: "https://rt:443", Path: "/http/cpictl/test",
+		Header: map[string]string{"CpictlTargetAddress": addr}})
+}
+
+const harnessEndpoints = `{"d":{"results":[{"Name":"CPICTL_Test_Harness","EntryPoints":{"results":[{"Url":"https://rt/http/cpictl/test"}]}}]}}`
+
+// The addresses of a deployed flow are read once per deployment: the next
+// lookups use them, a new deployment is read again and decides alone.
+func TestGuardHarnessAddressesPerDeployment(t *testing.T) {
+	h := newHarnessTenant("SD_A", "SD_B", "FI_B")
+	addrA := atomic.Value{}
+	addrA.Store("/sd/a")
+	read, reads := countingReader(func(id string) []string {
+		return map[string][]string{"SD_A": {addrA.Load().(string)}, "SD_B": {"/sd/b"}, "FI_B": {"/fi/b"}}[id]
+	})
+	g := h.guard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`, &AddressCache{Read: read})
+	require.NoError(t, harnessCall(g, "/sd/b"))
+	require.NoError(t, harnessCall(g, "/sd/a"))
+	require.NoError(t, harnessCall(g, "/sd/b"))
+	assert.Equal(t, 1, reads("SD_A"))
+	assert.Equal(t, 1, reads("SD_B"))
+	assert.Equal(t, 0, reads("FI_B"), "a flow outside the scope is never read")
+	refused(t, harnessCall(g, "/fi/b"))
+
+	// SD_A now listens on /sd/a2: changed and deployed
+	addrA.Store("/sd/a2")
+	h.deploy("SD_A", time.Now().Add(-2*time.Minute)) // not within pdClockSkew of the read: no extra re-read
+	r := refused(t, harnessCall(g, "/sd/a"))
+	assert.Contains(t, r.Error(), `"/sd/a" is not one`)
+	assert.NoError(t, harnessCall(g, "/sd/a2"))
+	assert.Equal(t, 2, reads("SD_A"))
+	assert.Equal(t, 1, reads("SD_B"))
+}
+
+// Guards of one tenant share the addresses (the cpictl gateway: one guard per
+// caller); each guard still decides only its own flows.
+func TestGuardHarnessAddressesSharedByGuards(t *testing.T) {
+	h := newHarnessTenant("SD_A", "FI_B")
+	read, reads := countingReader(func(id string) []string {
+		return map[string][]string{"SD_A": {"/sd/a"}, "FI_B": {"/fi/b"}}[id]
+	})
+	c := &AddressCache{Read: read}
+	sd := `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`
+	require.NoError(t, harnessCall(h.guard(t, sd, c), "/sd/a"))
+	require.NoError(t, harnessCall(h.guard(t, sd, c), "/sd/a"))
+	assert.Equal(t, 1, reads("SD_A"), "the second guard uses the first one's read")
+	fi := h.guard(t, `{"version":1,"packages":["FI_*"],"actions":["read","test"]}`, c)
+	refused(t, harnessCall(fi, "/sd/a"))
+	require.NoError(t, harnessCall(fi, "/fi/b"))
+}
+
+// Only deployed integration flows are read: the harness reaches running
+// flows only.
+func TestGuardHarnessReadsDeployedFlowsOnly(t *testing.T) {
+	h := newHarnessTenant("SD_A")
+	read, reads := countingReader(func(id string) []string { return []string{"/sd/" + id} })
+	g := h.guard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`, &AddressCache{Read: read})
+	refused(t, harnessCall(g, "/sd/SD_B"))
+	assert.Equal(t, 0, reads("SD_B"))
+	assert.NoError(t, harnessCall(g, "/sd/SD_A"))
+}
+
+// A client that gives up during the reads does not stop them: they run in
+// parallel and detached, and what was read serves the next call.
+func TestGuardHarnessLookupSurvivesACancelledCaller(t *testing.T) {
+	h := newHarnessTenant()
 	var ids []string
 	for i := range 20 {
-		ids = append(ids, fmt.Sprintf("SD_%02d", i))
+		id := fmt.Sprintf("SD_%02d", i)
+		ids = append(ids, id)
+		h.deploy(id, time.Now().Add(-time.Hour))
 	}
-	fetch := g.Fetch
-	g.Fetch = func(ctx context.Context, path string) ([]byte, error) {
-		if strings.HasPrefix(path, "/api/v1/IntegrationPackages('SD_Orders')/IntegrationDesigntimeArtifacts") {
-			rows := []map[string]string{}
-			for _, id := range ids {
-				rows = append(rows, map[string]string{"Id": id})
-			}
-			return json.Marshal(map[string]any{"d": map[string]any{"results": rows}})
-		}
-		return fetch(ctx, path)
-	}
+	h.packages["SD_Orders"] = ids
 	ctx, giveUp := context.WithCancel(context.Background())
-	var inFlight, most atomic.Int32
-	g.ProcessDirectAddresses = func(c context.Context, id string) ([]string, error) {
+	var inFlight, most, total atomic.Int32
+	g := h.guard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`, &AddressCache{Read: func(c context.Context, id string) ([]string, error) {
+		total.Add(1)
 		n := inFlight.Add(1)
 		defer inFlight.Add(-1)
 		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
@@ -1364,159 +1514,67 @@ func TestGuardHarnessMapSurvivesACancelledCaller(t *testing.T) {
 			return nil, c.Err()
 		}
 		return []string{"/sd/" + id}, nil
-	}
-	runs(g, map[string]string{"SD_19": `{"d":{"Id":"SD_19","Status":"STARTED","Version":"1.0.1","DeployedOn":"/Date(1700000100000)/"}}`}, nil)
-	endpoints(g, `{"d":{"results":[{"Name":"CPICTL_Test_Harness","EntryPoints":{"results":[{"Url":"https://rt/http/cpictl/test"}]}}]}}`)
-	call := func(c context.Context) error {
-		return g.Before(&httpclnt.GuardRequest{Ctx: c, Method: "POST", Base: "https://rt:443", Path: "/http/cpictl/test",
-			Header: map[string]string{"CpictlTargetAddress": "/sd/SD_19"}})
-	}
-	_ = call(ctx)
+	}})
+	_ = g.Before(&httpclnt.GuardRequest{Ctx: ctx, Method: "POST", Base: "https://rt:443", Path: "/http/cpictl/test",
+		Header: map[string]string{"CpictlTargetAddress": "/sd/none"}})
 	assert.Greater(t, most.Load(), int32(1), "the archives are read in parallel")
-	g.mu.Lock()
-	assert.Equal(t, "SD_19", g.pdFlows["/sd/SD_19"], "the map holds the flows read after the caller gave up")
-	g.mu.Unlock()
-	assert.NoError(t, call(context.Background()))
+	assert.EqualValues(t, 20, total.Load())
+	assert.NoError(t, harnessCall(g, "/sd/SD_19"))
+	assert.EqualValues(t, 20, total.Load(), "the reads after the caller gave up are kept")
 }
 
-// harnessScope is a guard over SD_A and SD_B (both in SD_Orders) whose
-// address reader is read, with the endpoint list of the harness.
-func harnessScope(t *testing.T, read func(ctx context.Context, id string) ([]string, error)) *Guard {
-	g := testGuard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`)
-	fetch := g.Fetch
-	g.Fetch = func(ctx context.Context, path string) ([]byte, error) {
-		if strings.HasPrefix(path, "/api/v1/IntegrationPackages('SD_Orders')/IntegrationDesigntimeArtifacts") {
-			return []byte(`{"d":{"results":[{"Id":"SD_A"},{"Id":"SD_B"}]}}`), nil
-		}
-		return fetch(ctx, path)
-	}
-	g.ProcessDirectAddresses = read
-	return g
-}
-
-func harnessCall(g *Guard, addr string) error {
-	return g.Before(&httpclnt.GuardRequest{Ctx: context.Background(), Method: "POST", Base: "https://rt:443", Path: "/http/cpictl/test",
-		Header: map[string]string{"CpictlTargetAddress": addr}})
-}
-
-const harnessEndpoints = `{"d":{"results":[{"Name":"CPICTL_Test_Harness","EntryPoints":{"results":[{"Url":"https://rt/http/cpictl/test"}]}}]}}`
-
-// The address map is as old as its first read (verification of cpicli#107,
-// S2): a flow read early in a long build, then changed and deployed while
-// the build runs, is read again; its old address no longer reaches it.
-func TestGuardHarnessMapIsAsOldAsItsFirstRead(t *testing.T) {
+// A flow read early in a lookup, then changed and deployed while the lookup
+// runs, is read again (cpicli#65): its old address no longer reaches it.
+func TestGuardHarnessFlowChangedDuringTheLookup(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var firstDone atomic.Bool
-		g := harnessScope(t, func(_ context.Context, id string) ([]string, error) {
+		h := newHarnessTenant("SD_A", "SD_B")
+		changed := time.Now().Add(5 * time.Second)
+		g := h.guard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`, &AddressCache{Read: func(_ context.Context, id string) ([]string, error) {
 			if id == "SD_B" {
 				time.Sleep(90 * time.Second) // a slow archive
-				firstDone.Store(true)
-				return nil, nil
-			}
-			if !firstDone.Load() {
-				return []string{"/sd/x"}, nil
-			}
-			return []string{"/sd/y"}, nil // SD_A as changed during the first build
-		})
-		ms := func(t time.Time) string { return fmt.Sprintf("/Date(%d)/", t.UnixMilli()) }
-		changed := time.Now().Add(5 * time.Second)
-		runs(g, map[string]string{"SD_A": `{"d":{"Id":"SD_A","Status":"STARTED","Version":"1.0.1","DeployedOn":"` + ms(changed.Add(time.Second)) + `"}}`},
-			map[string]string{"SD_A": `{"d":{"Version":"1.0.1","ModifiedAt":"` + ms(changed) + `"}}`})
-		endpoints(g, harnessEndpoints)
-		r := refused(t, harnessCall(g, "/sd/x"))
-		assert.Contains(t, r.Audit, "no longer listens")
-	})
-}
-
-// A flow named by a build that was not kept (its timeout, while a newer
-// build was kept) is checked against that build's own stamp, not the kept
-// map's (verification of cpicli#108, F1): changed after the build started,
-// it is read again and its old address no longer reaches it.
-func TestGuardHarnessFlowCheckedAgainstItsOwnMap(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		t0 := time.Now()
-		changed := t0.Add(5 * time.Second)
-		var hung atomic.Bool
-		g := harnessScope(t, func(ctx context.Context, id string) ([]string, error) {
-			if id == "SD_B" {
-				if hung.CompareAndSwap(false, true) { // the first build hangs until its timeout
-					<-ctx.Done()
-					return nil, ctx.Err()
-				}
 				return nil, nil
 			}
 			if time.Now().Before(changed) {
 				return []string{"/sd/x"}, nil
 			}
 			return []string{"/sd/y"}, nil
-		})
-		ms := func(t time.Time) string { return fmt.Sprintf("/Date(%d)/", t.UnixMilli()) }
-		runs(g, map[string]string{"SD_A": `{"d":{"Id":"SD_A","Status":"STARTED","Version":"1.0.1","DeployedOn":"` + ms(changed.Add(time.Second)) + `"}}`},
-			map[string]string{"SD_A": `{"d":{"Version":"1.0.1","ModifiedAt":"` + ms(changed) + `"}}`})
-		endpoints(g, harnessEndpoints)
-		x := make(chan error, 1)
-		go func() { x <- harnessCall(g, "/sd/x") }()
-		time.Sleep(70 * time.Second)
-		_ = harnessCall(g, "/sd/other") // a newer build, kept
-		r := refused(t, <-x)
+		}})
+		go func() {
+			time.Sleep(6 * time.Second)
+			h.deploy("SD_A", changed.Add(time.Second))
+		}()
+		r := refused(t, harnessCall(g, "/sd/x"))
 		assert.Contains(t, r.Audit, "no longer listens")
+		assert.NoError(t, harnessCall(g, "/sd/y"))
 	})
 }
 
-// The cpicli#65 re-read uses only a map built after it began (third
-// verification of the harness map, F1): a concurrent build kept in between,
-// which read the flow before its change, must not answer it.
-func TestGuardHarnessRereadIgnoresOlderMaps(t *testing.T) {
-	g := harnessScope(t, func(_ context.Context, id string) ([]string, error) {
-		if id == "SD_A" {
-			return []string{"/sd/y"}, nil // SD_A has left /sd/x
-		}
-		return nil, nil
-	})
-	reread := time.Now()
-	g.mu.Lock() // a fresh map, kept by a build that started just before the re-read
-	g.pdFlows, g.pdBuiltAt = map[string]string{"/sd/x": "SD_A"}, reread.Add(-time.Millisecond)
-	g.mu.Unlock()
-	flow, _ := g.processDirectFlow(context.Background(), "/sd/x", time.Time{})
-	assert.Equal(t, "SD_A", flow, "the first lookup trusts the fresh map")
-	flow, built := g.processDirectFlow(context.Background(), "/sd/x", reread)
-	assert.Empty(t, flow, "the re-read builds anew")
-	assert.False(t, built.Before(reread))
-	// a map with the same clock reading (Windows' coarse clock) is not trusted
-	g.mu.Lock()
-	g.pdFlows, g.pdBuiltAt = map[string]string{"/sd/x": "SD_A"}, reread
-	g.mu.Unlock()
-	flow, _ = g.processDirectFlow(context.Background(), "/sd/x", reread)
-	assert.Empty(t, flow, "a map started at the same reading is built anew")
-}
-
-// A build cut short by its own timeout is incomplete and not kept; a reader
-// that panics on an archive leaves that flow without an address and does not
-// end the process (verification of cpicli#107).
-func TestGuardHarnessMapIncompleteOrPanicking(t *testing.T) {
+// A read cut short by the timeout leaves its flow without an address; what
+// was read is kept and answers the next call at once. A reader that panics
+// on an archive leaves that flow without an address and does not end the
+// process.
+func TestGuardHarnessLookupTimeoutOrPanic(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		g := harnessScope(t, func(ctx context.Context, id string) ([]string, error) {
+		h := newHarnessTenant("SD_A", "SD_B")
+		g := h.guard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`, &AddressCache{Read: func(ctx context.Context, id string) ([]string, error) {
 			if id == "SD_B" {
 				<-ctx.Done() // never answers
 				return nil, ctx.Err()
 			}
 			return []string{"/sd/a"}, nil
-		})
-		runs(g, map[string]string{"SD_A": `{"d":{"Id":"SD_A","Status":"STARTED","Version":"1.0.1","DeployedOn":"/Date(1700000100000)/"}}`}, nil)
-		endpoints(g, harnessEndpoints)
-		assert.NoError(t, harnessCall(g, "/sd/a"), "an address read before the timeout is still decided")
-		g.mu.Lock()
-		assert.Nil(t, g.pdFlows, "the incomplete map is not kept")
-		g.mu.Unlock()
+		}})
+		assert.NoError(t, harnessCall(g, "/sd/a"), "an address read before the timeout is decided")
+		start := time.Now()
+		assert.NoError(t, harnessCall(g, "/sd/a"))
+		assert.Zero(t, time.Since(start), "the kept address answers without waiting for SD_B")
 	})
-	g := harnessScope(t, func(_ context.Context, id string) ([]string, error) {
+	h := newHarnessTenant("SD_A", "SD_B")
+	g := h.guard(t, `{"version":1,"packages":["SD_*"],"actions":["read","test"]}`, &AddressCache{Read: func(_ context.Context, id string) ([]string, error) {
 		if id == "SD_B" {
 			panic("a malformed archive")
 		}
 		return []string{"/sd/a"}, nil
-	})
-	runs(g, map[string]string{"SD_A": `{"d":{"Id":"SD_A","Status":"STARTED","Version":"1.0.1","DeployedOn":"/Date(1700000100000)/"}}`}, nil)
-	endpoints(g, harnessEndpoints)
+	}})
 	assert.NoError(t, harnessCall(g, "/sd/a"))
 }
 
