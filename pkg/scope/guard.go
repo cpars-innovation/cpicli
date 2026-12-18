@@ -293,11 +293,14 @@ var designtimeTypes = []string{"Integration", "ValueMapping", "MessageMapping", 
 // It lists the artifacts of the allowed packages (a few calls) instead of
 // every package; the map is rebuilt when it is older than Refresh.
 //
-// One rebuild runs at a time; other callers wait for it. A rebuild runs
-// detached from the caller's context, so a cancelled request does not fail
-// it for everyone. A failed rebuild keeps the last good map, retried after
-// mapRetry; that map is trusted at most mapMaxStale after it was built,
-// then lookups are refused until a rebuild succeeds.
+// One rebuild runs at a time, detached from the caller's context, so a
+// cancelled request does not fail it for everyone. While it runs, callers
+// answer from the last good map if it is at most mapMaxStale old (a team's
+// map of 200 packages takes a minute to list, longer than a client waits);
+// only without such a map they wait for the rebuild. A failed rebuild keeps
+// the last good map, retried after mapRetry; that map is trusted at most
+// mapMaxStale after it was built, then lookups are refused until a rebuild
+// succeeds.
 func (g *Guard) packageOf(ctx context.Context, id string) string {
 	for {
 		g.mu.Lock()
@@ -312,8 +315,8 @@ func (g *Guard) packageOf(ctx context.Context, id string) string {
 			g.mu.Unlock()
 			return pkg
 		}
+		usable := g.artifacts != nil && age <= max(mapMaxStale, g.Refresh)
 		if !g.failedAt.IsZero() && time.Since(g.failedAt) < mapRetry {
-			usable := g.artifacts != nil && age <= max(mapMaxStale, g.Refresh)
 			g.mu.Unlock()
 			if usable {
 				return pkg
@@ -322,6 +325,9 @@ func (g *Guard) packageOf(ctx context.Context, id string) string {
 		}
 		if ch := g.building; ch != nil {
 			g.mu.Unlock()
+			if usable {
+				return pkg
+			}
 			select {
 			case <-ch:
 				continue
@@ -332,35 +338,47 @@ func (g *Guard) packageOf(ctx context.Context, id string) string {
 		ch := make(chan struct{})
 		g.building = ch
 		g.mu.Unlock()
-
-		m, err := func() (m map[string]string, err error) {
-			// a panic must not leave g.building set (every caller would wait)
-			defer func() {
-				if p := recover(); p != nil {
-					err = fmt.Errorf("listing the artifacts failed: %v", p)
-				}
-			}()
-			bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mapBuildTimeout)
-			defer cancel()
-			return g.buildArtifactMap(bctx)
-		}()
-		g.mu.Lock()
-		if err == nil {
-			g.artifacts, g.builtAt, g.failedAt = m, time.Now(), time.Time{}
-		} else {
-			g.failedAt = time.Now()
+		if usable {
+			go g.rebuildArtifactMap(ctx, ch)
+			return pkg
 		}
-		g.building = nil
-		g.mu.Unlock()
-		close(ch)
+		g.rebuildArtifactMap(ctx, ch)
 	}
+}
+
+// rebuildArtifactMap builds the artifact map detached from ctx and closes ch
+// when it is done.
+func (g *Guard) rebuildArtifactMap(ctx context.Context, ch chan struct{}) {
+	m, err := func() (m map[string]string, err error) {
+		// a panic while listing the packages must not leave g.building set
+		// (every caller would wait) or end the process (the rebuild may run
+		// in its own goroutine); a panic in a per-package listing still does,
+		// as before
+		defer func() {
+			if p := recover(); p != nil {
+				err = fmt.Errorf("listing the artifacts failed: %v", p)
+			}
+		}()
+		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mapBuildTimeout)
+		defer cancel()
+		return g.buildArtifactMap(bctx)
+	}()
+	g.mu.Lock()
+	if err == nil {
+		g.artifacts, g.builtAt, g.failedAt = m, time.Now(), time.Time{}
+	} else {
+		g.failedAt = time.Now()
+	}
+	g.building = nil
+	g.mu.Unlock()
+	close(ch)
 }
 
 const (
 	// mapRetry is the pause after a failed rebuild of the artifact map.
 	mapRetry = 5 * time.Second
-	// mapMaxStale is how long the last good artifact map is used while
-	// rebuilds fail.
+	// mapMaxStale is how long the last good artifact map is used while a
+	// rebuild runs or after rebuilds failed.
 	mapMaxStale = 5 * time.Minute
 	// mapBuildTimeout limits one rebuild.
 	mapBuildTimeout = 2 * time.Minute

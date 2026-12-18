@@ -1010,9 +1010,19 @@ func TestGuardArtifactMapRebuilds(t *testing.T) {
 		}
 		return inner(ctx, path)
 	}
+	settle := func() { // wait for a rebuild running in the background
+		g.mu.Lock()
+		ch := g.building
+		g.mu.Unlock()
+		if ch != nil {
+			<-ch
+		}
+	}
 	expire(time.Minute)
 	assert.NoError(t, g.Before(deploy), "the last good map stands")
+	settle()
 	assert.NoError(t, g.Before(deploy))
+	settle()
 	assert.EqualValues(t, 1, lists.Load(), "no new try within mapRetry")
 
 	// beyond mapMaxStale the old map is not trusted
@@ -1037,6 +1047,87 @@ func TestGuardArtifactMapRebuilds(t *testing.T) {
 	}
 	wg.Wait()
 	assert.EqualValues(t, 1, lists.Load())
+}
+
+// A rebuild of a large scope's map takes longer than a client waits: while
+// it runs, callers answer from the last map if it is at most mapMaxStale old;
+// a guard without such a map waits for the rebuild. The new map counts as
+// soon as it is built (an artifact moved away loses its package's access).
+func TestGuardArtifactMapRebuildsInTheBackground(t *testing.T) {
+	g := testGuard(t, sdRW)
+	deploy := req("POST", "/api/v1/DeployIntegrationDesigntimeArtifact?Id='SD_A'&Version='active'", "")
+	require.NoError(t, g.Before(deploy))
+
+	inner := g.Fetch
+	release := make(chan struct{})
+	var moved atomic.Bool
+	g.Fetch = func(ctx context.Context, path string) ([]byte, error) {
+		if path == "/api/v1/IntegrationPackages" {
+			<-release // a slow tenant
+		}
+		if moved.Load() && strings.Contains(path, "IntegrationDesigntimeArtifacts") {
+			return []byte(`{"d":{"results":[]}}`), nil // SD_A left the allowed packages
+		}
+		return inner(ctx, path)
+	}
+	age := func(by time.Duration) {
+		g.mu.Lock()
+		g.builtAt = time.Now().Add(-by)
+		g.mu.Unlock()
+	}
+
+	// a stale map answers at once while the rebuild runs
+	age(time.Minute)
+	moved.Store(true)
+	done := make(chan error, 1)
+	go func() { done <- g.Before(deploy) }()
+	select {
+	case err := <-done:
+		assert.NoError(t, err, "the last map, a minute old")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the caller waits for the rebuild although the last map is usable")
+	}
+	g.mu.Lock()
+	ch := g.building
+	g.mu.Unlock()
+	require.NotNil(t, ch, "a rebuild runs")
+	close(release)
+	<-ch
+	refused(t, g.Before(deploy)) // the new map: SD_A is not in an allowed package
+
+	// beyond mapMaxStale the caller waits for the rebuild
+	moved.Store(false)
+	release = make(chan struct{})
+	age(mapMaxStale + time.Second)
+	go func() { done <- g.Before(deploy) }()
+	select {
+	case <-done:
+		t.Fatal("answered from a map older than mapMaxStale")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	assert.NoError(t, <-done)
+
+	// a rebuild runs (caller A waits for it): caller B with the same map older
+	// than mapMaxStale waits too, it does not answer from that map
+	release = make(chan struct{})
+	age(mapMaxStale + time.Second)
+	go func() { done <- g.Before(deploy) }()
+	require.Eventually(t, func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return g.building != nil
+	}, 5*time.Second, time.Millisecond)
+	doneB := make(chan error, 1)
+	go func() { doneB <- g.Before(deploy) }()
+	select {
+	case <-doneB:
+		t.Fatal("answered from a map older than mapMaxStale while a rebuild runs")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	assert.NoError(t, <-done)
+	assert.NoError(t, <-doneB)
 }
 
 // The runtime decodes a path and drops path parameters before it routes: the
