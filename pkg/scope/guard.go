@@ -1661,8 +1661,9 @@ func paramsDiffer(entry, url string) bool {
 
 // processDirectFlow returns the allowed flow whose ProcessDirect sender
 // listens on addr, or "", and the start of the build of the map it was found
-// in. A kept map whose build started before notBefore is not used: the
-// address map is built anew.
+// in. With notBefore set, a kept map is used only if its build started after
+// notBefore (strictly: on Windows the clock advances in coarse steps, so an
+// older map can carry the same reading); otherwise the map is built anew.
 func (g *Guard) processDirectFlow(ctx context.Context, addr string, notBefore time.Time) (string, time.Time) {
 	if addr == "" || g.ProcessDirectAddresses == nil {
 		return "", time.Time{}
@@ -1675,7 +1676,7 @@ func (g *Guard) processDirectFlow(ctx context.Context, addr string, notBefore ti
 	// a known address is trusted for pdMaxAge (a rebuild downloads every
 	// allowed flow); then the map is rebuilt, so an address that moved to
 	// another team's flow is decided anew
-	if !built.Before(notBefore) && (fresh || (flow != "" && age < max(pdMaxAge, g.Refresh))) {
+	if (notBefore.IsZero() || built.After(notBefore)) && (fresh || (flow != "" && age < max(pdMaxAge, g.Refresh))) {
 		return flow, built
 	}
 	// (re)build from the allowed flows, with the guard's own lookups

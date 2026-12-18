@@ -1475,6 +1475,12 @@ func TestGuardHarnessRereadIgnoresOlderMaps(t *testing.T) {
 	flow, built := g.processDirectFlow(context.Background(), "/sd/x", reread)
 	assert.Empty(t, flow, "the re-read builds anew")
 	assert.False(t, built.Before(reread))
+	// a map with the same clock reading (Windows' coarse clock) is not trusted
+	g.mu.Lock()
+	g.pdFlows, g.pdBuiltAt = map[string]string{"/sd/x": "SD_A"}, reread
+	g.mu.Unlock()
+	flow, _ = g.processDirectFlow(context.Background(), "/sd/x", reread)
+	assert.Empty(t, flow, "a map started at the same reading is built anew")
 }
 
 // A build cut short by its own timeout is incomplete and not kept; a reader
