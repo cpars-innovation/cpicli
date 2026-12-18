@@ -15,6 +15,9 @@ All notable changes to cpictl. Coming from FlashPipe? See
   its old address could reach whichever flow listened on it next (the weakness existed before; the detached build
   that runs up to 2 minutes widened it). Of concurrent builds only a newer one replaces the kept map, and a panic
   while reading an archive leaves that flow without an address instead of ending the process.
+- Second verification: the re-read check compares the flow's last change with the stamp of the map that named it,
+  not of the map kept now (S2). A build not kept (its timeout, or a newer build kept first) returned an old address
+  that skipped the check.
 - Windows: a repository `cpictl.yaml` path starting with `/` (`/etc`) is refused as a path outside the repository
   with the right message; a `.cpi` link to a folder inside the working folder is no longer taken for one leading
   outside when the folder is spelled with short names (`RUNNER~1`); the MCP write confinement removes `..` by the
