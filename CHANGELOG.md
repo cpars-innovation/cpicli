@@ -3,6 +3,16 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- Test harness through an access scope: the ProcessDirect addresses come from a cache keyed by deployment (runtime
+  version and DeployedOn) instead of a map of every visible artifact rebuilt every few minutes. A lookup reads the
+  tenant's runtime list (one call) and only the archives of deployed flows in the scope that were deployed again
+  since their last read. A developer's scope over a whole development tenant took longer than the 2-minute build
+  limit, so every harness call was refused; now only the first lookup reads, the next ones answer at once.
+  `scope.AddressCache` can be shared by the guards of one tenant (`Guard.Addresses`, the cpictl gateway); a guard
+  without one keeps its own. A flow changed and deployed during a lookup is read again (cpicli#65), as before.
+
 ## 0.51.1
 
 Verified independently before the tag (four rounds, the last VERIFIED; see cpicli#110).

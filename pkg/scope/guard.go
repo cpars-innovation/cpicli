@@ -97,6 +97,12 @@ type Guard struct {
 	// a flow (ops.ProcessDirectAddresses). Without it, calls through the
 	// test harness are refused: the harness reaches any address.
 	ProcessDirectAddresses func(ctx context.Context, artifactID string) ([]string, error)
+	// Addresses, when set, holds the ProcessDirect addresses of the
+	// tenant's deployed flows, shared with the other guards of the same
+	// tenant (the cpictl gateway); it enables the test harness like
+	// ProcessDirectAddresses. nil: the guard keeps its own, read with
+	// ProcessDirectAddresses.
+	Addresses *AddressCache
 
 	mu           sync.Mutex
 	artifacts    map[string]string    // artifact ID -> package (allowed packages only)
@@ -110,9 +116,8 @@ type Guard struct {
 	noTarget     map[string]time.Time // correlation ID -> until when "no allowed flow" holds
 	correlations map[string]string    // tooling message GUID -> correlation ID ("": not looked up)
 	ownEndpoints *EndpointCache       // when Endpoints is nil
-	pdFlows      map[string]string    // ProcessDirect address -> flow, for allowed flows (built on first harness call)
-	pdBuiltAt    time.Time
-	tenant       string // scheme://host:port of the tenant API
+	ownAddresses *AddressCache        // when Addresses is nil
+	tenant       string               // scheme://host:port of the tenant API
 }
 
 type internalKey struct{}
@@ -362,10 +367,6 @@ const (
 	// mapParallel is how many packages a rebuild lists at once.
 	mapParallel = 8
 )
-
-// pdMaxAge is how long a known ProcessDirect address is trusted without a
-// rebuild of the address map.
-const pdMaxAge = 5 * time.Minute
 
 // maxDiscardedReads is how many of its own reads an endpoint lookup lets
 // Invalidate discard before it refuses.
@@ -1151,10 +1152,11 @@ func (g *Guard) classifyEndpoint(r *httpclnt.GuardRequest) (decision, error) {
 				addr = v
 			}
 		}
-		if g.ProcessDirectAddresses == nil {
+		c := g.addressCache()
+		if c == nil {
 			return decision{}, g.refuse(&Refusal{Reason: "the test harness (ProcessDirect tests) is off under this scope"})
 		}
-		to, built := g.processDirectFlow(r.Ctx, addr, time.Time{})
+		to, read := g.processDirectFlow(r.Ctx, c, addr)
 		if to == "" {
 			return decision{}, g.refuse(&Refusal{Reason: fmt.Sprintf("the test harness may only call ProcessDirect addresses of flows in the scope (%q is not one)", addr)})
 		}
@@ -1162,19 +1164,16 @@ func (g *Guard) classifyEndpoint(r *httpclnt.GuardRequest) (decision, error) {
 		if why != "" {
 			return decision{}, g.refuse(&Refusal{Reason: fmt.Sprintf("the test harness may only call %q while flow %s runs the content the address was read from: %s", addr, to, why)})
 		}
-		// the address map is read from designtime content: when the flow
-		// changed after the map was built (allowing for clock skew), read it
-		// again, so a new address of the flow is not decided by its old one
-		// (cpicli#65). built is the stamp of the map that named the flow,
-		// not of the map kept now: a build that was not kept (timeout, a
-		// newer build kept first) has its own, older stamp
-		// The re-read takes only a map whose build started after it began: a
-		// concurrent build that read the flow before its change must not
-		// answer it.
-		if modified.After(built.Add(-pdClockSkew)) {
-			if again, _ := g.processDirectFlow(r.Ctx, addr, time.Now()); again != to {
+		// the addresses are read from designtime content: when the flow
+		// changed after they were read (allowing for clock skew), read it
+		// again now, so a new address of the flow is not decided by its old
+		// one (cpicli#65). read is when the addresses that named the flow
+		// were read; the cache keys them by deployment, so this only
+		// happens when the flow changed and was deployed during the lookup.
+		if modified.After(read.Add(-pdClockSkew)) {
+			if !c.listensNow(internal(r.Ctx), to, addr) {
 				return decision{}, g.refuse(&Refusal{Reason: fmt.Sprintf("the test harness may only call ProcessDirect addresses of flows in the scope (%q is not one)", addr),
-					Audit: "flow " + to + " changed since the address map was built and no longer listens on it"})
+					Audit: "flow " + to + " changed since its addresses were read and no longer listens on it"})
 			}
 		}
 		return decision{need: []need{{res: Resource{Kind: KindArtifact, ID: to}, action: ActionTest}}}, nil
@@ -1659,51 +1658,102 @@ func paramsDiffer(entry, url string) bool {
 	return false
 }
 
-// processDirectFlow returns the allowed flow whose ProcessDirect sender
-// listens on addr, or "", and the start of the build of the map it was found
-// in. With notBefore set, a kept map is used only if its build started after
-// notBefore (strictly: on Windows the clock advances in coarse steps, so an
-// older map can carry the same reading); otherwise the map is built anew.
-func (g *Guard) processDirectFlow(ctx context.Context, addr string, notBefore time.Time) (string, time.Time) {
-	if addr == "" || g.ProcessDirectAddresses == nil {
+// AddressCache holds the ProcessDirect sender addresses of a tenant's
+// deployed integration flows, read from their active designtime content and
+// keyed by the deployment (runtime version and DeployedOn): a flow is read
+// again only after it was deployed again. A designtime change without a
+// deployment keeps the old entry; runsAsRead refuses such a flow anyway.
+// Guards of the same tenant may share one (the cpictl gateway): the entries
+// do not depend on the caller, each guard looks up only its allowed flows.
+type AddressCache struct {
+	// Read returns the ProcessDirect sender addresses of a flow's active
+	// designtime content (pdaddress.Reader); an error leaves the flow
+	// without an address.
+	Read func(ctx context.Context, artifactID string) ([]string, error)
+
+	mu sync.Mutex
+	// ponytail: never evicted; bounded by the flow IDs ever deployed on the tenant (one small entry each)
+	flows map[string]pdEntry
+}
+
+type pdEntry struct {
+	version, deployedOn string
+	addrs               []string
+	read                time.Time // when the read began
+}
+
+// deployedFlow is a row of the tenant's runtime artifact list.
+type deployedFlow struct{ id, version, deployedOn string }
+
+func (g *Guard) addressCache() *AddressCache {
+	if g.Addresses != nil {
+		return g.Addresses
+	}
+	if g.ProcessDirectAddresses == nil {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.ownAddresses == nil {
+		g.ownAddresses = &AddressCache{Read: g.ProcessDirectAddresses}
+	}
+	return g.ownAddresses
+}
+
+// processDirectFlow returns the allowed, deployed flow whose ProcessDirect
+// sender listens on addr, or "", and when the addresses that named it were
+// read. The tenant's runtime list says which flows are deployed and how;
+// only cached addresses of that deployment count, the others are read.
+func (g *Guard) processDirectFlow(ctx context.Context, c *AddressCache, addr string) (string, time.Time) {
+	if addr == "" || g.Fetch == nil {
+		return "", time.Time{}
+	}
+	ictx := internal(ctx)
+	g.packageOf(ictx, "") // make sure the artifact map exists
+	body, err := g.Fetch(ictx, "/api/v1/IntegrationRuntimeArtifacts")
+	if err != nil {
 		return "", time.Time{}
 	}
 	g.mu.Lock()
-	flow, built := g.pdFlows[addr], g.pdBuiltAt
-	age := time.Since(built)
-	fresh := g.pdFlows != nil && age < cmpDuration(g.Refresh, 30*time.Second)
-	g.mu.Unlock()
-	// a known address is trusted for pdMaxAge (a rebuild downloads every
-	// allowed flow); then the map is rebuilt, so an address that moved to
-	// another team's flow is decided anew
-	if (notBefore.IsZero() || built.After(notBefore)) && (fresh || (flow != "" && age < max(pdMaxAge, g.Refresh))) {
-		return flow, built
-	}
-	// (re)build from the allowed flows, with the guard's own lookups
-	ictx := internal(ctx)
-	g.packageOf(ictx, "") // make sure the artifact map exists
-	g.mu.Lock()
-	ids := make([]string, 0, len(g.artifacts))
-	for id := range g.artifacts {
-		ids = append(ids, id)
+	var flows []deployedFlow
+	for _, a := range results(body) {
+		f := deployedFlow{id: str(a, "Id"), version: str(a, "Version"), deployedOn: str(a, "DeployedOn")}
+		// only integration flows have senders; an artifact outside the
+		// allowed packages is never looked at
+		if _, ok := g.artifacts[f.id]; ok && str(a, "Type") == "INTEGRATION_FLOW" && f.version != "" && f.deployedOn != "" {
+			flows = append(flows, f)
+		}
 	}
 	g.mu.Unlock()
-	// the build reads one archive per allowed artifact: in parallel, and
-	// detached from the caller, whose client may give up first; a cancelled
-	// request would otherwise drop every flow not read yet from a map that
-	// is then trusted (as packageOf's map)
-	// the map is as old as its first read: a flow changed during a long
-	// build must be caught by the cpicli#65 check in the harness branch
-	start := time.Now()
-	bctx, cancel := context.WithTimeout(context.WithoutCancel(ictx), mapBuildTimeout)
+	return c.find(ictx, flows, addr)
+}
+
+// find returns the flow of flows that listens on addr and when its addresses
+// were read; flows without a cached entry for their deployment are read
+// first, in parallel and detached from the caller (a client that gives up
+// must not stop the reads: what is read is kept for the next call).
+func (c *AddressCache) find(ctx context.Context, flows []deployedFlow, addr string) (string, time.Time) {
+	var missing []deployedFlow
+	c.mu.Lock()
+	for _, f := range flows {
+		e, ok := c.flows[f.id]
+		if !ok || e.version != f.version || e.deployedOn != f.deployedOn {
+			missing = append(missing, f)
+		} else if slices.Contains(e.addrs, addr) {
+			c.mu.Unlock()
+			return f.id, e.read
+		}
+	}
+	c.mu.Unlock()
+	bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mapBuildTimeout)
 	defer cancel()
 	var (
-		mu    sync.Mutex
-		m     = map[string]string{}
 		wg    sync.WaitGroup
 		slots = make(chan struct{}, mapParallel)
+		found string
+		at    time.Time
 	)
-	for _, id := range ids {
+	for _, f := range missing {
 		wg.Add(1)
 		slots <- struct{}{}
 		go func() {
@@ -1711,32 +1761,47 @@ func (g *Guard) processDirectFlow(ctx context.Context, addr string, notBefore ti
 			// a panic while reading a tenant archive must not end the
 			// process: the flow gets no address, as on an error
 			defer func() { _ = recover() }()
-			addrs, err := g.ProcessDirectAddresses(bctx, id)
+			start := time.Now()
+			addrs, err := c.Read(bctx, f.id)
 			if err != nil {
-				return // not a flow, or an ambiguous archive: no address
+				return // an ambiguous archive or a failed read: no address
 			}
-			mu.Lock()
-			for _, a := range addrs {
-				m[a] = id
+			// ponytail: errors are not cached; an ambiguous archive is read on every lookup that misses (cache them per deployment if that costs)
+			// ponytail: no single-flight; concurrent lookups after a start may read the same missing flows
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if c.flows == nil {
+				c.flows = map[string]pdEntry{}
 			}
-			mu.Unlock()
+			// keep the later of two concurrent reads of one deployment (safety
+			// does not depend on it: the cpicli#65 check uses the read time of
+			// the entry that answers)
+			if e, ok := c.flows[f.id]; !ok || e.version != f.version || e.deployedOn != f.deployedOn || !start.Before(e.read) {
+				c.flows[f.id] = pdEntry{version: f.version, deployedOn: f.deployedOn, addrs: addrs, read: start}
+			}
+			if slices.Contains(addrs, addr) {
+				found, at = f.id, start
+			}
 		}()
 	}
 	wg.Wait()
-	// a build cut short by the timeout is incomplete: not kept. Concurrent
-	// harness calls may build at once; a build that started before the kept
-	// one does not replace it. One with the same clock reading does
-	// (Windows' coarse clock), and may hold older content; that is safe:
-	// each map holds only reads made at or after its stamp, so a flow
-	// changed after its read has ModifiedAt after the stamp and the
-	// harness branch reads it again.
-	// ponytail: no single-flight (each such call reads every archive); add one as in packageOf if that load matters
-	g.mu.Lock()
-	if bctx.Err() == nil && !start.Before(g.pdBuiltAt) {
-		g.pdFlows, g.pdBuiltAt = m, start
-	}
-	g.mu.Unlock()
-	return m[addr], start
+	return found, at
+}
+
+// listensNow reads the addresses of flow anew and reports whether it listens
+// on addr (the cpicli#65 re-read). The cache is not changed: its entry is
+// keyed by the deployment the runtime list reported, which this read may
+// not belong to.
+func (c *AddressCache) listensNow(ctx context.Context, flow, addr string) (ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mapBuildTimeout)
+	defer cancel()
+	addrs, err := c.Read(bctx, flow)
+	return err == nil && slices.Contains(addrs, addr)
 }
 
 // runsAsRead returns "" when flow runs the content its ProcessDirect
