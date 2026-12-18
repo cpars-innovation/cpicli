@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.52.0
+
+Verified independently before the tag (VERIFIED, see cpicli#112).
 
 - Test harness through an access scope: the ProcessDirect addresses come from a cache keyed by deployment (runtime
   version and DeployedOn) instead of a map of every visible artifact rebuilt every few minutes. A lookup reads the
