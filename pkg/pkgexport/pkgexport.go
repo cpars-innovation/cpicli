@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,6 +78,44 @@ type Cache struct {
 type entry struct {
 	mu   sync.Mutex
 	data []byte
+	// draft is the tenant's refusal because of drafts, repeated until
+	// draftUntil instead of asking again for every artifact of the package.
+	draft      error
+	draftUntil time.Time
+}
+
+// draftFor is short: a draft saved as a version must not stay an error.
+var draftFor = 10 * time.Second
+
+// DraftError is the tenant's refusal to export a package that contains
+// drafts: none of its artifacts can be read then.
+type DraftError struct {
+	Package string
+	Drafts  []string // names, as the tenant reports them
+	Err     error
+}
+
+func (e *DraftError) Error() string {
+	return fmt.Sprintf("SAP does not export package %s while it contains drafts (%s): save them as a version, then retry", e.Package, strings.Join(e.Drafts, ", "))
+}
+
+func (e *DraftError) Unwrap() error { return e.Err }
+
+var reDraft = regexp.MustCompile(`Name=([^}]*)\}`)
+
+// draftError turns the tenant's draft refusal into a DraftError; nil for any
+// other error. err reports the tenant's message through TenantMessage()
+// string, as httpclnt.HTTPError does.
+func draftError(pkg string, err error) error {
+	var m interface{ TenantMessage() string }
+	if !errors.As(err, &m) || !strings.Contains(m.TenantMessage(), "in draft state") {
+		return nil
+	}
+	d := &DraftError{Package: pkg, Err: err}
+	for _, n := range reDraft.FindAllStringSubmatch(m.TenantMessage(), -1) {
+		d.Drafts = append(d.Drafts, n[1])
+	}
+	return d
 }
 
 var errStale = errors.New("the package export does not hold the artifact's current state")
@@ -110,11 +149,18 @@ func (c *Cache) Artifact(ctx context.Context, get Get, artifactType, id, version
 			return out, err
 		}
 	}
+	if e.draft != nil && time.Now().Before(e.draftUntil) {
+		return nil, e.draft
+	}
 	data, err := get(ctx, "/api/v1/IntegrationPackages("+key(entity.D.PackageId)+")/$value")
 	if err != nil {
+		if d := draftError(entity.D.PackageId, err); d != nil {
+			e.draft, e.draftUntil = d, time.Now().Add(draftFor)
+			return nil, d
+		}
 		return nil, err
 	}
-	e.data = data
+	e.data, e.draft = data, nil
 	return extract(data, want)
 }
 

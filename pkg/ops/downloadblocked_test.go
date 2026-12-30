@@ -10,6 +10,7 @@ import (
 	"github.com/cpars-innovation/cpicli/pkg/cpi"
 	"github.com/cpars-innovation/cpicli/pkg/httpclnt"
 	"github.com/cpars-innovation/cpicli/pkg/pdaddress"
+	"github.com/cpars-innovation/cpicli/pkg/pkgexport"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -51,6 +52,35 @@ func TestDownloadBlocked(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, httpclnt.StatusCode(err))
 	_, err = cpi.DownloadArtifact(exe, "Integration", "A", "1.0.1")
 	assert.Error(t, err)
+}
+
+// One draft refuses the export of its whole package: every artifact fails
+// with an error that names the draft, after one export; other packages are
+// read, and so is this one once the draft is a version.
+func TestDownloadBlockedByDraft(t *testing.T) {
+	files := map[string]string{"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\n"}
+	art := func(pkg, version string) *cpitest.Artifact {
+		return &cpitest.Artifact{Type: "Integration", Package: pkg, DesignVersion: version, Zip: zipOf(t, files)}
+	}
+	m := cpitest.NewTenant(t, map[string]*cpitest.Artifact{"A": art("P", "1.0.0"), "B": art("P", "1.0.0"), "D": art("P", "Active"), "Q": art("Q", "1.0.0")})
+	m.Artifacts["D"].Name = "Order draft"
+	m.Packages = []cpitest.Package{{ID: "P", Name: "P", Version: "1.0.0", ShortText: "p"}, {ID: "Q", Name: "Q", Version: "1.0.0", ShortText: "q"}}
+	m.DownloadBlocked = true
+	exe := m.Executer()
+	for _, id := range []string{"A", "B", "D"} {
+		_, err := cpi.DownloadArtifact(exe, "Integration", id, "active")
+		var draft *pkgexport.DraftError
+		require.ErrorAs(t, err, &draft, id)
+		assert.Equal(t, []string{"Order draft"}, draft.Drafts)
+		assert.ErrorContains(t, err, "SAP does not export package P while it contains drafts (Order draft): save them as a version")
+	}
+	assert.Equal(t, 1, m.Count("GET /api/v1/IntegrationPackages('P')/$value"))
+	_, err := cpi.DownloadArtifact(exe, "Integration", "Q", "active")
+	require.NoError(t, err)
+
+	m.Artifacts["D"].DesignVersion = "1.0.1"
+	_, err = cpi.DownloadArtifact(m.Executer(), "Integration", "A", "active")
+	require.NoError(t, err)
 }
 
 func TestProcessDirectAddressesWhenBlocked(t *testing.T) {

@@ -71,6 +71,13 @@ Everything for that is in **[vault.md](vault.md)**:
 - API Management, Trading Partner Management (B2B), Event Mesh.
 - SAP's own keystore entries (`sap_*`).
 
+### While SAP blocks the artifact download
+
+SAP disabled the download of single artifacts (SAP Note 3869706). cpictl then reads them from the export of their
+package. SAP refuses to export a package that contains a **draft**, so one draft keeps every artifact of its package
+out of the backup: the manifest names the drafts and the run exits with 7. Save drafts as a version before the
+backup runs; keep Git as the source of truth.
+
 ## Exit codes
 
 - **`backup create`:**

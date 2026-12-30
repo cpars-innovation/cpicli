@@ -386,6 +386,21 @@ func (e *HTTPError) Error() string {
 // 3869706), see pkgexport.
 func (e *HTTPError) DownloadBlocked() bool { return pkgexport.Blocked(e.StatusCode, e.Body) }
 
+// TenantMessage is the message of the tenant's OData error ("" without one).
+func (e *HTTPError) TenantMessage() string {
+	var body struct {
+		Error struct {
+			Message struct {
+				Value string `json:"value"`
+			} `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(e.Body, &body) != nil {
+		return ""
+	}
+	return body.Error.Message.Value
+}
+
 // GatewayRefusal reports a refusal of the cpictl gateway (gateway mode): a
 // 403 whose OData error has code "scope". The tenant never saw the request.
 func (e *HTTPError) GatewayRefusal() (string, bool) {

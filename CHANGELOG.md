@@ -13,6 +13,9 @@ All notable changes to cpictl. Coming from FlashPipe? See
   configure-only content of its publisher. SAP may close the export too: keep Git as the source of truth; temporary
   access to the download is a support case (component LOD-HCI-PI-OPS). When the export cannot be used, one error names
   the Note and the reason.
+  **One draft blocks its whole package**: SAP refuses to export a package that contains a draft, so none of its flows
+  can be read until the draft is saved as a version. The error names the drafts; a backup reports those flows and ends
+  incomplete (exit 7).
 - Access scope: a package export is refused under a scope, as before, because it holds every artifact of the package. A
   scoped user therefore still gets the error above. `pdaddress.Reader` (the guard's own reading of ProcessDirect
   addresses) uses the export when its fetch reports the block (`DownloadBlocked() bool`, as `httpclnt.HTTPError`).
