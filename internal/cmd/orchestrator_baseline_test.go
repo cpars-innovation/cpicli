@@ -229,7 +229,7 @@ func TestOrchestratorParallelUploads(t *testing.T) {
 		}
 	}
 	mock := cpitest.NewTenant(t, arts)
-	mock.DownloadLatency = 100 * time.Millisecond
+	mock.DownloadLatency = 500 * time.Millisecond // long enough that a slow runner has all 8 in flight
 	cfgPath := filepath.Join(t.TempDir(), "deploy.yml")
 	require.NoError(t, os.WriteFile(cfgPath, []byte(cfg.String()), 0o644))
 
