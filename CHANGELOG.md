@@ -3,7 +3,9 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
-## Unreleased
+## 0.54.0
+
+Verified independently before the tag (VERIFIED: 6cb7cee).
 
 - SAP disabled the download of integration content on all tenants (SAP Note 3869706): every artifact download answers
   403. cpictl now recognises that answer and reads the artifact from the export of its package
