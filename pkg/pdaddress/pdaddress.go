@@ -16,6 +16,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/cpars-innovation/cpicli/pkg/pkgexport"
 )
 
 // Sender is the address property of a sender adapter in an integration flow
@@ -375,9 +377,22 @@ type Fetch func(ctx context.Context, path string) ([]byte, error)
 // takes effect only when the flow is deployed again, and nothing tells which
 // value the running flow uses, so the access scope must not rely on it
 // (cpicli#65). A flow whose archive is ambiguous is an error.
+//
+// Where SAP blocks the download (SAP Note 3869706) the flow is read from the
+// export of its package, if fetch's error says so through DownloadBlocked()
+// bool (httpclnt.HTTPError does); fetch must then ask for JSON (Accept) and
+// allow IntegrationPackages('<id>')/$value. The export holds every flow of the
+// package, only this flow's addresses are returned.
 func Reader(fetch Fetch) func(ctx context.Context, id string) ([]string, error) {
+	exports := &pkgexport.Cache{}
 	return func(ctx context.Context, id string) ([]string, error) {
 		zipped, err := fetch(ctx, "/api/v1/IntegrationDesigntimeArtifacts(Id="+key(id)+",Version='active')/$value")
+		if pkgexport.IsBlocked(err) {
+			block := err
+			if zipped, err = exports.Artifact(ctx, pkgexport.Get(fetch), "Integration", id, "active"); err != nil {
+				err = &pkgexport.BlockedError{Block: block, Export: err}
+			}
+		}
 		if err != nil {
 			return nil, err
 		}

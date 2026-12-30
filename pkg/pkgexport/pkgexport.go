@@ -1,0 +1,331 @@
+// Package pkgexport reads designtime artifacts from the export of their
+// integration package (GET IntegrationPackages('<id>')/$value). cpictl uses
+// it when the tenant blocks the download of a single artifact (SAP Note
+// 3869706).
+package pkgexport
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf16"
+)
+
+// Note is the SAP Note that describes the block and how to request access.
+const Note = "3869706"
+
+const (
+	maxIndex    = 64 << 20  // resources.cnt
+	maxArtifact = 512 << 20 // one artifact's archive
+	maxKept     = 4         // package exports a Cache holds
+)
+
+// keepFor is how long a Cache holds an export (memory; whether it is still
+// current is checked on every use).
+var keepFor = 2 * time.Minute
+
+// Blocked reports whether an answer to an artifact download is SAP's block of
+// the Integration Content download API.
+func Blocked(status int, body []byte) bool {
+	return status == http.StatusForbidden &&
+		(bytes.Contains(body, []byte("SAP Note "+Note)) || bytes.Contains(body, []byte("content cannot be downloaded due to security restrictions")))
+}
+
+// IsBlocked reports whether err is (or wraps) an error that says so through
+// DownloadBlocked() bool, as httpclnt.HTTPError does.
+func IsBlocked(err error) bool {
+	var b interface{ DownloadBlocked() bool }
+	return errors.As(err, &b) && b.DownloadBlocked()
+}
+
+// BlockedError is returned when the download is blocked and the package
+// export could not replace it. It wraps both errors, the block first.
+type BlockedError struct{ Block, Export error }
+
+func (e *BlockedError) Error() string {
+	return fmt.Sprintf("SAP blocks the download of integration content on this tenant (SAP Note %s; temporary access: support case, component LOD-HCI-PI-OPS), "+
+		"and the package export could not be used instead: %v", Note, e.Export)
+}
+
+func (e *BlockedError) Unwrap() []error { return []error{e.Block, e.Export} }
+
+// Get reads a tenant API path (Accept: application/json, the tenant's
+// default is XML) and returns the body of a 200 answer.
+type Get func(ctx context.Context, path string) ([]byte, error)
+
+// Cache reads artifacts from package exports and keeps the last exports, so
+// that reading every artifact of a package exports it once. A kept export is
+// used only for an artifact whose version and last change it matches. Use one
+// per tenant and identity. The zero value is ready.
+type Cache struct {
+	mu      sync.Mutex
+	entries map[string]*entry
+	order   []string // oldest first
+}
+
+type entry struct {
+	mu   sync.Mutex
+	data []byte
+}
+
+var errStale = errors.New("the package export does not hold the artifact's current state")
+
+// Artifact returns the archive of an artifact's current version. version is
+// "active" or that version: an export holds no other.
+func (c *Cache) Artifact(ctx context.Context, get Get, artifactType, id, version string) ([]byte, error) {
+	b, err := get(ctx, "/api/v1/"+artifactType+"DesigntimeArtifacts(Id="+key(id)+",Version='active')")
+	if err != nil {
+		return nil, err
+	}
+	var entity struct {
+		D struct{ Version, PackageId, ModifiedAt string } `json:"d"`
+	}
+	if err := json.Unmarshal(b, &entity); err != nil {
+		return nil, fmt.Errorf("designtime details of %s: %w", id, err)
+	}
+	want := wanted{artifactType: artifactType, id: id, version: entity.D.Version, modified: millis(entity.D.ModifiedAt)}
+	if entity.D.PackageId == "" || want.version == "" {
+		return nil, fmt.Errorf("the tenant does not report the package and version of %s", id)
+	}
+	if version != "" && version != "active" && version != want.version {
+		return nil, fmt.Errorf("a package export holds only the current version of %s (%s), not %s", id, want.version, version)
+	}
+
+	e := c.entry(entity.D.PackageId)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.data != nil && want.modified != "" { // without a last change nothing tells whether it is current
+		if out, err := extract(e.data, want); !errors.Is(err, errStale) {
+			return out, err
+		}
+	}
+	data, err := get(ctx, "/api/v1/IntegrationPackages("+key(entity.D.PackageId)+")/$value")
+	if err != nil {
+		return nil, err
+	}
+	e.data = data
+	return extract(data, want)
+}
+
+func (c *Cache) entry(pkg string) *entry {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e := c.entries[pkg]; e != nil {
+		return e
+	}
+	if c.entries == nil {
+		c.entries = map[string]*entry{}
+	}
+	if len(c.order) >= maxKept {
+		delete(c.entries, c.order[0])
+		c.order = c.order[1:]
+	}
+	e := &entry{}
+	c.entries[pkg] = e
+	c.order = append(c.order, pkg)
+	time.AfterFunc(keepFor, func() { c.drop(pkg, e) })
+	return e
+}
+
+func (c *Cache) drop(pkg string, e *entry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries[pkg] != e {
+		return
+	}
+	delete(c.entries, pkg)
+	for i, p := range c.order {
+		if p == pkg {
+			c.order = append(c.order[:i:i], c.order[i+1:]...)
+			break
+		}
+	}
+}
+
+type wanted struct{ artifactType, id, version, modified string }
+
+// resource is an entry of an export's index (resources.cnt).
+type resource struct {
+	ID              string      `json:"id"`
+	UniqueID        string      `json:"uniqueId"`
+	ResourceType    string      `json:"resourceType"`
+	SemanticVersion string      `json:"semanticVersion"`
+	ModifiedAt      json.Number `json:"modifiedAt"`
+	PrivilegeState  string      `json:"privilegeState"`
+	IsRestricted    bool        `json:"isRestricted"`
+	Attributes      map[string]struct {
+		Values []string `json:"attributeValues"`
+	} `json:"additionalAttributes"`
+}
+
+// extract returns the archive of one artifact from a package export. An index
+// that is ambiguous is an error, never a guess.
+func extract(export []byte, want wanted) ([]byte, error) {
+	zr, err := zip.NewReader(bytes.NewReader(export), int64(len(export)))
+	if err != nil {
+		return nil, fmt.Errorf("package export: %w", err)
+	}
+	encoded, err := readEntry(zr, "resources.cnt", maxIndex)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(encoded)))
+	if err != nil {
+		return nil, fmt.Errorf("package export: resources.cnt: %w", err)
+	}
+	var index struct {
+		Resources []resource `json:"resources"`
+	}
+	if err := json.Unmarshal(raw, &index); err != nil {
+		return nil, fmt.Errorf("package export: resources.cnt: %w", err)
+	}
+	var found *resource
+	for i, r := range index.Resources {
+		// a package may have the ID of one of its artifacts
+		if r.UniqueID != want.id || r.ResourceType == "ContentPackage" {
+			continue
+		}
+		if found != nil {
+			return nil, fmt.Errorf("the package export lists %s more than once", want.id)
+		}
+		found = &index.Resources[i]
+	}
+	switch {
+	case found == nil:
+		return nil, fmt.Errorf("%w: %s is not in it", errStale, want.id)
+	case (found.ResourceType == "IFlow") != (want.artifactType == "Integration"):
+		return nil, fmt.Errorf("the package export lists %s as %s, not as %s", want.id, found.ResourceType, want.artifactType)
+	case found.IsRestricted || found.PrivilegeState != "EDIT_ALLOWED":
+		return nil, fmt.Errorf("%s is restricted content of its publisher (configure only)", want.id)
+	case found.SemanticVersion != want.version || (want.modified != "" && found.ModifiedAt.String() != want.modified):
+		return nil, fmt.Errorf("%w: %s has version %s in it, %s on the tenant (a draft, or changed meanwhile: save it as a version and retry)",
+			errStale, want.id, found.SemanticVersion, want.version)
+	}
+	content, err := readEntry(zr, found.ID+"_content", maxArtifact)
+	if err != nil {
+		return nil, err
+	}
+	if want.artifactType == "ValueMapping" { // its download has no metainfo.prop
+		return content, nil
+	}
+	return withDescription(content, strings.Join(found.Attributes["Description"].Values, ""))
+}
+
+// readEntry reads the only entry of that name.
+func readEntry(zr *zip.Reader, name string, limit int64) ([]byte, error) {
+	var f *zip.File
+	for _, e := range zr.File {
+		if e.Name != name {
+			continue
+		}
+		if f != nil {
+			return nil, fmt.Errorf("package export: more than one %s", name)
+		}
+		f = e
+	}
+	if f == nil {
+		return nil, fmt.Errorf("package export: no %s", name)
+	}
+	r, err := f.Open()
+	if err != nil {
+		return nil, fmt.Errorf("package export: %s: %w", name, err)
+	}
+	defer r.Close()
+	b, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("package export: %s: %w", name, err)
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("package export: %s is larger than %d bytes", name, limit)
+	}
+	return b, nil
+}
+
+// withDescription adds metainfo.prop, which holds the description in a
+// single download and is missing in an export: without it every comparison
+// with a local copy would differ.
+func withDescription(archive []byte, description string) ([]byte, error) {
+	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		return nil, fmt.Errorf("package export: artifact archive: %w", err)
+	}
+	if description == "" {
+		return archive, nil
+	}
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for _, f := range zr.File {
+		if f.Name == "metainfo.prop" {
+			return archive, nil
+		}
+		if strings.HasSuffix(f.Name, "/") { // SAP's have a payload, which Copy refuses
+			continue
+		}
+		if err := zw.Copy(f); err != nil {
+			return nil, err
+		}
+	}
+	w, err := zw.Create("metainfo.prop")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := io.WriteString(w, "description="+escape(description)+"\n"); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+// escape writes a properties value as java.util.Properties stores it.
+func escape(s string) string {
+	var b strings.Builder
+	for i, r := range s {
+		switch {
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case r == '\f':
+			b.WriteString(`\f`)
+		case strings.ContainsRune(`\:=#!`, r), r == ' ' && i == 0:
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r < 0x20 || r > 0x7e:
+			for _, u := range utf16.Encode([]rune{r}) {
+				fmt.Fprintf(&b, `\u%04X`, u)
+			}
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// millis is an OData time as epoch milliseconds: the tenant sends them plain
+// or as /Date(…)/. "" for anything else.
+func millis(s string) string {
+	s = strings.TrimSuffix(strings.TrimPrefix(s, "/Date("), ")/")
+	if _, err := strconv.ParseInt(s, 10, 64); err != nil {
+		return ""
+	}
+	return s
+}
+
+func key(s string) string {
+	return "'" + url.PathEscape(strings.ReplaceAll(s, "'", "''")) + "'"
+}

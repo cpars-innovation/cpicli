@@ -23,7 +23,7 @@ Only the latest release gets security fixes. Pin a release; update when an advis
    below needs a verification by someone who did not write the fix: the cpictl gateway's verifier, or a fresh
    reviewer on the mock tenant. The release workflow enforces it: it refuses such a release unless it is started
    with **security_verified** set, which records that the verification was done.
-   - `pkg/scope`, `pkg/httpclnt`, `pkg/pdaddress`
+   - `pkg/scope`, `pkg/httpclnt`, `pkg/pdaddress`, `pkg/pkgexport`
    - masking: `pkg/mask`, `pkg/secretscan`, `internal/cmd/redact.go`
    - `internal/auth`, `internal/mcp`, `pkg/atomicfile` (the MCP write confinement)
    - credential handling: `internal/cmd/root.go`, `internal/cmd/service_details.go`, `internal/cmd/profile*.go`,

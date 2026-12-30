@@ -2,14 +2,17 @@ package cpi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"github.com/cpars-innovation/cpicli/internal/file"
 	"github.com/cpars-innovation/cpicli/internal/output"
 	"github.com/cpars-innovation/cpicli/pkg/httpclnt"
 	"github.com/cpars-innovation/cpicli/pkg/mask"
+	"github.com/cpars-innovation/cpicli/pkg/pkgexport"
 	"github.com/go-errors/errors"
 	"github.com/rs/zerolog/log"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -272,7 +275,9 @@ func getData(id string, version string, artifactType string, exe *httpclnt.HTTPE
 	return jsonData, true, nil
 }
 
-// GetContent downloads a designtime artifact's archive (the zip).
+// GetContent downloads a designtime artifact's archive (the zip). Where SAP
+// blocks that download (SAP Note 3869706) it is read from the export of the
+// artifact's package.
 func GetContent(exe *httpclnt.HTTPExecuter, artifactType, id, version string) ([]byte, error) {
 	return getContent(id, version, artifactType, exe)
 }
@@ -282,11 +287,36 @@ func getContent(id string, version string, artifactType string, exe *httpclnt.HT
 	urlPath := fmt.Sprintf("/api/v1/%vDesigntimeArtifacts(Id=%s,Version=%s)/$value", artifactType, pathKey(id), pathKey(version))
 
 	callType := fmt.Sprintf("Download %v designtime artifact", artifactType)
-	resp, err := readOnlyCall(urlPath, callType, exe)
+	resp, err := exe.Exec(http.MethodGet, urlPath, http.NoBody, map[string]string{"Accept": "application/json"})
 	if err != nil {
 		return nil, err
 	}
-	return exe.ReadRespBody(resp)
+	body, err := exe.ReadRespBody(resp)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusOK {
+		return body, nil
+	}
+	if !pkgexport.Blocked(resp.StatusCode, body) {
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+		_, err = exe.LogError(resp, callType)
+		return nil, err
+	}
+	blocked := &httpclnt.HTTPError{CallType: callType, StatusCode: resp.StatusCode, Body: body}
+	log.Warn().Msgf("SAP blocks the download of %v (SAP Note %s): reading it from the export of its package", id, pkgexport.Note)
+	content, err := exe.PackageExports().Artifact(exe.Context(), func(ctx context.Context, path string) ([]byte, error) {
+		c := exe.WithContext(ctx)
+		resp, err := readOnlyCall(path, "Package export", c) // asks for JSON: the default is XML
+		if err != nil {
+			return nil, err
+		}
+		return c.ReadRespBody(resp)
+	}, artifactType, id, version)
+	if err != nil {
+		return nil, &pkgexport.BlockedError{Block: blocked, Export: err}
+	}
+	return content, nil
 }
 
 func diffContent(firstDir string, secondDir string) bool {

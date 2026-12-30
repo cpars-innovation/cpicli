@@ -3,6 +3,20 @@
 All notable changes to cpictl. Coming from FlashPipe? See
 [docs/migrating-from-flashpipe.md](docs/migrating-from-flashpipe.md).
 
+## Unreleased
+
+- SAP disabled the download of integration content on all tenants (SAP Note 3869706): every artifact download answers
+  403. cpictl now recognises that answer and reads the artifact from the export of its package
+  (`IntegrationPackages('<id>')/$value`) instead, with a warning, so `download`, `sync`, `snapshot`, `compare`,
+  `drift`, `discover` and `backup` work again. A package is exported once per run. The export is used only when it
+  holds the version and last change the tenant reports (never an older state of a draft), and never for restricted or
+  configure-only content of its publisher. SAP may close the export too: keep Git as the source of truth; temporary
+  access to the download is a support case (component LOD-HCI-PI-OPS). When the export cannot be used, one error names
+  the Note and the reason.
+- Access scope: a package export is refused under a scope, as before, because it holds every artifact of the package. A
+  scoped user therefore still gets the error above. `pdaddress.Reader` (the guard's own reading of ProcessDirect
+  addresses) uses the export when its fetch reports the block (`DownloadBlocked() bool`, as `httpclnt.HTTPError`).
+
 ## 0.53.0
 
 Verified independently before the tag (VERIFIED, see cpicli#114).

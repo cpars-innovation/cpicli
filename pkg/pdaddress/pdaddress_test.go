@@ -180,7 +180,8 @@ func TestProcessDirectSendersStructure(t *testing.T) {
 	assert.ErrorContains(t, read(collab), "more than one collaboration")
 }
 
-// The package is for embedders of pkg/scope: the standard library only.
+// The package is for embedders of pkg/scope: the standard library and
+// pkgexport (standard library only) only.
 func TestDependencies(t *testing.T) {
-	depcheck.Allow(t, ".", "github.com/cpars-innovation/cpicli/pkg/pdaddress")
+	depcheck.Allow(t, ".", "github.com/cpars-innovation/cpicli/pkg/pdaddress", "github.com/cpars-innovation/cpicli/pkg/pkgexport")
 }

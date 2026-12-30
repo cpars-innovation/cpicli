@@ -12,6 +12,7 @@ func TestDependencies(t *testing.T) {
 	depcheck.Allow(t, ".",
 		"github.com/cpars-innovation/cpicli/pkg/scope",
 		"github.com/cpars-innovation/cpicli/pkg/httpclnt",
+		"github.com/cpars-innovation/cpicli/pkg/pkgexport", // standard library only
 		"github.com/cpars-innovation/cpicli/pkg/odatatime",
 		"github.com/cpars-innovation/cpicli/pkg/testtools",
 		"github.com/cpars-innovation/cpicli/internal/exitcode",

@@ -11,6 +11,7 @@ import (
 func TestDependencies(t *testing.T) {
 	depcheck.Allow(t, ".",
 		"github.com/cpars-innovation/cpicli/pkg/httpclnt",
+		"github.com/cpars-innovation/cpicli/pkg/pkgexport", // standard library only
 		"golang.org/x/oauth2",
 		"github.com/rs/zerolog",
 		"github.com/mattn/go-colorable", "github.com/mattn/go-isatty", "golang.org/x/sys", // zerolog's console

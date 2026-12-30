@@ -81,6 +81,7 @@ func TestGuardRefusesHostileIDsAndUnknownPaths(t *testing.T) {
 	refused(t, g.Before(req("GET", "/api/v1/IntegrationDesigntimeArtifacts", "")))                   // no tenant-wide artifact list
 	refused(t, g.Before(req("GET", "/api/v1/0DesigntimeArtifacts(Id='SD_A',Version='active')", ""))) // only the known designtime types
 	refused(t, g.Before(req("GET", "/api/v1/IntegrationPackages('SD_Orders')/XDesigntimeArtifacts", "")))
+	refused(t, g.Before(req("GET", "/api/v1/IntegrationPackages('SD_Orders')/$value", ""))) // holds every artifact of the package, whatever the scope denies
 	refused(t, g.Before(req("GET", "/api/v1/IntegrationDesigntimeArtifacts(Id='SD_A',Version='a%20b')", "")))
 }
 

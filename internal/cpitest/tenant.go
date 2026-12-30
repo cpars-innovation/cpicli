@@ -132,6 +132,8 @@ type Artifact struct {
 	// NoDownload answers 400 to the $value download, as a tenant does for
 	// "configure only" standard content.
 	NoDownload bool
+	// Restricted marks the artifact as its publisher's in a package export.
+	Restricted bool
 	// Uploads counts designtime creates and updates, Deploys the deploy
 	// triggers.
 	Uploads int
@@ -317,6 +319,9 @@ type Tenant struct {
 	LastMessageLogQuery string
 	mplQueries          int
 
+	// DownloadBlocked answers 403 to every artifact download, as SAP does
+	// since SAP Note 3869706; the package export still answers.
+	DownloadBlocked bool
 	// DownloadLatency delays every artifact download ($value), outside the
 	// mock's lock; PeakDownloads reports how many overlapped at most.
 	DownloadLatency time.Duration
@@ -607,6 +612,7 @@ var (
 	reCertResource    = regexp.MustCompile(`^/api/v1/CertificateResources\('([0-9A-Fa-f]+)'\)/\$value$`)
 	reKeystoreCert    = regexp.MustCompile(`^/api/v1/KeystoreEntries\('([0-9A-Fa-f]+)'\)/Certificate/\$value$`)
 	reCertImport      = regexp.MustCompile(`^/api/v1/CertificateResources\('([0-9A-Fa-f]+)'\)/\$value$`)
+	rePackageExport   = regexp.MustCompile(`^/api/v1/IntegrationPackages\('([^']+)'\)/\$value$`)
 	rePackage         = regexp.MustCompile(`^/api/v1/IntegrationPackages\('([^']+)'\)$`)
 	reDesignCreate    = regexp.MustCompile(`^/api/v1/(\w+)DesigntimeArtifacts$`)
 	reSaveAsVersion   = regexp.MustCompile(`^/api/v1/(\w+)DesigntimeArtifactSaveAsVersion$`)
@@ -1606,6 +1612,10 @@ func (m *Tenant) handle(w http.ResponseWriter, r *http.Request) {
 			notFound(w)
 			return
 		}
+		if m.DownloadBlocked {
+			odataError(w, http.StatusForbidden, "Forbidden", "The integration content cannot be downloaded due to security restrictions. For more information and instructions on how to request temporary access, see SAP Note 3869706.")
+			return
+		}
 		if a.NoDownload {
 			odataError(w, http.StatusBadRequest, "Bad Request", "The artifact cannot be downloaded (configure only)")
 			return
@@ -1643,6 +1653,9 @@ func (m *Tenant) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		m.LogLevels[body["artifactSymbolicName"]] = body
 		writeJSON(w, map[string]any{})
+
+	case r.Method == http.MethodGet && rePackageExport.MatchString(path):
+		m.servePackageExport(w, rePackageExport.FindStringSubmatch(path)[1])
 
 	case r.Method == http.MethodGet && rePackage.MatchString(path):
 		id := rePackage.FindStringSubmatch(path)[1]
@@ -1866,6 +1879,10 @@ func (m *Tenant) handle(w http.ResponseWriter, r *http.Request) {
 		// for an artifact of any type; the other types only for their own
 		if a == nil || a.DesignVersion == "" || (a.Type != mm[1] && mm[1] != "MessageMapping") {
 			notFound(w)
+			return
+		}
+		if !strings.Contains(r.Header.Get("Accept"), "json") { // like the tenant: XML unless asked for JSON
+			_, _ = io.WriteString(w, `<?xml version="1.0" encoding="utf-8"?><entry xmlns="http://www.w3.org/2005/Atom"/>`)
 			return
 		}
 		d := map[string]string{"Id": mm[2], "Version": a.DesignVersion, "PackageId": a.Package}

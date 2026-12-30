@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cpars-innovation/cpicli/pkg/pkgexport"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
@@ -45,6 +46,8 @@ type HTTPExecuter struct {
 	// bearer is sent as the Authorization of every request.
 	basePath string
 	bearer   string
+	// exports is shared by the copies WithContext returns.
+	exports *pkgexport.Cache
 }
 
 // ForEndpoint configures the executer for a runtime endpoint of an integration
@@ -121,7 +124,7 @@ func New(oauthHost string, oauthPath string, clientId string, clientSecret strin
 
 // NewWithOptions returns an executer configured by o.
 func NewWithOptions(o Options) *HTTPExecuter {
-	e := &HTTPExecuter{host: o.Host, scheme: o.Scheme, port: o.Port, showLogs: o.ShowLogs, csrf: &csrf{},
+	e := &HTTPExecuter{host: o.Host, scheme: o.Scheme, port: o.Port, showLogs: o.ShowLogs, csrf: &csrf{}, exports: &pkgexport.Cache{},
 		basePath: strings.TrimSuffix(o.BasePath, "/")}
 	base := o.HTTPClient
 	if base == nil {
@@ -185,6 +188,14 @@ func (e *HTTPExecuter) WithContext(ctx context.Context) *HTTPExecuter {
 	c := *e
 	c.ctx = ctx
 	return &c
+}
+
+// PackageExports is this session's cache of package exports (see pkgexport).
+func (e *HTTPExecuter) PackageExports() *pkgexport.Cache {
+	if e.exports == nil {
+		return &pkgexport.Cache{}
+	}
+	return e.exports
 }
 
 // Context is the executer's context (context.Background without one).
@@ -370,6 +381,10 @@ func (e *HTTPError) Error() string {
 	}
 	return fmt.Sprintf("%v call failed with response code = %d", e.CallType, e.StatusCode)
 }
+
+// DownloadBlocked reports SAP's block of artifact downloads (SAP Note
+// 3869706), see pkgexport.
+func (e *HTTPError) DownloadBlocked() bool { return pkgexport.Blocked(e.StatusCode, e.Body) }
 
 // GatewayRefusal reports a refusal of the cpictl gateway (gateway mode): a
 // 403 whose OData error has code "scope". The tenant never saw the request.
