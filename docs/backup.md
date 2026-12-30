@@ -64,6 +64,12 @@ Everything for that is in **[vault.md](vault.md)**:
   and Google Secret Manager;
 - the nightly coverage check and rotation.
 
+### Packages only
+
+`--content-only` backs up packages, artifacts and parameters and reads nothing else of the tenant, for a quick backup
+before a change (`--packages Orders --content-only`). It is no disaster recovery backup: `index.json` says
+`contentOnly`, and `backup diff` then compares packages and artifacts only.
+
 ### Not backed up
 
 - Message processing logs, JMS message contents, data store entries and variable values

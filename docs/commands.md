@@ -489,6 +489,7 @@ when no archive could be written.
 
 ```
       --cells[=true|false]              Also record what is deployed on integration cells
+      --content-only[=true|false]       Only packages, artifacts and parameters: read nothing else of the tenant (not a full disaster recovery backup)
       --dir string                      Folder for the archive (default ".")
       --output-file string              Archive file (instead of a generated name in --dir)
       --packages strings                Only these packages (patterns with *)

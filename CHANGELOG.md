@@ -7,6 +7,9 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 - The packages under `pkg/` build for the browser (`GOOS=js GOARCH=wasm`), for tools that run cpictl's core in a
   browser extension; CI checks it.
+- `backup create --content-only`: packages, artifacts and parameters, without reading the tenant's credentials metadata,
+  keystore, Partner Directory, deployment state or runtime data names. `backup diff` compares only packages and artifacts
+  when one side is such a backup.
 
 ## 0.54.0
 

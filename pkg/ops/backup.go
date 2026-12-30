@@ -61,6 +61,9 @@ type BackupFile struct {
 // BackupIndex is index.json: everything a comparison needs, without the
 // content (versions, hashes, states, names).
 type BackupIndex struct {
+	// ContentOnly: only packages were read (BackupOptions.ContentOnly); the
+	// other areas are empty because nobody looked, not because the tenant is.
+	ContentOnly      bool                 `json:"contentOnly,omitempty"`
 	Packages         []BackupPackage      `json:"packages"`
 	Runtime          []RuntimeState       `json:"runtime"`
 	Credentials      []BackupCredential   `json:"credentials"`
@@ -163,6 +166,10 @@ type BackupOptions struct {
 	Output string
 	// Packages limits the packages (patterns with *; empty: all).
 	Packages []string
+	// ContentOnly backs up packages, artifacts and their parameters and
+	// reads nothing else of the tenant (no credentials metadata, keystore,
+	// Partner Directory, deployment state or runtime data names).
+	ContentOnly bool
 	// Previous is an earlier backup of the same tenant: an artifact whose
 	// content SAP refuses (see pkgexport, e.g. a draft in its package) is
 	// taken from it when it did not change since.
@@ -335,6 +342,10 @@ func newBackupBuilder(dir string, exe *httpclnt.HTTPExecuter, host string, opts 
 func (b *backupBuilder) collect(ctx context.Context, opts BackupOptions) error {
 	if err := b.packages(ctx, opts); err != nil {
 		return err
+	}
+	if opts.ContentOnly {
+		b.idx.ContentOnly = true
+		return ctx.Err()
 	}
 	b.partnerDirectory()
 	b.runtime(opts.Cells)

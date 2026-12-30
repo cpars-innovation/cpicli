@@ -263,6 +263,9 @@ func DiffBackupIndexes(a, b *BackupIndex) []BackupChange {
 		return m
 	}
 	cmpMaps("artifact", artifacts(a), artifacts(b))
+	if a.ContentOnly || b.ContentOnly {
+		return out
+	}
 
 	runtime := func(i *BackupIndex) map[string]string {
 		m := map[string]string{}

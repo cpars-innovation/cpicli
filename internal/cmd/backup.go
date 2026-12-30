@@ -74,7 +74,8 @@ when no archive could be written.`,
 			cells, _ := cmd.Flags().GetBool("cells")
 			parallel, _ := cmd.Flags().GetInt("parallel")
 			previous, _ := cmd.Flags().GetString("previous")
-			res, err := ops.CreateBackup(cmd.Context(), tenantExecuter(cmd), sd.Target(), ops.BackupOptions{Output: out, Packages: packages, Previous: previous,
+			contentOnly, _ := cmd.Flags().GetBool("content-only")
+			res, err := ops.CreateBackup(cmd.Context(), tenantExecuter(cmd), sd.Target(), ops.BackupOptions{Output: out, Packages: packages, Previous: previous, ContentOnly: contentOnly,
 				Cells: cells, Parallel: parallel, CpictlVersion: cmd.Root().Version, Progress: progressLogger(cmd)})
 			if err != nil {
 				return err
@@ -101,8 +102,10 @@ when no archive could be written.`,
 	c.Flags().Bool("schedule-folders", false, "Write into daily/, weekly/ (Sundays) or monthly/ (1st of the month) below --dir")
 	c.Flags().StringSlice("packages", nil, "Only these packages (patterns with *)")
 	c.Flags().String("previous", "", "Earlier backup of this tenant: artifacts SAP refuses to export (a draft in their package) are taken from it when unchanged since")
+	c.Flags().Bool("content-only", false, "Only packages, artifacts and parameters: read nothing else of the tenant (not a full disaster recovery backup)")
 	c.Flags().Bool("cells", false, "Also record what is deployed on integration cells")
 	c.Flags().Int("parallel", 8, "Artifacts downloaded at a time")
+	c.MarkFlagsMutuallyExclusive("content-only", "cells")
 	return c
 }
 
@@ -164,7 +167,7 @@ Directory parameters, number ranges, variables, data stores, JMS queues.`,
 			} else {
 				cells, _ := cmd.Flags().GetBool("cells")
 				var warnings []string
-				b, warnings, err = ops.BuildTenantIndex(cmd.Context(), tenantExecuter(cmd), tenantTarget(cmd), ops.BackupOptions{Cells: cells})
+				b, warnings, err = ops.BuildTenantIndex(cmd.Context(), tenantExecuter(cmd), tenantTarget(cmd), ops.BackupOptions{Cells: cells, ContentOnly: a.ContentOnly})
 				if err != nil {
 					return err
 				}
