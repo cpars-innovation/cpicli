@@ -78,6 +78,12 @@ package. SAP refuses to export a package that contains a **draft**, so one draft
 out of the backup: the manifest names the drafts and the run exits with 7. Save drafts as a version before the
 backup runs; keep Git as the source of truth.
 
+`--previous <archive>` closes most of the gap: an artifact SAP refuses is taken from that earlier backup of the same
+tenant when its version, last change and configured parameters are still the same (`reusedFrom` in index.json, no
+warning). Pass the last backup every time, reused artifacts are carried on. Still missing, with a warning: the drafts,
+and artifacts changed since in a package that has a draft. In a Git repository `cpictl snapshot --incremental` does the
+same. Run either often (every hour costs a few reads per artifact) so that a change is saved before the next draft.
+
 ## Exit codes
 
 - **`backup create`:**

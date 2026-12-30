@@ -53,7 +53,8 @@ be read (the archive is written, the manifest lists the warnings); other codes
 when no archive could be written.`,
 		Example: `  cpictl backup create --dir ./backups
   cpictl backup create --dir ./backups --schedule-folders --cells
-  cpictl backup create --output nightly.tar.gz --packages 'SD_*,FI_*'`,
+  cpictl backup create --output nightly.tar.gz --packages 'SD_*,FI_*'
+  cpictl backup create --dir ./backups --previous backups/last.tar.gz   # packages with drafts: reuse what did not change`,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			sd := serviceDetails(cmd)
@@ -72,7 +73,8 @@ when no archive could be written.`,
 			packages, _ := cmd.Flags().GetStringSlice("packages")
 			cells, _ := cmd.Flags().GetBool("cells")
 			parallel, _ := cmd.Flags().GetInt("parallel")
-			res, err := ops.CreateBackup(cmd.Context(), tenantExecuter(cmd), sd.Target(), ops.BackupOptions{Output: out, Packages: packages,
+			previous, _ := cmd.Flags().GetString("previous")
+			res, err := ops.CreateBackup(cmd.Context(), tenantExecuter(cmd), sd.Target(), ops.BackupOptions{Output: out, Packages: packages, Previous: previous,
 				Cells: cells, Parallel: parallel, CpictlVersion: cmd.Root().Version, Progress: progressLogger(cmd)})
 			if err != nil {
 				return err
@@ -85,6 +87,9 @@ when no archive could be written.`,
 			if n := m.Counts["standardContentArtifacts"]; n > 0 {
 				log.Info().Msgf("%d artifacts in %d standard packages: parameters only (restore copies them from Discover)", n, m.Counts["standardContentPackages"])
 			}
+			if n := m.Counts["reusedArtifacts"]; n > 0 {
+				log.Info().Msgf("%d unchanged artifact(s) taken from the previous backup: SAP refused their content", n)
+			}
 			if !m.Complete {
 				return output.Partial(fmt.Errorf("backup written, but %d item(s) could not be backed up (see warnings in the manifest)", len(m.Warnings)))
 			}
@@ -95,6 +100,7 @@ when no archive could be written.`,
 	c.Flags().String("output-file", "", "Archive file (instead of a generated name in --dir)")
 	c.Flags().Bool("schedule-folders", false, "Write into daily/, weekly/ (Sundays) or monthly/ (1st of the month) below --dir")
 	c.Flags().StringSlice("packages", nil, "Only these packages (patterns with *)")
+	c.Flags().String("previous", "", "Earlier backup of this tenant: artifacts SAP refuses to export (a draft in their package) are taken from it when unchanged since")
 	c.Flags().Bool("cells", false, "Also record what is deployed on integration cells")
 	c.Flags().Int("parallel", 8, "Artifacts downloaded at a time")
 	return c

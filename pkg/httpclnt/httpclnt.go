@@ -235,6 +235,11 @@ func (e *HTTPExecuter) Exec(method string, path string, body io.Reader, headers 
 		return resp, err
 	}
 
+	// what is kept may be outdated by this write (a parameter change need not
+	// move the artifact's last change)
+	if e.exports != nil {
+		defer e.exports.Clear()
+	}
 	token, cookies, generation, err := e.csrfCurrent(e.AuthType == "BASIC" && !e.csrfOnDemand)
 	if err != nil {
 		return nil, err

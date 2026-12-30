@@ -111,6 +111,29 @@ func TestFolderEntries(t *testing.T) {
 	assert.Equal(t, "A", string(b))
 }
 
+type tenantError string
+
+func (e tenantError) Error() string         { return "HTTP 500" }
+func (e tenantError) TenantMessage() string { return string(e) }
+
+func TestDraftError(t *testing.T) {
+	const head = "Package export failed. It contains the following artifacts are in draft state: [ "
+	assert.NoError(t, draftError("P", tenantError("a flow in draft state [ {Name=x} ]")))
+	assert.NoError(t, draftError("P", errors.New("x")))
+	assert.EqualError(t, draftError("P", tenantError(head+"{Type=IFlow, Name=A\x1b[31m\nb}, {Type=IFlow, Name=C} ]")),
+		"SAP does not export package P while it contains drafts (A[31mb, C): save them as a version, then retry")
+	many := draftError("P", tenantError(head+strings.Repeat("{Name="+strings.Repeat("n", 500)+"}", 1000)+" ]"))
+	assert.ErrorContains(t, many, "and 990 more")
+	assert.Less(t, len(many.Error()), 1500)
+}
+
+func TestMillis(t *testing.T) {
+	for in, want := range map[string]string{"1792142911975": "1792142911975", "/Date(1792142911975)/": "1792142911975",
+		"/Date(1792142911975+0000)/": "1792142911975", "": "", "2026-12-01": ""} {
+		assert.Equal(t, want, millis(in), in)
+	}
+}
+
 func TestCache(t *testing.T) {
 	modified, version, exports := "1", "1.0.0", 0
 	get := func(_ context.Context, path string) ([]byte, error) {
@@ -138,6 +161,10 @@ func TestCache(t *testing.T) {
 	modified = "2"
 	assert.Equal(t, "2", read(), "changed without a new version: exported again")
 	assert.Equal(t, 2, exports)
+
+	c.Clear()
+	assert.Equal(t, "2", read())
+	assert.Equal(t, 3, exports, "a write to the tenant clears it")
 
 	_, err := c.Artifact(context.Background(), get, "Integration", "F", "0.9.0")
 	require.ErrorContains(t, err, "only the current version")

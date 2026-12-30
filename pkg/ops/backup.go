@@ -25,6 +25,7 @@ import (
 	"github.com/cpars-innovation/cpicli/pkg/cpi"
 	"github.com/cpars-innovation/cpicli/pkg/httpclnt"
 	"github.com/cpars-innovation/cpicli/pkg/pdrepo"
+	"github.com/cpars-innovation/cpicli/pkg/pkgexport"
 	"github.com/rs/zerolog/log"
 	"gopkg.in/yaml.v3"
 )
@@ -106,6 +107,12 @@ type BackupArtifact struct {
 	// SkippedStandardContent for the artifacts of READ_ONLY packages, which
 	// a restore copies from Discover instead of uploading.
 	Skipped string `json:"skipped,omitempty"`
+	// ReusedFrom is the time of the earlier backup the zip comes from
+	// (BackupOptions.Previous): the tenant refused it now, and version, last
+	// change and parameters are still those of that backup.
+	ReusedFrom *time.Time `json:"reusedFrom,omitempty"`
+
+	blocked error // the tenant refuses the content; settled by reusePrevious
 }
 
 // SkippedStandardContent marks an artifact of a standard (READ_ONLY)
@@ -156,6 +163,10 @@ type BackupOptions struct {
 	Output string
 	// Packages limits the packages (patterns with *; empty: all).
 	Packages []string
+	// Previous is an earlier backup of the same tenant: an artifact whose
+	// content SAP refuses (see pkgexport, e.g. a draft in its package) is
+	// taken from it when it did not change since.
+	Previous string
 	// Cells also records the deployment state of integration cells.
 	Cells bool
 	// Parallel is the number of artifacts downloaded at a time (default 8).
@@ -242,6 +253,13 @@ func CreateBackup(ctx context.Context, exe *httpclnt.HTTPExecuter, host string, 
 	if opts.Parallel <= 0 {
 		opts.Parallel = 8
 	}
+	var previous *previousBackup
+	if opts.Previous != "" {
+		var err error
+		if previous, err = openPrevious(opts.Previous, cpi.TenantID(host)); err != nil {
+			return nil, err
+		}
+	}
 	work, err := atomicfile.MkdirTemp(filepath.Dir(opts.Output), ".cpictl-backup-")
 	if err != nil {
 		return nil, err
@@ -251,6 +269,7 @@ func CreateBackup(ctx context.Context, exe *httpclnt.HTTPExecuter, host string, 
 	if err := b.collect(ctx, opts); err != nil {
 		return nil, err
 	}
+	b.reusePrevious(previous)
 
 	b.man.Complete = len(b.man.Warnings) == 0
 	b.man.Counts["packages"] = len(b.idx.Packages)
@@ -259,6 +278,9 @@ func CreateBackup(ctx context.Context, exe *httpclnt.HTTPExecuter, host string, 
 		for _, a := range p.Artifacts {
 			if a.Skipped == SkippedStandardContent {
 				b.man.Counts["standardContentArtifacts"]++
+			}
+			if a.ReusedFrom != nil {
+				b.man.Counts["reusedArtifacts"]++
 			}
 		}
 		if strings.EqualFold(p.Mode, "READ_ONLY") {
@@ -431,6 +453,10 @@ func (b *backupBuilder) download(pkg string, a *cpi.ArtifactDetails, r *BackupAr
 	}
 	if err := dt.Download(target, a.Id); err != nil {
 		_ = os.Remove(target)
+		if _, ok := errors.AsType[*pkgexport.BlockedError](err); ok {
+			r.blocked = err
+			return
+		}
 		b.warn("artifact %s of package %s could not be downloaded: %v", a.Id, pkg, err)
 		return
 	}

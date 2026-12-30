@@ -16,10 +16,12 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf16"
 )
 
@@ -30,6 +32,9 @@ const (
 	maxIndex    = 64 << 20  // resources.cnt
 	maxArtifact = 512 << 20 // one artifact's archive
 	maxKept     = 4         // package exports a Cache holds
+	maxKeptSize = 128 << 20 // a larger export is used once and not kept
+	maxDrafts   = 10        // names in a DraftError's message
+	maxName     = 100       // runes of such a name
 )
 
 // keepFor is how long a Cache holds an export (memory; whether it is still
@@ -96,10 +101,29 @@ type DraftError struct {
 }
 
 func (e *DraftError) Error() string {
-	return fmt.Sprintf("SAP does not export package %s while it contains drafts (%s): save them as a version, then retry", e.Package, strings.Join(e.Drafts, ", "))
+	names := strings.Join(e.Drafts[:min(len(e.Drafts), maxDrafts)], ", ")
+	if n := len(e.Drafts) - maxDrafts; n > 0 {
+		names += fmt.Sprintf(" and %d more", n)
+	}
+	return fmt.Sprintf("SAP does not export package %s while it contains drafts (%s): save them as a version, then retry", plain(e.Package), names)
 }
 
 func (e *DraftError) Unwrap() error { return e.Err }
+
+// plain makes a name from the tenant safe to print: no control characters,
+// at most maxName runes.
+func plain(s string) string {
+	r := []rune(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s))
+	if len(r) > maxName {
+		return string(r[:maxName]) + "…"
+	}
+	return string(r)
+}
 
 var reDraft = regexp.MustCompile(`Name=([^}]*)\}`)
 
@@ -108,12 +132,16 @@ var reDraft = regexp.MustCompile(`Name=([^}]*)\}`)
 // string, as httpclnt.HTTPError does.
 func draftError(pkg string, err error) error {
 	var m interface{ TenantMessage() string }
-	if !errors.As(err, &m) || !strings.Contains(m.TenantMessage(), "in draft state") {
+	if !errors.As(err, &m) {
+		return nil
+	}
+	head, list, ok := strings.Cut(m.TenantMessage(), "[")
+	if !ok || !strings.HasPrefix(head, "Package export failed") || !strings.Contains(head, "in draft state") {
 		return nil
 	}
 	d := &DraftError{Package: pkg, Err: err}
-	for _, n := range reDraft.FindAllStringSubmatch(m.TenantMessage(), -1) {
-		d.Drafts = append(d.Drafts, n[1])
+	for _, n := range reDraft.FindAllStringSubmatch(list, -1) {
+		d.Drafts = append(d.Drafts, plain(n[1]))
 	}
 	return d
 }
@@ -160,14 +188,19 @@ func (c *Cache) Artifact(ctx context.Context, get Get, artifactType, id, version
 		}
 		return nil, err
 	}
-	e.data, e.draft = data, nil
+	e.data, e.draft = nil, nil
+	if len(data) <= maxKeptSize {
+		e.data = data
+	}
 	return extract(data, want)
 }
 
 func (c *Cache) entry(pkg string) *entry {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if e := c.entries[pkg]; e != nil {
+	if e := c.entries[pkg]; e != nil { // the latest used last
+		i := slices.Index(c.order, pkg)
+		c.order = append(slices.Delete(c.order, i, i+1), pkg)
 		return e
 	}
 	if c.entries == nil {
@@ -182,6 +215,13 @@ func (c *Cache) entry(pkg string) *entry {
 	c.order = append(c.order, pkg)
 	time.AfterFunc(keepFor, func() { c.drop(pkg, e) })
 	return e
+}
+
+// Clear forgets every kept export (after a write to the tenant).
+func (c *Cache) Clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries, c.order = nil, nil
 }
 
 func (c *Cache) drop(pkg string, e *entry) {
@@ -250,7 +290,7 @@ func extract(export []byte, want wanted) ([]byte, error) {
 	switch {
 	case found == nil:
 		return nil, fmt.Errorf("%w: %s is not in it", errStale, want.id)
-	case (found.ResourceType == "IFlow") != (want.artifactType == "Integration"):
+	case !sameType(found.ResourceType, want.artifactType):
 		return nil, fmt.Errorf("the package export lists %s as %s, not as %s", want.id, found.ResourceType, want.artifactType)
 	case found.IsRestricted || found.PrivilegeState != "EDIT_ALLOWED":
 		return nil, fmt.Errorf("%s is restricted content of its publisher (configure only)", want.id)
@@ -266,6 +306,19 @@ func extract(export []byte, want wanted) ([]byte, error) {
 		return content, nil
 	}
 	return withDescription(content, strings.Join(found.Attributes["Description"].Values, ""))
+}
+
+// sameType compares an index's resource type with an artifact type. Only
+// IFlow is confirmed on a tenant; a name cpictl does not know is accepted for
+// the types other than Integration (the ID is unique).
+func sameType(resource, artifact string) bool {
+	switch resource {
+	case "IFlow":
+		return artifact == "Integration"
+	case "ValueMapping", "MessageMapping", "ScriptCollection":
+		return artifact == resource
+	}
+	return artifact != "Integration"
 }
 
 // readEntry reads the only entry of that name.
@@ -363,14 +416,19 @@ func escape(s string) string {
 }
 
 // millis is an OData time as epoch milliseconds: the tenant sends them plain
-// or as /Date(…)/. "" for anything else.
+// or as /Date(…)/, with or without an offset (which does not change the
+// time). "" for anything else.
 func millis(s string) string {
-	s = strings.TrimSuffix(strings.TrimPrefix(s, "/Date("), ")/")
+	if m := reDate.FindStringSubmatch(s); m != nil {
+		s = m[1]
+	}
 	if _, err := strconv.ParseInt(s, 10, 64); err != nil {
 		return ""
 	}
 	return s
 }
+
+var reDate = regexp.MustCompile(`^/Date\((-?\d+)(?:[+-]\d+)?\)/$`)
 
 func key(s string) string {
 	return "'" + url.PathEscape(strings.ReplaceAll(s, "'", "''")) + "'"

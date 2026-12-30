@@ -493,6 +493,7 @@ when no archive could be written.
       --output-file string              Archive file (instead of a generated name in --dir)
       --packages strings                Only these packages (patterns with *)
       --parallel int                    Artifacts downloaded at a time (default 8)
+      --previous string                 Earlier backup of this tenant: artifacts SAP refuses to export (a draft in their package) are taken from it when unchanged since
       --schedule-folders[=true|false]   Write into daily/, weekly/ (Sundays) or monthly/ (1st of the month) below --dir
 ```
 
@@ -502,6 +503,7 @@ when no archive could be written.
   cpictl backup create --dir ./backups
   cpictl backup create --dir ./backups --schedule-folders --cells
   cpictl backup create --output nightly.tar.gz --packages 'SD_*,FI_*'
+  cpictl backup create --dir ./backups --previous backups/last.tar.gz   # packages with drafts: reuse what did not change
 ```
 
 ## backup diff

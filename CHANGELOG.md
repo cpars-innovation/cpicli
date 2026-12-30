@@ -8,7 +8,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - SAP disabled the download of integration content on all tenants (SAP Note 3869706): every artifact download answers
   403. cpictl now recognises that answer and reads the artifact from the export of its package
   (`IntegrationPackages('<id>')/$value`) instead, with a warning, so `download`, `sync`, `snapshot`, `compare`,
-  `drift`, `discover` and `backup` work again. A package is exported once per run. The export is used only when it
+  `drift`, `discover` and `backup` work again. Artifacts of one package share an export. The export is used only when it
   holds the version and last change the tenant reports (never an older state of a draft), and never for restricted or
   configure-only content of its publisher. SAP may close the export too: keep Git as the source of truth; temporary
   access to the download is a support case (component LOD-HCI-PI-OPS). When the export cannot be used, one error names
@@ -16,6 +16,10 @@ All notable changes to cpictl. Coming from FlashPipe? See
   **One draft blocks its whole package**: SAP refuses to export a package that contains a draft, so none of its flows
   can be read until the draft is saved as a version. The error names the drafts; a backup reports those flows and ends
   incomplete (exit 7).
+- `backup create --previous <archive>`: an artifact whose content SAP refuses (a draft in its package) is taken from an
+  earlier backup of the same tenant when its version, last change and parameters did not change since; `reusedFrom` in
+  index.json says from when. Only drafts and artifacts changed since stay missing. `snapshot --incremental` does the
+  same for a Git repository.
 - Access scope: a package export is refused under a scope, as before, because it holds every artifact of the package. A
   scoped user therefore still gets the error above. `pdaddress.Reader` (the guard's own reading of ProcessDirect
   addresses) uses the export when its fetch reports the block (`DownloadBlocked() bool`, as `httpclnt.HTTPError`).
