@@ -32,6 +32,9 @@ jobs:
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
+      - name: browser build (the packages the browser extension uses)
+        run: GOOS=js GOARCH=wasm go build ./pkg/...
+
       # Offline tests against an in-memory mock tenant; also checks that
       # docs/commands.md and docs/examples are up to date.
       - name: test
