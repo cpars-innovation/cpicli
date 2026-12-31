@@ -250,6 +250,7 @@ type MessageLog struct {
 	// ApplicationID is ApplicationMessageId; Package defaults to "P".
 	ApplicationID, Predecessor, Package string
 	Start, End                          time.Time
+	LogLevel                            string // default INFO
 	ErrorText                           string
 	Headers                             map[string]string
 	Attachments                         map[string]string // name -> content (ids att-<guid>-<name>)
@@ -1030,7 +1031,7 @@ func mplJSON(l MessageLog) map[string]any {
 		pkg = "P"
 	}
 	return map[string]any{
-		"MessageGuid": l.Guid, "CorrelationId": l.CorrelationID, "Status": l.Status, "CustomStatus": l.Status, "LogLevel": "INFO",
+		"MessageGuid": l.Guid, "CorrelationId": l.CorrelationID, "Status": l.Status, "CustomStatus": l.Status, "LogLevel": cmp.Or(l.LogLevel, "INFO"),
 		"LogStart": odataDate(l.Start), "LogEnd": odataDate(l.End), "IntegrationFlowName": l.Artifact,
 		"ApplicationMessageId": l.ApplicationID, "PredecessorMessageGuid": l.Predecessor,
 		"IntegrationArtifact": map[string]string{"Id": l.Artifact, "Name": l.Artifact, "Type": "INTEGRATION_FLOW", "PackageId": pkg, "PackageName": pkg + " name"},
