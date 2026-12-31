@@ -13,6 +13,7 @@ import (
 	"github.com/cpars-innovation/cpicli/internal/exitcode"
 	"github.com/cpars-innovation/cpicli/pkg/cpi"
 	"github.com/cpars-innovation/cpicli/pkg/httpclnt"
+	"github.com/cpars-innovation/cpicli/pkg/mask"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -195,4 +196,21 @@ func TestDeleteToolsAreOptIn(t *testing.T) {
 	kept, _, err := ApplyFilters(all, "develop", ToolFilter{Allow: []string{"delete_artifact", "delete_package"}})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"delete_artifact", "delete_package"}, toolNames(kept))
+}
+
+// A loop ID and its file name reach the agent unmasked at any time of day.
+func TestLoopIDIsNotMasked(t *testing.T) {
+	m, err := mask.New(mask.Config{})
+	require.NoError(t, err)
+	root := t.TempDir()
+	for minute := range 24 * 60 {
+		l := NewLedger(root)
+		l.now = func() time.Time { return time.Date(2026, 12, 31, 0, minute, 53, 0, time.UTC) }
+		st, err := l.start("g", LoopLimits{})
+		require.NoError(t, err)
+		for _, s := range []string{st.ID, ".cpi/loops/" + st.ID + ".md"} {
+			out, _ := m.Text(s)
+			require.Equal(t, s, out)
+		}
+	}
 }

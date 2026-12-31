@@ -187,7 +187,10 @@ func (l *Ledger) start(goal string, limits LoopLimits) (*LoopStatus, error) {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
 	now := l.now().UTC()
-	lp := &loop{LoopStatus: LoopStatus{ID: now.Format("20060102-150405") + "-" + hex.EncodeToString(b), Goal: goal, Limits: d, Started: now, Errors: map[string]int{}}, touched: map[string]bool{}}
+	// letters before the digit groups: "-004153" would be masked as a phone
+	// number (00 is the international prefix) in the first hour of the day
+	id := now.Format("20060102T150405Z") + "-r" + hex.EncodeToString(b)
+	lp := &loop{LoopStatus: LoopStatus{ID: id, Goal: goal, Limits: d, Started: now, Errors: map[string]int{}}, touched: map[string]bool{}}
 	if err := statefile.MkdirAll(l.dir(), 0o755); err != nil {
 		return nil, err
 	}
