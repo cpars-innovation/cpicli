@@ -48,6 +48,10 @@ func Outline(data []byte) (string, error) {
 	if m.Collaboration != nil {
 		b.WriteString("\nFlow settings\n")
 		settings("  ", m.Collaboration.Props)
+		// empty has a meaning: headers of the caller do not reach the flow
+		if strings.TrimSpace(m.Collaboration.Props["allowedHeaderList"]) == "" {
+			b.WriteString("  allowedHeaderList: none\n")
+		}
 	}
 	pools := map[string]*Element{}
 	b.WriteString("\nSystems and adapters\n")

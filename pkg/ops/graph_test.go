@@ -202,3 +202,28 @@ func TestLoadGraph(t *testing.T) {
 	_, err = LoadGraph(file)
 	assert.Error(t, err)
 }
+
+func TestGraphSaysCopiesAndDrafts(t *testing.T) {
+	script := ScriptFacts{Name: "a.groovy", Hash: "h1"}
+	g := BuildGraph(&Discovery{IFlows: []IFlowFacts{
+		{ID: "A", Version: "Active", Scripts: []ScriptFacts{script}, CredentialRefs: []string{"C"}},
+		{ID: "B", Version: "1.0.0", Scripts: []ScriptFacts{script, {Name: "b.groovy", Hash: "h2"}}},
+	}})
+	attr := func(id, key string) string {
+		n, ok := g.Node(id)
+		if !ok {
+			t.Fatalf("no node %s", id)
+		}
+		return n.Attrs[key]
+	}
+	if attr("script:h1", "copies") == "" || attr("script:h2", "copies") != "" {
+		t.Error("copies only where several flows hold the same script")
+	}
+	if attr("iflow:A", "draft") != "true" || attr("iflow:B", "draft") != "" {
+		t.Error("only A is a draft")
+	}
+	s, err := g.Neighbors("iflow:A", NeighborOptions{Without: []string{EdgeUsesScript}})
+	if err != nil || len(s.Edges) != 1 || s.Edges[0].Type != EdgeUsesCredential {
+		t.Errorf("%+v %v", s, err)
+	}
+}

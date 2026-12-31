@@ -627,3 +627,15 @@ func TestBareTokenAfterQuote(t *testing.T) {
 		}
 	}
 }
+
+// 22 characters with the country code of Costa Rica and, by chance, a valid
+// check sum: a name in the dependency map, no IBAN.
+func TestNamesAreNoIBAN(t *testing.T) {
+	in := `{"id":"credential:Returns_API"}`
+	if out, st := Default().Text(in); out != in {
+		t.Errorf("%s (%s)", out, st)
+	}
+	if out, _ := Default().Text(`{"id":"DE89370400440532013000"}`); strings.Contains(out, "0532013000") {
+		t.Errorf("a real IBAN is shown: %s", out)
+	}
+}

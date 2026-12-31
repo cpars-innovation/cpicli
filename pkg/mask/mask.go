@@ -883,8 +883,13 @@ var ibanLengths = map[string]int{
 	"SO": 23, "ST": 25, "SV": 28, "TL": 23, "TN": 24, "TR": 26, "UA": 29, "VA": 22, "VG": 24, "XK": 20, "YE": 30,
 }
 
+var reIBANShape = regexp.MustCompile(`^[A-Z]{2}[0-9]{2}[A-Z0-9]+$`)
+
 func ibanValid(s string) bool {
 	c := strings.ToUpper(strings.ReplaceAll(s, " ", ""))
+	if !reIBANShape.MatchString(c) { // a node ID such as credential:Returns_API
+		return false
+	}
 	// the country's exact length: a hash or an ID passes mod-97 one time in
 	// 97, but rarely also has a country code and its length (cpicli#75)
 	if n, ok := ibanLengths[c[:min(2, len(c))]]; !ok || len(c) != n {

@@ -219,10 +219,14 @@ func BuildGraph(d *Discovery) *Graph {
 			f.ID = f.Source + "/" + f.ID // also for the flow's own endpoints and entities
 		}
 		f.PackageID = pkgKey(f.Source, f.PackageID)
+		draft := ""
+		if strings.EqualFold(f.Version, "active") { // SAP's word for a state not saved as a version
+			draft = "true"
+		}
 		flow := b.node(NodeIFlow, f.ID, name, map[string]string{
 			"package": f.PackageID, "version": f.Version, "runtimeStatus": f.RuntimeStatus, "path": f.Path, "description": plainText(f.Description),
 			"logLevel": f.LogLevel, "triggers": triggerSummary(f.Triggers), "error": f.Error, "idocTypes": idocTypeSummary(f.IDocTypes),
-			"source": f.Source,
+			"source": f.Source, "draft": draft,
 		})
 		if f.PackageID != "" {
 			b.edge(GraphEdge{From: b.node(NodePackage, f.PackageID, f.PackageID, nil), To: flow, Type: EdgeContains})
@@ -694,6 +698,8 @@ type NeighborOptions struct {
 	Direction string
 	// EdgeTypes limits the edges followed (empty: all).
 	EdgeTypes []string
+	// Without are edge types left out (empty: none).
+	Without []string
 	// Depth is the number of hops, 1 to 3 (default 1).
 	Depth int
 	// Limit is the maximum number of edges returned (default 200).
@@ -741,7 +747,7 @@ func (g *Graph) Neighbors(ref string, opts NeighborOptions) (*Subgraph, error) {
 		for _, id := range frontier {
 			for _, i := range g.adjacent(id, opts.Direction) {
 				e := g.Edges[i]
-				if seenEdge[i] || (len(opts.EdgeTypes) > 0 && !slices.Contains(opts.EdgeTypes, e.Type)) {
+				if seenEdge[i] || slices.Contains(opts.Without, e.Type) || (len(opts.EdgeTypes) > 0 && !slices.Contains(opts.EdgeTypes, e.Type)) {
 					continue
 				}
 				if len(res.Edges) >= opts.Limit {
@@ -890,7 +896,7 @@ func scriptAttrs(s ScriptFacts, collection bool) map[string]string {
 
 // countScriptUsages sets "usages" on each script node: the number of flows
 // that use it (a flow script used by several flows is one node, a
-// candidate for a script collection).
+// candidate for a script collection), and says that these are copies.
 func (b *graphBuilder) countScriptUsages() {
 	count := map[string]int{}
 	for _, e := range b.g.Edges {
@@ -906,6 +912,9 @@ func (b *graphBuilder) countScriptUsages() {
 			b.g.Nodes[i].Attrs = map[string]string{}
 		}
 		b.g.Nodes[i].Attrs["usages"] = fmt.Sprint(count[n.ID])
+		if count[n.ID] > 1 && n.Attrs["reusable"] == "false" {
+			b.g.Nodes[i].Attrs["copies"] = "separate file in each flow, changing one leaves the others as they are"
+		}
 	}
 }
 

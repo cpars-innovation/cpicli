@@ -22,6 +22,9 @@ All notable changes to cpictl. Coming from FlashPipe? See
   "response code = 204". The headers of SAP's timer are told apart from the flow's own.
 - `diff` treats the pool of a process SAP gave a new ID as the same one. Go API: `iflow.DiffOptions.IgnoreEditorFill`
   leaves out what SAP's editor adds when it saves.
+- Masking: a name such as `credential:Returns_API` is no longer taken for an IBAN when its length and check sum match by chance.
+- Graph: a script used by several flows says that these are separate copies (`copies`), a flow with a draft says so (`draft`).
+  Go API: `NeighborOptions.Without` leaves out edge types.
 - Go API: `iflow.Outline` writes a flow as short text for an AI model, without drawing, empty settings and secrets.
 - `lint --list-rules -o json` and the MCP rule list say for every rule why it matters (`why`).
 - Go API: `BackupOptions.ParametersInFiles` for downloads that already hold the configured parameter values;
