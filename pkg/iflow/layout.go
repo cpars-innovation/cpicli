@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -86,6 +87,7 @@ const (
 	poolPadT     = 40
 	poolPadB     = 40
 	poolGap      = 60
+	poolMinW     = 300
 	subPadX      = 30
 	subPadTop    = 40
 	subPadBottom = 30
@@ -125,6 +127,7 @@ type lnode struct {
 	layer, order int
 	seq, dfs     int
 	key          float64
+	below        float64 // height of the name below the shape
 	preds, succs []*lnode
 	dummy        bool
 	free         bool
@@ -276,43 +279,48 @@ func (l *layouter) layoutAll(root *etree.Element) {
 	}
 
 	blocks := make([]*lblock, len(processes))
-	contentW := 0.0
 	for i, proc := range processes {
 		blocks[i] = l.layoutContainer(proc)
 		blocks[i].pool = poolFor[proc.SelectAttrValue("id", "")]
-		contentW = math.Max(contentW, blocks[i].w)
 	}
 	x0 := float64(margin)
 	if len(senders) > 0 {
 		x0 += endpointW + endpointGap
 	}
-	poolW := math.Max(contentW+poolPadL+poolPadR, 400)
-	heights := make([]float64, len(blocks))
+	sizes := make([]rect, len(blocks))
 	for i, b := range blocks {
-		heights[i] = math.Max(b.h+poolPadT+poolPadB, 160)
+		sizes[i] = rect{w: math.Max(b.w+poolPadL+poolPadR, poolMinW), h: math.Max(b.h+poolPadT+poolPadB, 160)}
 	}
-	placePools := func(bandAbove, bandBelow []bool) []rect {
+	pools := make([]rect, len(blocks))
+	// the processes in rows, with free bands for receivers above and below
+	placePools := func(rows [][]int, bandAbove, bandBelow []bool) {
 		y := float64(topMargin)
-		var pools []rect
-		for i, b := range blocks {
-			if bandAbove != nil && bandAbove[i] {
+		for k, row := range rows {
+			if bandAbove[k] {
 				y += endpointH + endpointGap
 			}
-			h := heights[i]
-			pool := rect{x0, y, poolW, h}.rounded()
-			pools = append(pools, pool)
-			if b.pool != "" {
-				l.set(b.pool, pool)
+			x, bottom := x0, y
+			for _, i := range row {
+				b := blocks[i]
+				pools[i] = rect{x, y, sizes[i].w, sizes[i].h}.rounded()
+				if b.pool != "" {
+					l.set(b.pool, pools[i])
+				}
+				l.place(b, x+poolPadL, y+poolPadT+math.Round((sizes[i].h-poolPadT-poolPadB-b.h)/2), pools[i])
+				x += sizes[i].w + poolGap
+				bottom = math.Max(bottom, y+sizes[i].h)
 			}
-			l.place(b, pool.x+poolPadL, pool.y+poolPadT+math.Round((h-poolPadT-poolPadB-b.h)/2), pool)
-			y += h + poolGap
-			if bandBelow != nil && bandBelow[i] {
+			y = bottom + poolGap
+			if bandBelow[k] {
 				y += endpointH + endpointGap
 			}
 		}
-		return pools
 	}
-	pools := placePools(nil, nil)
+	single := make([][]int, len(blocks)) // to look at each pool alone
+	for i := range blocks {
+		single[i] = []int{i}
+	}
+	placePools(single, make([]bool, len(blocks)), make([]bool, len(blocks)))
 
 	// receivers above (else below) the step that calls them, with a straight
 	// line when nothing of the pool is in between; the others to the right
@@ -327,7 +335,7 @@ func (l *layouter) layoutAll(root *etree.Element) {
 	}
 	var near []stacked
 	var right []*etree.Element
-	bandAbove, bandBelow := make([]bool, len(pools)), make([]bool, len(pools))
+	closed := make([]bool, len(pools)) // has a receiver at its right side
 	for _, p := range receivers {
 		id := p.SelectAttrValue("id", "")
 		step := ""
@@ -344,24 +352,51 @@ func (l *layouter) layoutAll(root *etree.Element) {
 			right = append(right, p)
 			continue
 		}
-		r, pool := l.pos[step], pools[i]
+		up, okUp := l.wayOut(step, false)
+		down, okDown := l.wayOut(step, true)
+		x := l.pos[step].cx()
 		switch {
-		case l.clearV(r.cx(), pool.y, r.y, step):
-			near, bandAbove[i] = append(near, stacked{id, step, i, false}), true
-		case l.clearV(r.cx(), r.bottom(), pool.bottom(), step):
-			near, bandBelow[i] = append(near, stacked{id, step, i, true}), true
+		case okUp && (!okDown || math.Abs(up.x-x) <= math.Abs(down.x-x)):
+			near = append(near, stacked{id, step, i, false})
+		case okDown:
+			near = append(near, stacked{id, step, i, true})
 		default:
-			right = append(right, p)
+			right, closed[i] = append(right, p), true
 		}
 	}
+	opened := make([]bool, len(pools)) // has a sender at its left side
+	for _, f := range flows {
+		if _, ok := l.node[f.SelectAttrValue("sourceRef", "")]; ok {
+			continue
+		}
+		if i, ok := poolIndex[l.poolOf[f.SelectAttrValue("targetRef", "")]]; ok {
+			opened[i] = true
+		}
+	}
+	rows := l.poolRows(blocks, opened, closed)
+	rowOf := make([]int, len(pools))
+	for k, row := range rows {
+		for _, i := range row {
+			rowOf[i] = k
+		}
+	}
+	bandAbove, bandBelow := make([]bool, len(rows)), make([]bool, len(rows))
+	for _, n := range near {
+		if n.below {
+			bandBelow[rowOf[n.pool]] = true
+		} else {
+			bandAbove[rowOf[n.pool]] = true
+		}
+	}
+	placePools(rows, bandAbove, bandBelow)
 	if len(near) > 0 {
-		pools = placePools(bandAbove, bandBelow)
-		sort.SliceStable(near, func(i, j int) bool { return l.pos[near[i].step].cx() < l.pos[near[j].step].cx() })
-		for i := range pools {
+		out := func(n stacked) float64 { p, _ := l.wayOut(n.step, n.below); return p.x }
+		sort.SliceStable(near, func(i, j int) bool { return out(near[i]) < out(near[j]) })
+		for k, row := range rows {
 			for _, below := range []bool{false, true} {
 				var group []stacked
 				for _, n := range near {
-					if n.pool == i && n.below == below {
+					if rowOf[n.pool] == k && n.below == below {
 						group = append(group, n)
 					}
 				}
@@ -369,33 +404,48 @@ func (l *layouter) layoutAll(root *etree.Element) {
 					continue
 				}
 				desired, seps := make([]float64, len(group)), make([]float64, len(group))
-				for k, n := range group {
-					desired[k], seps[k] = l.pos[n.step].cx()-endpointW/2, endpointW+20
+				for j, n := range group {
+					way, _ := l.wayOut(n.step, below)
+					desired[j], seps[j] = way.x-endpointW/2, endpointW+20
 				}
 				xs := isotonic(desired, seps)
 				shift := math.Max(0, margin-xs[0])
-				y := pools[i].y - endpointGap - endpointH
+				y := pools[row[0]].y - endpointGap - endpointH
 				if below {
-					y = pools[i].bottom() + endpointGap
+					y = 0
+					for _, i := range row {
+						y = math.Max(y, pools[i].bottom()+endpointGap)
+					}
 				}
-				for k, n := range group {
-					l.set(n.id, rect{xs[k] + shift, y, endpointW, endpointH}.rounded())
+				for j, n := range group {
+					l.set(n.id, rect{xs[j] + shift, y, endpointW, endpointH}.rounded())
 				}
 			}
 		}
 	}
-	poolRight := x0 + poolW
-	if len(pools) == 0 {
-		poolRight = x0 + 400
-	}
 	defaultY := float64(topMargin) + 80
-	if len(pools) > 0 {
-		defaultY = pools[0].cy()
+	if len(rows) > 0 {
+		defaultY = pools[rows[0][0]].cy()
+	}
+	// right of the pools at that height
+	rightOf := func(y float64) float64 {
+		x := x0 + poolMinW
+		for _, p := range pools {
+			if y+endpointH/2+10 > p.y && y-endpointH/2-10 < p.bottom() {
+				x = math.Max(x, p.right())
+			}
+		}
+		for _, n := range near {
+			if p := l.pos[n.id]; y+endpointH/2+10 > p.y && y-endpointH/2-10 < p.bottom() {
+				x = math.Max(x, p.right()+20-endpointGap)
+			}
+		}
+		return x + endpointGap
 	}
 
 	// senders left, level with the step they talk to
-	l.placeEndpoints(senders, flows, "targetRef", margin, defaultY)
-	l.placeEndpoints(right, flows, "sourceRef", poolRight+endpointGap, defaultY)
+	l.placeEndpoints(senders, flows, "targetRef", func(float64) float64 { return margin }, defaultY)
+	l.placeEndpoints(right, flows, "sourceRef", rightOf, defaultY)
 
 	// lines
 	for _, b := range blocks {
@@ -404,6 +454,50 @@ func (l *layouter) layoutAll(root *etree.Element) {
 	for _, f := range flows {
 		l.routeMessageFlow(f)
 	}
+}
+
+// poolRows puts the processes into rows: side by side where they are drawn so
+// now, else one below the other, in the order they have. A process with a
+// sender begins a row and one with a receiver at its side ends it.
+func (l *layouter) poolRows(blocks []*lblock, opened, closed []bool) [][]int {
+	order := make([]int, len(blocks))
+	for i := range order {
+		order[i] = i
+	}
+	at := func(i int) (rect, bool) { r, ok := l.old[blocks[i].pool]; return r, ok && blocks[i].pool != "" }
+	sort.SliceStable(order, func(a, b int) bool {
+		ra, okA := at(order[a])
+		rb, okB := at(order[b])
+		if !okA || !okB {
+			return okA && !okB
+		}
+		return ra.y < rb.y
+	})
+	var rows [][]int
+	for _, i := range order {
+		r, ok := at(i)
+		beside := ok && len(rows) > 0
+		if beside {
+			for _, j := range rows[len(rows)-1] {
+				o, drawn := at(j)
+				shared := math.Min(r.bottom(), o.bottom()) - math.Max(r.y, o.y)
+				beside = beside && drawn && shared > math.Min(r.h, o.h)/2 && (r.x >= o.right() || o.x >= r.right())
+			}
+		}
+		if beside {
+			row := append(slices.Clone(rows[len(rows)-1]), i)
+			sort.SliceStable(row, func(a, b int) bool { return l.old[blocks[row[a]].pool].x < l.old[blocks[row[b]].pool].x })
+			for k, j := range row {
+				beside = beside && (k == 0 || !opened[j]) && (k == len(row)-1 || !closed[j])
+			}
+			if beside {
+				rows[len(rows)-1] = row
+				continue
+			}
+		}
+		rows = append(rows, []int{i})
+	}
+	return rows
 }
 
 // layoutContainer lays out the flow nodes of a process or subprocess
@@ -433,6 +527,7 @@ func (l *layouter) layoutContainer(c *etree.Element) *lblock {
 			} else {
 				n.w, n.h = nodeSize(n)
 			}
+			n.below = nameBelow(n.tag, ch.SelectAttrValue("name", ""))
 			ids[id] = n
 			l.node[id] = n
 			b.nodes = append(b.nodes, n)
@@ -573,7 +668,7 @@ func (l *layouter) layoutContainer(c *etree.Element) *lblock {
 	top := 0.0
 	for _, layer := range b.layers {
 		for _, n := range layer {
-			top = math.Max(top, n.y+n.h/2+l.o.VGap)
+			top = math.Max(top, n.y+n.h/2+n.below+l.o.VGap)
 		}
 	}
 	if len(graph) == 0 {
@@ -589,7 +684,7 @@ func (l *layouter) layoutContainer(c *etree.Element) *lblock {
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, n := range b.nodes {
 		minX, minY = math.Min(minX, n.x-n.w/2), math.Min(minY, n.y-n.h/2)
-		maxX, maxY = math.Max(maxX, n.x+n.w/2), math.Max(maxY, n.y+n.h/2)
+		maxX, maxY = math.Max(maxX, n.x+n.w/2), math.Max(maxY, n.y+n.h/2+n.below)
 	}
 	if len(b.nodes) == 0 {
 		return b
@@ -628,8 +723,9 @@ func nodeSize(n *lnode) (w, h float64) {
 	return stepW, stepH
 }
 
-// order sorts the nodes of each layer: tidy by their current height in the
-// diagram, full by flow order and then by the barycentre of the neighbours.
+// order gives the nodes of each layer the key they are sorted by: tidy their
+// current height in the diagram, full their place after sorting by flow order
+// and then by the barycentre of the neighbours.
 func (l *layouter) order(b *lblock) {
 	if l.o.Mode == LayoutTidy {
 		for _, layer := range b.layers {
@@ -639,22 +735,7 @@ func (l *layouter) order(b *lblock) {
 				}
 			}
 		}
-		for _, c := range b.chains {
-			first, last := c.nodes[0], c.nodes[len(c.nodes)-1]
-			for i, n := range c.nodes[1 : len(c.nodes)-1] {
-				f := float64(i+1) / float64(len(c.nodes)-1)
-				n.key = first.key + (last.key-first.key)*f
-			}
-		}
-		for _, layer := range b.layers {
-			sort.SliceStable(layer, func(i, j int) bool {
-				if layer[i].key != layer[j].key {
-					return layer[i].key < layer[j].key
-				}
-				return less(layer[i], layer[j])
-			})
-			renumber(layer)
-		}
+		l.oldKeys(b)
 		return
 	}
 	for _, layer := range b.layers {
@@ -687,6 +768,11 @@ func (l *layouter) order(b *lblock) {
 			}
 			sort.SliceStable(layer, func(a, c int) bool { return layer[a].key < layer[c].key })
 			renumber(layer)
+		}
+	}
+	for _, layer := range b.layers {
+		for _, n := range layer {
+			n.key = float64(n.order)
 		}
 	}
 }
@@ -731,11 +817,26 @@ func (l *layouter) tidyKey(n *lnode, seen map[*lnode]bool) float64 {
 	return math.MaxFloat32
 }
 
-// coordinates assigns columns and heights: each node as close as possible
-// to the median of its neighbours, keeping the order and the gaps.
+// coordinates assigns columns and heights. The gap after a router has room for
+// the names of its ways.
 func (l *layouter) coordinates(b *lblock) {
 	b.colL = make([]float64, len(b.layers))
 	b.colR = make([]float64, len(b.layers))
+	gaps := make([]float64, len(b.layers))
+	for i := range gaps {
+		gaps[i] = l.o.HGap
+	}
+	for _, c := range b.chains {
+		name := math.Min(nameWidth(l.byID[c.flow].SelectAttrValue("name", "")), maxNameW)
+		if name == 0 {
+			continue
+		}
+		if len(c.nodes) > 2 { // the line also passes a column
+			name -= stepW + l.o.HGap
+		}
+		i := c.nodes[0].layer
+		gaps[i] = math.Max(gaps[i], name+wayPad)
+	}
 	x := 0.0
 	for i, layer := range b.layers {
 		w := 0.0
@@ -746,69 +847,9 @@ func (l *layouter) coordinates(b *lblock) {
 		for _, n := range layer {
 			n.x = x + w/2
 		}
-		x += w + l.o.HGap
+		x += w + gaps[i]
 	}
-	sep := func(a, c *lnode) float64 {
-		gap := l.o.VGap
-		if a.dummy || c.dummy {
-			gap = l.o.VGap / 2
-		}
-		return (a.h+c.h)/2 + gap
-	}
-	for _, layer := range b.layers {
-		y := 0.0
-		for i, n := range layer {
-			if i > 0 {
-				y += sep(layer[i-1], n)
-			}
-			n.y = y
-		}
-	}
-	pass := func(layer []*lnode, neighbours func(*lnode) []*lnode) {
-		if len(layer) == 0 {
-			return
-		}
-		desired := make([]float64, len(layer))
-		seps := make([]float64, len(layer))
-		for i, n := range layer {
-			desired[i] = n.y
-			if ns := neighbours(n); len(ns) > 0 {
-				ys := make([]float64, len(ns))
-				for j, m := range ns {
-					ys[j] = m.y
-				}
-				desired[i] = median(ys)
-			}
-			if i > 0 {
-				seps[i-1] = sep(layer[i-1], n)
-			}
-		}
-		for i, y := range isotonic(desired, seps) {
-			layer[i].y = y
-		}
-	}
-	preds := func(n *lnode) []*lnode { return n.preds }
-	succs := func(n *lnode) []*lnode { return n.succs }
-	for range 6 {
-		for i := 1; i < len(b.layers); i++ {
-			pass(b.layers[i], preds)
-		}
-		for i := len(b.layers) - 2; i >= 0; i-- {
-			pass(b.layers[i], succs)
-		}
-	}
-	for i := 1; i < len(b.layers); i++ {
-		pass(b.layers[i], preds)
-	}
-}
-
-func median(v []float64) float64 {
-	sort.Float64s(v)
-	n := len(v)
-	if n%2 == 1 {
-		return v[n/2]
-	}
-	return (v[n/2-1] + v[n/2]) / 2
+	l.heights(b)
 }
 
 // isotonic returns the positions closest (least squares) to desired that
@@ -892,7 +933,15 @@ func (l *layouter) routeBlock(b *lblock) {
 			case i == len(c.nodes)-1 && isJoin(t, c.reversed) && b.clearColumn(t.layer, pa.y, pt.y, t):
 				pts = append(pts, point{pt.x, pa.y})
 			default:
-				m := math.Round(b.ox + (b.colR[a.layer]+b.colL[t.layer])/2)
+				// near the router, so that the names of its ways have room
+				from, to := b.ox+b.colR[a.layer], b.ox+b.colL[t.layer]
+				m := math.Round((from + to) / 2)
+				switch {
+				case i == 1 && isSplit(a, c.reversed):
+					m = math.Round(math.Min(m, from+bendOffset+float64(a.order%3)*channelStep))
+				case i == len(c.nodes)-1 && isJoin(t, c.reversed):
+					m = math.Round(math.Max(m, to-bendOffset-float64(t.order%3)*channelStep))
+				}
 				pts = append(pts, point{m, pa.y}, point{m, pt.y})
 			}
 			pts = append(pts, pt)
@@ -940,9 +989,9 @@ func (l *layouter) route(id string, pts []point) {
 	l.routes[id] = pts
 }
 
-// placeEndpoints puts senders (or receivers) in a column at x, each level
+// placeEndpoints puts senders (or receivers) at x of their height, each level
 // with the step it is connected to.
-func (l *layouter) placeEndpoints(eps, flows []*etree.Element, other string, x, defaultY float64) {
+func (l *layouter) placeEndpoints(eps, flows []*etree.Element, other string, x func(y float64) float64, defaultY float64) {
 	if len(eps) == 0 {
 		return
 	}
@@ -979,7 +1028,7 @@ func (l *layouter) placeEndpoints(eps, flows []*etree.Element, other string, x, 
 	}
 	ys := isotonic(desired, seps)
 	for i, e := range list {
-		l.set(e.id, rect{x, ys[i] - endpointH/2, endpointW, endpointH}.rounded())
+		l.set(e.id, rect{x(ys[i]), ys[i] - endpointH/2, endpointW, endpointH}.rounded())
 	}
 }
 
@@ -1016,14 +1065,12 @@ func (l *layouter) endpointRoute(ep rect, el string) []point {
 	c := r.center()
 	// above or below the pool: down (up) to the step, the bend in the gap
 	if above, below := ep.bottom() <= pool.y, ep.y >= pool.bottom(); above || below {
-		if math.Abs(ep.cx()-c.x) < 0.5 {
-			return []point{ep.center(), c}
-		}
-		midY := math.Round((ep.bottom() + pool.y) / 2)
+		midY := math.Round(ep.bottom() + endpointGap/2)
 		if below {
-			midY = math.Round((pool.bottom() + ep.y) / 2)
+			midY = math.Round(ep.y - endpointGap/2)
 		}
-		return []point{ep.center(), {ep.cx(), midY}, {c.x, midY}, c}
+		way, _ := l.wayOut(el, below)
+		return simplify([]point{ep.center(), {ep.cx(), midY}, {way.x, midY}, way, {c.x, way.y}, c})
 	}
 	left := ep.cx() < pool.x
 	gapX := math.Round((ep.right() + pool.x) / 2)
@@ -1048,6 +1095,32 @@ func (l *layouter) endpointRoute(ep rect, el string) []point {
 		}
 	}
 	return []point{ep.center(), c}
+}
+
+// maxDetour is how far a line to a receiver may go sideways to leave the pool.
+const maxDetour = 600
+
+// wayOut is where a line from a step turns up or down to leave the pool: at the
+// step itself when nothing is in the way, else the nearest free place beside it.
+// Without one ok is false and the point is the step's.
+func (l *layouter) wayOut(el string, below bool) (p point, ok bool) {
+	r, pool := l.pos[el], l.poolOf[el]
+	edge, y := pool.y, r.y-15
+	if below {
+		edge, y = pool.bottom(), r.bottom()+15
+	}
+	c := r.center()
+	if l.clearV(c.x, c.y, edge, el) {
+		return c, true
+	}
+	for d := 10.0; d <= maxDetour; d += 10 {
+		for _, x := range []float64{c.x + d, c.x - d} {
+			if x > pool.x+10 && x < pool.right()-10 && l.clearV(x, y, edge, el) && l.clearH(y, c.x, x, el) {
+				return point{x, y}, true
+			}
+		}
+	}
+	return c, false
 }
 
 // clearH reports whether a horizontal line at y between x1 and x2 crosses

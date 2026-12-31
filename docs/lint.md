@@ -249,13 +249,15 @@ flow). The Web UI draws what the file says, so diagrams written by hand or by an
 cramped. `cpictl iflow layout <path>...` (MCP `layout_iflow`) recomputes only the drawing:
 
 - steps left to right in flow order, every step in the column after its predecessor;
-- branches of a router one below the other, centred on the router, and joined again;
+- the main way as one straight line: at a router the way that is drawn straight now, else the
+  longest; the other branches above and below it, joined again;
+- after a router room for the names of its ways;
 - right-angled lines that bend in the gap between two columns, so they cross no step;
-- exception subprocesses below the main flow, inside the pool; local processes as their own
-  pools below the integration process;
+- exception subprocesses below the main flow, inside the pool; processes keep their order and
+  stay side by side where they are drawn so, each as wide as its steps need;
 - senders left of the pool, level with their start event; each receiver above the step that
   calls it (straight line), below it when steps of the pool are in the way, the pools moved apart
-  to make room; right of the pool only when both are blocked;
+  to make room; beside the step when another one is in the way, right of the pool only when there is no free place near;
 - standard sizes (events 32, gateways 40, steps 100 × 60; widened steps keep their width).
 
 | Option | Meaning |
