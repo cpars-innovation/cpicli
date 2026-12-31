@@ -44,7 +44,7 @@ const (
 const (
 	EdgeContains       = "contains"           // package -> iflow
 	EdgeExposes        = "exposes"            // iflow -> endpoint it is started by
-	EdgeCalls          = "calls"              // iflow -> ProcessDirect/JMS endpoint it sends to
+	EdgeCalls          = "calls"              // iflow -> endpoint of another flow it sends to
 	EdgeSendsTo        = "sends_to"           // iflow -> iflow, through an endpoint (via)
 	EdgeCallsSystem    = "calls_system"       // iflow -> system
 	EdgeUsesCredential = "uses_credential"    // iflow -> credential
@@ -125,6 +125,22 @@ type GraphEdge struct {
 // linkedAdapters are the adapters whose receiver address matches a sender
 // address on the same tenant.
 var linkedAdapters = []string{"ProcessDirect", "JMS"}
+
+// runtimePaths are the paths under which a runtime serves the senders of an
+// adapter: https://<runtime>/http/orders/in is the HTTPS sender /orders/in.
+var runtimePaths = map[string]string{"HTTPS": "/http/", "SOAP": "/cxf/"}
+
+// served is a sender that is called with the address of the runtime.
+type served struct{ path, node string }
+
+// calledBy reports whether a request to path reaches the sender.
+func (s served) calledBy(path string) bool {
+	path = strings.TrimSuffix(path, "/")
+	if prefix, ok := strings.CutSuffix(s.path, "/*"); ok {
+		return path == prefix || strings.HasPrefix(path, prefix+"/")
+	}
+	return path == s.path
+}
 
 type graphBuilder struct {
 	g     *Graph
@@ -213,6 +229,9 @@ func BuildGraph(d *Discovery) *Graph {
 			}
 		}
 	}
+	var senders []served
+	type request struct{ flow, adapter, path, via string }
+	var requests []request // to full addresses, of this tenant or not
 	for _, f := range d.IFlows {
 		name := firstNonEmpty(f.Name, f.ID)
 		if dupFlow[f.ID] {
@@ -237,6 +256,9 @@ func BuildGraph(d *Discovery) *Graph {
 			}
 			ep, via := b.endpoint(f, t)
 			b.edge(GraphEdge{From: flow, To: ep, Type: EdgeExposes, Adapter: t.Adapter, Via: via})
+			if addr, _, ok := resolveAddress(t.Address, f.AddressParameters); ok && runtimePaths[t.Adapter] != "" && strings.Trim(addr, "/*") != "" {
+				senders = append(senders, served{runtimePaths[t.Adapter] + strings.Trim(addr, "/"), ep})
+			}
 		}
 		for _, r := range f.Receivers {
 			if r.Address == "" {
@@ -250,6 +272,9 @@ func BuildGraph(d *Discovery) *Graph {
 			addr, via, ok := resolveAddress(r.Address, f.AddressParameters)
 			if host := urlHost(addr); ok && host != "" {
 				b.edge(GraphEdge{From: flow, To: b.node(NodeSystem, host, host, nil), Type: EdgeCallsSystem, Adapter: r.Adapter, Via: via})
+				if u, err := url.Parse(addr); err == nil {
+					requests = append(requests, request{flow, r.Adapter, u.Path, via})
+				}
 			}
 		}
 		for _, c := range f.CredentialRefs {
@@ -294,6 +319,15 @@ func BuildGraph(d *Discovery) *Graph {
 			b.edge(GraphEdge{From: flow, To: b.node(NodePD, ref, ref, nil), Type: EdgeReadsPD})
 		}
 		b.sapEdges(f, flow)
+	}
+	// The host is not compared: the runtime's name is not in the content, and a
+	// path that is exactly the one of a sender is hardly another system's.
+	for _, r := range requests {
+		for _, s := range senders {
+			if s.calledBy(r.path) {
+				b.edge(GraphEdge{From: r.flow, To: s.node, Type: EdgeCalls, Adapter: r.adapter, Via: r.via})
+			}
+		}
 	}
 	b.g.buildIndex()
 	// flow -> flow through the addresses they share

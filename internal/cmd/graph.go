@@ -24,7 +24,7 @@ discovery.json. Nodes: ` + strings.Join(ops.GraphNodeTypes, ", ") + `.
 Node IDs are <type>:<key> (iflow:Orders_In, endpoint:ProcessDirect:/billing/in,
 pd:SAP_SYSTEM_001:Identity); commands also accept a key or a unique name.
 Edges: ` + strings.Join(ops.GraphEdgeTypes, ", ") + `.
-sends_to links flows through matching ProcessDirect and JMS addresses;
+sends_to links flows through matching ProcessDirect, JMS and runtime (HTTP) addresses;
 {{parameter}} addresses are resolved with the flow's parameters.prop value.
 
 The graph shows what discovery saw: rerun discover after changes. Without

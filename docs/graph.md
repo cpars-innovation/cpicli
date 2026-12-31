@@ -51,7 +51,7 @@ or a unique name.
 |------|-----------|
 | `contains` | package → iflow |
 | `exposes` | iflow → endpoint it is started by |
-| `calls` | iflow → ProcessDirect / JMS endpoint it sends to |
+| `calls` | iflow → endpoint of another flow it sends to (ProcessDirect, JMS, or an HTTPS or SOAP sender) |
 | `sends_to` | iflow → iflow, derived: the caller's `calls` endpoint is the other flow's `exposes` endpoint (`via` names it) |
 | `calls_system` | iflow → system |
 | `uses_credential` | iflow → credential |
@@ -127,7 +127,7 @@ cpictl discover --dir team-a=../team-a/packages --dir team-b=../team-b/packages
   (also `source` per package and flow in `discovery.json`). Without a label (`--dir ../team-a/packages`)
   the label is the folder name of the repository (the nearest parent with `.git`). A single `--dir`
   without a label has no sources, as before.
-- Flows of different sources are linked like any others (`sends_to` through ProcessDirect and JMS
+- Flows of different sources are linked like any others (`sends_to` through ProcessDirect, JMS and HTTP
   addresses), so a path or a caller in another team's repository shows up.
 - `cpictl graph search --source team-a` (MCP: `graph_search {source: ["team-a"]}`) lists only the nodes
   of those sources; `graph neighbors` and `graph path` print `[source]` after each node of one.
@@ -183,8 +183,9 @@ cpictl mcp --root . --gateway https://gw.example.com/t/dev --graph https://gw.ex
 - The graph shows what the last discovery saw. Run discover again after changes; on a shared
   tenant, a discovery limited with `--package-ids` only links the flows of those packages
   (calls to other packages end at an endpoint without a flow behind it).
-- Only ProcessDirect and JMS addresses link flows. A flow that calls another flow over HTTP
-  shows up as `calls_system` to the tenant's own host. OData entities and IDoc types relate flows
+- ProcessDirect and JMS addresses link flows, and full addresses of the runtime: `https://<host>/http/orders/in` is the
+  HTTPS sender `/orders/in`, `/cxf/...` a SOAP sender. The host is not compared, as the content does not name the
+  runtime: a flow that calls the same path on another tenant is linked too. Senders of other adapters are not linked. OData entities and IDoc types relate flows
   that work on the same data; they do not mean that one calls the other.
 - Dynamic Partner Directory references (`pd:${...}`) and Groovy `getParameter` calls with
   computed arguments are not in the graph; `pd_dependencies` lists them for local content.

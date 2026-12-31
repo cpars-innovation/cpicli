@@ -1313,7 +1313,7 @@ memory. The file is the input for writing a repository's conventions (see the
 cpi-discover skill).
 
 Next to it, graph.json holds the same content as a graph for fast lookups (see
-'cpictl graph'): which flows call which through ProcessDirect and JMS addresses,
+'cpictl graph'): which flows call which through ProcessDirect, JMS and HTTP addresses,
 which flows share credentials, scripts, Partner Directory parameters and headers,
 and which systems they call. --graph=false skips it.
 ```
@@ -1451,7 +1451,7 @@ discovery.json. Nodes: package, iflow, endpoint, system, credential, script, hea
 Node IDs are <type>:<key> (iflow:Orders_In, endpoint:ProcessDirect:/billing/in,
 pd:SAP_SYSTEM_001:Identity); commands also accept a key or a unique name.
 Edges: contains, exposes, calls, sends_to, calls_system, uses_credential, uses_script, sets_header, sets_property, logs_header, reads_pd, reads_odata, writes_odata, receives_idoc, sends_idoc, uses_component, uses_mapping, uses_value_mapping.
-sends_to links flows through matching ProcessDirect and JMS addresses;
+sends_to links flows through matching ProcessDirect, JMS and runtime (HTTP) addresses;
 {{parameter}} addresses are resolved with the flow's parameters.prop value.
 
 The graph shows what discovery saw: rerun discover after changes. Without

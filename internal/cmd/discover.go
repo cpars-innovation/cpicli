@@ -26,7 +26,7 @@ memory. The file is the input for writing a repository's conventions (see the
 cpi-discover skill).
 
 Next to it, graph.json holds the same content as a graph for fast lookups (see
-'cpictl graph'): which flows call which through ProcessDirect and JMS addresses,
+'cpictl graph'): which flows call which through ProcessDirect, JMS and HTTP addresses,
 which flows share credentials, scripts, Partner Directory parameters and headers,
 and which systems they call. --graph=false skips it.`,
 		Example: `  cpictl discover --output-file .cpi/discovery.json

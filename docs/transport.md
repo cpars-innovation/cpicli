@@ -43,7 +43,7 @@ Artifacts are given by ID or folder name. For each, from the local files:
 | Kind | Found by |
 |------|----------|
 | `artifact` | script collections (`scriptBundleId` of script steps) and mappings or value mappings whose ID is referenced in a step property |
-| `flow_call` | flows the artifact sends to through ProcessDirect or JMS (from the [content graph](graph.md)) |
+| `flow_call` | flows the artifact sends to through ProcessDirect, JMS or the HTTP address of the runtime (from the [content graph](graph.md)) |
 | `credential` | credential names and key aliases of adapters |
 | `pd` | Partner Directory parameters read with a literal partner ID |
 

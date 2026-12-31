@@ -227,3 +227,26 @@ func TestGraphSaysCopiesAndDrafts(t *testing.T) {
 		t.Errorf("%+v %v", s, err)
 	}
 }
+
+func TestGraphLinksRuntimeAddresses(t *testing.T) {
+	flow := func(id, sender, address, receiver string) IFlowFacts {
+		f := IFlowFacts{ID: id, Triggers: []Trigger{{Adapter: sender, Address: address}}, AddressParameters: map[string]string{"Host": "https://rt.example.com"}}
+		if receiver != "" {
+			f.Receivers = []Trigger{{Adapter: "HTTP", Address: receiver}}
+		}
+		return f
+	}
+	g := BuildGraph(&Discovery{IFlows: []IFlowFacts{
+		flow("Orders", "HTTPS", "/orders/in", ""), flow("All", "HTTPS", "/all/*", ""), flow("Soap", "SOAP", "/ws/order", ""), flow("Any", "HTTPS", "/*", ""),
+		flow("A", "Timer", "", "{{Host}}/http/orders/in?x=1"), flow("B", "Timer", "", "https://rt.example.com/http/all/of/it"),
+		flow("C", "Timer", "", "https://rt.example.com/cxf/ws/order"), flow("D", "Timer", "", "https://rt.example.com/orders/in"),
+		flow("E", "Timer", "", "https://rt.example.com/http/orders/input"), flow("F", "Timer", "", "https://${header.host}/http/orders/in"),
+	}})
+	var sends []string
+	for _, e := range g.Edges {
+		if e.Type == EdgeSendsTo {
+			sends = append(sends, e.From+" "+e.To)
+		}
+	}
+	assert.Equal(t, []string{"iflow:A iflow:Orders", "iflow:B iflow:All", "iflow:C iflow:Soap"}, sends)
+}
