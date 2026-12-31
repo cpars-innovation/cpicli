@@ -22,6 +22,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
   "response code = 204". The headers of SAP's timer are told apart from the flow's own.
 - `diff` treats the pool of a process SAP gave a new ID as the same one. Go API: `iflow.DiffOptions.IgnoreEditorFill`
   leaves out what SAP's editor adds when it saves.
+- Go API: `iflow.Outline` writes a flow as short text for an AI model, without drawing, empty settings and secrets.
 - `lint --list-rules -o json` and the MCP rule list say for every rule why it matters (`why`).
 - Go API: `BackupOptions.ParametersInFiles` for downloads that already hold the configured parameter values;
   `ops.TechnicalName` tells the runtime's own trace headers and properties from the flow's; `mocktenant.MessageStep`
