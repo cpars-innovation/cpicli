@@ -3,6 +3,7 @@ package cpitest
 import (
 	"encoding/xml"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -53,6 +54,7 @@ func (m *Tenant) writeComponentsList(w http.ResponseWriter, location string) {
 		Semantic    string `xml:"semanticState"`
 		Symbolic    string `xml:"symbolicName"`
 		Location    string `xml:"runtimeLocationId"`
+		TenantID    string `xml:"tenantId"`
 		Tags        []tag  `xml:"tags"`
 	}
 	type response struct {
@@ -74,7 +76,7 @@ func (m *Tenant) writeComponentsList(w http.ResponseWriter, location string) {
 		if location != cloudIntegration {
 			profile = location
 		}
-		in := info{DeployState: state, ID: "guid-" + id, Name: id, Semantic: rt.Status, Symbolic: id, Location: location,
+		in := info{DeployState: state, ID: "guid-" + id, Name: id, Semantic: rt.Status, Symbolic: id, Location: location, TenantID: "mock-tenant",
 			Tags: []tag{{"SAP-BundleType", "IntegrationFlow"}, {"SAP-WorkspaceProfile", profile}, {"Bundle-Version", rt.Version}}}
 		if !rt.DeployedOn.IsZero() {
 			in.DeployedOn = rt.DeployedOn.UTC().Format(time.RFC3339Nano)
@@ -84,4 +86,55 @@ func (m *Tenant) writeComponentsList(w http.ResponseWriter, location string) {
 	w.Header().Set("Content-Type", "application/xml")
 	_, _ = w.Write([]byte(xml.Header))
 	_ = xml.NewEncoder(w).Encode(res)
+}
+
+// writeComponentDetail answers the Web UI's IntegrationComponentDetailCommand
+// for a runtime ID, in the tenant's XML shape.
+func (m *Tenant) writeComponentDetail(w http.ResponseWriter, runtimeID string) {
+	id := strings.TrimPrefix(runtimeID, "guid-")
+	a := m.Artifacts[id]
+	if a == nil || m.runtimeOf(a) == nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	type endpoint struct {
+		URL      string `xml:"endpointUrl,attr"`
+		Category string `xml:"endpointCategory,attr"`
+	}
+	type logConfig struct {
+		Level   string `xml:"logLevel"`
+		Active  bool   `xml:"traceActive"`
+		Expires string `xml:"traceExpiresAt,omitempty"`
+	}
+	res := struct {
+		XMLName   xml.Name   `xml:"com.sap.it.op.tmn.commands.dashboard.webui.IntegrationComponentDetailResponse"`
+		Endpoints []endpoint `xml:"endpointInformation>endpointInstances"`
+		Log       logConfig  `xml:"logConfiguration"`
+	}{Log: logConfig{Level: "INFO"}}
+	if a.EndpointURL != "" {
+		res.Endpoints = []endpoint{{a.EndpointURL, "ENTRY_POINT"}}
+	}
+	switch level := m.LogLevels[id]["mplLogLevel"]; level {
+	case "":
+	case "TRACE":
+		res.Log.Active, res.Log.Expires = true, time.Now().UTC().Add(10*time.Minute).Format(time.RFC3339Nano)
+	default:
+		res.Log.Level = level
+	}
+	w.Header().Set("Content-Type", "application/xml")
+	_ = xml.NewEncoder(w).Encode(res)
+}
+
+// undeployArtifact removes id from the runtime (false: not deployed).
+func (m *Tenant) undeployArtifact(id string) bool {
+	a := m.Artifacts[id]
+	if a == nil || a.Runtime == nil {
+		return false
+	}
+	a.undeployed, a.undeployedGets = true, 0
+	if m.Live {
+		a.Runtime, a.undeployed, a.triggered = nil, false, false
+		m.unregisterEndpoints(id, a)
+	}
+	return true
 }

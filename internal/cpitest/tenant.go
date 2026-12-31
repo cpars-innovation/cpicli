@@ -1642,6 +1642,14 @@ func (m *Tenant) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		m.writeComponentsList(w, cmp.Or(r.URL.Query().Get("runtimeLocationId"), cloudIntegration))
 
+	case r.Method == http.MethodGet && path == "/Operations/com.sap.it.op.tmn.commands.dashboard.webui.IntegrationComponentDetailCommand":
+		m.writeComponentDetail(w, r.URL.Query().Get("artifactId"))
+
+	case r.Method == http.MethodPost && path == "/Operations/com.sap.it.nm.commands.deploy.DeleteContentCommand":
+		if r.PostFormValue("tenantId") == "" || !m.undeployArtifact(strings.TrimPrefix(r.PostFormValue("artifactIds"), "guid-")) {
+			w.WriteHeader(http.StatusBadRequest)
+		}
+
 	case r.Method == http.MethodPost && path == "/Operations/com.sap.it.op.tmn.commands.dashboard.webui.IntegrationComponentSetMplLogLevelCommand":
 		// like the tenant: the command does not produce JSON
 		if accept := r.Header.Get("Accept"); accept != "" && !strings.Contains(accept, "*/*") {
@@ -1978,15 +1986,9 @@ func (m *Tenant) handle(w http.ResponseWriter, r *http.Request) {
 		}})
 
 	case r.Method == http.MethodDelete && reRuntime.MatchString(path):
-		a := m.Artifacts[reRuntime.FindStringSubmatch(path)[1]]
-		if a == nil || a.Runtime == nil {
+		if !m.undeployArtifact(reRuntime.FindStringSubmatch(path)[1]) {
 			notFound(w)
 			return
-		}
-		a.undeployed, a.undeployedGets = true, 0
-		if m.Live {
-			a.Runtime, a.undeployed, a.triggered = nil, false, false
-			m.unregisterEndpoints(reRuntime.FindStringSubmatch(path)[1], a)
 		}
 		w.WriteHeader(http.StatusAccepted)
 

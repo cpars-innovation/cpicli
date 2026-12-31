@@ -40,6 +40,8 @@ type LocatedArtifact struct {
 	// WorkspaceProfile is the design-time runtime binding of the flow
 	// (iflmap: Cloud Integration; integrationcell).
 	WorkspaceProfile string
+	// RuntimeID and TenantID are the monitor's own IDs of the deployment.
+	RuntimeID, TenantID string
 }
 
 // Locations lists the tenant's runtimes.
@@ -88,6 +90,7 @@ func parseComponentsList(body []byte, location string) ([]LocatedArtifact, error
 			Location     string `xml:"runtimeLocationId"`
 			DeployedBy   string `xml:"deployedBy"`
 			DeployedOn   string `xml:"deployedOn"`
+			TenantID     string `xml:"tenantId"`
 			Tags         []struct {
 				Name  string `xml:"name,attr"`
 				Value string `xml:"value,attr"`
@@ -100,7 +103,8 @@ func parseComponentsList(body []byte, location string) ([]LocatedArtifact, error
 	out := make([]LocatedArtifact, 0, len(data.Artifacts))
 	for _, a := range data.Artifacts {
 		la := LocatedArtifact{Id: a.SymbolicName, Version: a.Version, Name: a.Name,
-			Status: a.Semantic, DeployedBy: a.DeployedBy, Location: a.Location, DeployState: a.DeployState}
+			Status: a.Semantic, DeployedBy: a.DeployedBy, Location: a.Location, DeployState: a.DeployState,
+			RuntimeID: a.ID, TenantID: a.TenantID}
 		if la.Location == "" {
 			la.Location = location
 		}

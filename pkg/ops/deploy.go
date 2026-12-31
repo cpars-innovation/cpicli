@@ -149,6 +149,9 @@ type Options struct {
 	// it unless the designtime artifact was changed after the running
 	// deployment.
 	Versioning versioning.Mode
+	// AllowDraft deploys what is saved when the artifact is in draft, as the
+	// Web UI does. Without it a draft is skipped.
+	AllowDraft bool
 	// Parallelism is the number of artifacts processed concurrently
 	// (<= 0 means all at once).
 	Parallelism int
@@ -392,7 +395,7 @@ func deployOne(ctx context.Context, tenant Tenant, a Artifact, opts Options, tri
 		return fail(r, fmt.Errorf("designtime artifact %v does not exist", a.ID))
 	}
 	r.Version, r.DesigntimeVersion = version, version
-	if IsDraftVersion(version) {
+	if IsDraftVersion(version) && !opts.AllowDraft {
 		r.Status, r.Skipped, r.Reason = StatusSkipped, SkippedDraft, DraftReason
 		logger.Warn().Msgf("%v is in draft on the tenant: not deployed", a.ID)
 		return r

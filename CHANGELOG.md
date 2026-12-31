@@ -26,6 +26,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - Graph: a script used by several flows says that these are separate copies (`copies`), a flow with a draft says so (`draft`).
   Go API: `NeighborOptions.Without` leaves out edge types.
 - Go API: `iflow.Outline` writes a flow as short text for an AI model, without drawing, empty settings and secrets.
+- Go API for the Web UI's session: `ops.GetFlowStatus` (state, version, addresses, log level, start error of one artifact),
+  `ops.NewWebTenant` (undeploys as the Web UI's monitor does) and `ops.Options.AllowDraft`.
 - `lint --list-rules -o json` and the MCP rule list say for every rule why it matters (`why`).
 - Go API: `BackupOptions.ParametersInFiles` for downloads that already hold the configured parameter values;
   `ops.TechnicalName` tells the runtime's own trace headers and properties from the flow's; `mocktenant.MessageStep`
