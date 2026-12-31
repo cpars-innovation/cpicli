@@ -1,0 +1,311 @@
+package iflow
+
+import (
+	"cmp"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// TestStep is a step a test of a part of a flow can begin or end at.
+type TestStep struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Process     string `json:"process"`
+	ProcessName string `json:"processName,omitempty"`
+	// Blocked says why a test must not run the step ("": it may).
+	Blocked string `json:"blocked,omitempty"`
+	// Until are the steps a test that begins here can end at, in the order
+	// of the flow. Everything a message can reach on the way is harmless.
+	Until []string `json:"until"`
+}
+
+// TestPart is a part of a process, as SAP's simulation takes it: from one
+// sequence flow to another.
+type TestPart struct {
+	Process   string         `json:"process"`
+	StartFlow string         `json:"startFlow"`
+	EndFlow   string         `json:"endFlow"`
+	Steps     []TestPartStep `json:"steps"`
+}
+
+// TestPartStep is a step of the part with the lines into and out of it.
+type TestPartStep struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Kind     string   `json:"kind"`
+	Incoming []string `json:"incoming"`
+	Outgoing []string `json:"outgoing"`
+}
+
+// harmless are the step types that only work on the message. A list of what is
+// allowed, not of what is forbidden: an unknown type may call a system.
+var harmless = map[string]bool{
+	"Enricher": true, "Filter": true, "Mapping": true, "Script": true, "ProcessCallElement": true,
+	"XmlToJsonConverter": true, "JsonToXmlConverter": true, "XmlToCsvConverter": true, "CsvToXmlConverter": true,
+	"XmlModifier": true, "XmlValidator": true, "Splitter": true, "Gather": true, "Join": true,
+	"Encoder": true, "Decoder": true, "MessageDigest": true,
+	"ExclusiveGateway": true, "Multicast": true, "SequentialMulticast": true, "ParallelGateway": true,
+}
+
+// reachesOut finds what lets a script leave the message: connections, data
+// stores, number ranges, other routes, code made at run time.
+var reachesOut = regexp.MustCompile(`URLConnection|\bURL\s*\(|\.toURL\b|\bopenConnection\b|\bopenStream\b|HttpClient|HttpRequest|HTTPBuilder|RESTClient|\bSocket\b|SocketFactory|\bJSch\b|FTPClient|` +
+	`ProducerTemplate|\bcreateProducer|InitialContext|DriverManager|DataSource\b|groovy\.sql|DataStoreService|NumberRange|\bjava\.mail|\bjavax\.mail|jakarta\.mail|` +
+	`GroovyShell|\bevaluate\s*\(|Class\.forName|GroovyClassLoader|ProcessBuilder|\.exec\s*\(|\.execute\s*\(`)
+
+var takesNumber = regexp.MustCompile(`(?i)<cell id=['"]Type['"]>\s*(nrc|number\s*range)`)
+
+type tester struct {
+	m        *Model
+	scripts  map[string]string
+	adapters map[string]*Element // element ID -> adapter at it
+	why      map[string]string   // element or process ID -> reason, "" harmless
+}
+
+func newTester(data []byte, scripts map[string]string) (*tester, error) {
+	m, err := Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	t := &tester{m: m, scripts: scripts, adapters: map[string]*Element{}, why: map[string]string{}}
+	for _, a := range m.Adapters {
+		t.adapters[a.Source], t.adapters[a.Target] = a, a
+	}
+	return t, nil
+}
+
+func label(e *Element) string { return cmp.Or(strings.Join(strings.Fields(e.Name), " "), e.ID) }
+
+// blocked is why a test must not run an element.
+func (t *tester) blocked(e *Element) string {
+	if why, ok := t.why[e.ID]; ok {
+		return why
+	}
+	t.why[e.ID] = "" // a process that calls itself
+	why := t.judge(e)
+	t.why[e.ID] = why
+	return why
+}
+
+func (t *tester) judge(e *Element) string {
+	if a := t.adapters[e.ID]; a != nil && e.Tag != "startEvent" {
+		return fmt.Sprintf("connects to a system (%s)", cmp.Or(a.Props["ComponentType"], a.Name, "adapter"))
+	}
+	switch e.Tag {
+	case "startEvent", "endEvent":
+		return ""
+	case "process":
+		return t.inside(e.ID)
+	case "subProcess":
+		if e.TriggeredByEvent {
+			return t.inside(e.ID)
+		}
+		return "a subprocess is not supported yet"
+	}
+	kind := cmp.Or(e.Props["activityType"], e.Tag)
+	if e.Props["activityType"] == "" {
+		switch e.Tag {
+		case "exclusiveGateway", "parallelGateway":
+			return ""
+		}
+	}
+	if !harmless[kind] {
+		return fmt.Sprintf("%s may reach something outside the message", kind)
+	}
+	switch kind {
+	case "ProcessCallElement":
+		id := e.Props["processId"]
+		p := t.m.Elements[id]
+		if p == nil {
+			return "calls a process that was not found"
+		}
+		if why := t.blocked(p); why != "" {
+			return fmt.Sprintf("calls %q: %s", label(p), why)
+		}
+		return ""
+	case "Enricher":
+		for _, v := range e.Props {
+			if takesNumber.MatchString(v) {
+				return "takes a number from a number range"
+			}
+		}
+	case "Script":
+		return t.script(e)
+	case "Mapping":
+		// a mapping can use any script of the flow as a function
+		for name, text := range t.scripts {
+			if !strings.Contains(name, "/") && reachesOut.MatchString(text) && !t.stepUses(name) {
+				return fmt.Sprintf("may use %s, which reaches outside the message", name)
+			}
+		}
+	}
+	return ""
+}
+
+func (t *tester) stepUses(script string) bool {
+	return slices.ContainsFunc(t.m.Order, func(id string) bool {
+		p := t.m.Elements[id].Props
+		return p["activityType"] == "Script" && p["script"] == script
+	})
+}
+
+func (t *tester) script(e *Element) string {
+	name, from := e.Props["script"], ""
+	if b := e.Props["scriptBundleId"]; b != "" {
+		name, from = b+"/"+name, " of a script collection"
+	}
+	text, ok := t.scripts[name]
+	switch {
+	case !ok:
+		return fmt.Sprintf("its script%s was not read (%s)", from, name)
+	case reachesOut.MatchString(text):
+		return fmt.Sprintf("%s reaches outside the message (%s)", name, strings.Trim(reachesOut.FindString(text), "( ."))
+	}
+	return ""
+}
+
+// inside is the first reason in a process or subprocess.
+func (t *tester) inside(container string) string {
+	for _, id := range t.m.Order {
+		if e := t.m.Elements[id]; e.Container == container {
+			if why := t.blocked(e); why != "" {
+				return fmt.Sprintf("%q %s", label(e), why)
+			}
+		}
+	}
+	return ""
+}
+
+// handlers is why the exception subprocesses of a process forbid a test: an
+// error in the test may start them.
+func (t *tester) handlers(process string) string {
+	for _, id := range t.m.Order {
+		if e := t.m.Elements[id]; e.Container == process && e.Tag == "subProcess" && e.TriggeredByEvent {
+			if why := t.blocked(e); why != "" {
+				return fmt.Sprintf("an error would start the exception subprocess: %s", why)
+			}
+		}
+	}
+	return ""
+}
+
+// between are the elements a message can reach from first until it leaves
+// last, in the order of the flow. ok: last is one of them, all are harmless.
+func (t *tester) between(first, last *Element) (steps []*Element, ok bool) {
+	seen := map[string]bool{first.ID: true}
+	for queue := []*Element{first}; len(queue) > 0; queue = queue[1:] {
+		e := queue[0]
+		if t.blocked(e) != "" {
+			return nil, false
+		}
+		steps = append(steps, e)
+		if e == last {
+			continue
+		}
+		for _, id := range e.Outgoing {
+			f := t.m.Flow(id)
+			if f == nil {
+				return nil, false
+			}
+			if n := t.m.Elements[f.Target]; n != nil && !seen[n.ID] {
+				seen[n.ID] = true
+				queue = append(queue, n)
+			}
+		}
+	}
+	return steps, seen[last.ID]
+}
+
+// steps are what can be the end of a test, in the order of the flow.
+func (t *tester) steps(process string) []*Element {
+	var out, queue []*Element
+	seen := map[string]bool{}
+	add := func(e *Element) {
+		if e != nil && !seen[e.ID] {
+			seen[e.ID] = true
+			queue = append(queue, e)
+		}
+	}
+	for _, id := range t.m.Order {
+		if e := t.m.Elements[id]; e.Container == process && e.Tag == "startEvent" {
+			add(e)
+		}
+	}
+	for ; len(queue) > 0; queue = queue[1:] {
+		e := queue[0]
+		if e.Tag != "startEvent" && e.Tag != "endEvent" {
+			out = append(out, e)
+		}
+		for _, id := range e.Outgoing {
+			if f := t.m.Flow(id); f != nil {
+				add(t.m.Elements[f.Target])
+			}
+		}
+	}
+	return out
+}
+
+// TestSteps lists the steps of every process of an .iflw model and which
+// parts of it a test may run without reaching a system or a store of the
+// tenant. scripts are the sources by file name, those of a script collection
+// as <collection ID>/<file name>. It judges what the model and the scripts
+// say; a script can hide what it does.
+func TestSteps(data []byte, scripts map[string]string) ([]TestStep, error) {
+	t, err := newTester(data, scripts)
+	if err != nil {
+		return nil, err
+	}
+	out := []TestStep{}
+	for _, id := range t.m.Order {
+		p := t.m.Elements[id]
+		if p.Tag != "process" {
+			continue
+		}
+		steps, stop := t.steps(id), t.handlers(id)
+		for _, e := range steps {
+			s := TestStep{ID: e.ID, Name: label(e), Kind: e.Kind(), Process: id, ProcessName: p.Name, Blocked: cmp.Or(t.blocked(e), stop), Until: []string{}}
+			if s.Blocked == "" && len(e.Incoming) == 1 {
+				for _, last := range steps {
+					if len(last.Outgoing) == 1 {
+						if _, ok := t.between(e, last); ok {
+							s.Until = append(s.Until, last.ID)
+						}
+					}
+				}
+			}
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// NewTestPart returns the part from the step first to the step last, and an
+// error when a test must not run it (see TestSteps).
+func NewTestPart(data []byte, scripts map[string]string, first, last string) (*TestPart, error) {
+	t, err := newTester(data, scripts)
+	if err != nil {
+		return nil, err
+	}
+	a, b := t.m.Elements[first], t.m.Elements[last]
+	if a == nil || b == nil || a.Container != b.Container || t.m.Elements[a.Container] == nil || t.m.Elements[a.Container].Tag != "process" {
+		return nil, fmt.Errorf("%s and %s are not steps of one process", first, last)
+	}
+	if len(a.Incoming) != 1 || len(b.Outgoing) != 1 {
+		return nil, fmt.Errorf("a test needs one line into %q and one line out of %q", label(a), label(b))
+	}
+	if why := t.handlers(a.Container); why != "" {
+		return nil, fmt.Errorf("not tested: %s", why)
+	}
+	steps, ok := t.between(a, b)
+	if !ok {
+		return nil, fmt.Errorf("%q to %q cannot be tested: not connected, or a step on the way reaches outside the message", label(a), label(b))
+	}
+	p := &TestPart{Process: a.Container, StartFlow: a.Incoming[0], EndFlow: b.Outgoing[0]}
+	for _, e := range steps {
+		p.Steps = append(p.Steps, TestPartStep{ID: e.ID, Name: label(e), Kind: e.Kind(), Incoming: append([]string{}, e.Incoming...), Outgoing: append([]string{}, e.Outgoing...)})
+	}
+	return p, nil
+}

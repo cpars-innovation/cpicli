@@ -33,6 +33,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
   `ops.TechnicalName` tells the runtime's own trace headers and properties from the flow's; `mocktenant.MessageStep`
   and `mocktenant.StepTrace` seed traced messages, `mocktenant.MessageLog` has a `LogLevel`;
   `DiscoverOptions.OnArtifact` hands over the files `DiscoverTenant` downloads.
+- Go API: `iflow.TestSteps` and `iflow.NewTestPart` tell which part of a flow a test may run without a system or a store of
+  the tenant being reached: an allowed list of step types, called processes, exception subprocesses and what the scripts do.
 
 ## 0.54.0
 
