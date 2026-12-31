@@ -17,6 +17,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
   padding or at the end of the archive could go unnoticed, because its gzip checksum was never read.
 - MCP loops: between 00:00 and 01:00 UTC the loop ID was masked as a phone number, so `loop_end` returned a summary file
   that does not exist. IDs now look like `20261231T004153Z-r1a2b3c4d`; existing files keep their names.
+- `lint --list-rules -o json` and the MCP rule list say for every rule why it matters (`why`).
 - Go API: `BackupOptions.ParametersInFiles` for downloads that already hold the configured parameter values;
   `ops.TechnicalName` tells the runtime's own trace headers and properties from the flow's; `mocktenant.MessageStep`
   and `mocktenant.StepTrace` seed traced messages, `mocktenant.MessageLog` has a `LogLevel`;

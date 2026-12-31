@@ -44,6 +44,7 @@ type RuleInfo struct {
 	Group    string `json:"group"`
 	Severity string `json:"severity"`
 	Title    string `json:"title"`
+	Why      string `json:"why"` // what goes wrong if a finding stays
 	Fixable  bool   `json:"fixable,omitempty"`
 }
 
@@ -141,7 +142,7 @@ var lintRuleByID = func() map[string]lintRule {
 func Rules() []RuleInfo {
 	out := make([]RuleInfo, 0, len(lintRules))
 	for _, r := range lintRules {
-		out = append(out, RuleInfo{ID: r.id, Group: r.group, Severity: r.severity, Title: r.title, Fixable: fixableRules[r.id]})
+		out = append(out, RuleInfo{ID: r.id, Group: r.group, Severity: r.severity, Title: r.title, Why: ruleWhy[r.id], Fixable: fixableRules[r.id]})
 	}
 	return out
 }
