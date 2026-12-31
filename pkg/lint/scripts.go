@@ -97,7 +97,7 @@ func ruleScriptDoc(lc *lintContext, a *lintArtifact) []Finding {
 				summary, fn = f.Summary, f.Name
 			}
 		}
-		fix := "add a comment at the top or above " + entry + ": what the step does and what it reads and writes (docs/script-docs.md)"
+		fix := "add a comment at the top or above " + entry + ": what the step does and what it reads and writes"
 		switch {
 		case summary == "":
 			out = append(out, a.finding("script-doc", file, s.el.ID, s.el.Name, s.script,

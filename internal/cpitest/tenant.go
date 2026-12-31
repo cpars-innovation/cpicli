@@ -1458,6 +1458,10 @@ func (m *Tenant) handle(w http.ResponseWriter, r *http.Request) {
 		var props map[string]string
 		switch mm[2] {
 		case "$value":
+			if tr.Payload == "" { // as SAP answers
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 			_, _ = w.Write([]byte(tr.Payload))
 			return
 		case "Properties":

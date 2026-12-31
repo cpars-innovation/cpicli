@@ -1,6 +1,7 @@
 package iflow
 
 import (
+	"cmp"
 	"fmt"
 	valuemask "github.com/cpars-innovation/cpicli/pkg/mask"
 	"maps"
@@ -90,6 +91,24 @@ type DiffOptions struct {
 	// IgnoreGeometry leaves out elements whose drawing alone changed and
 	// never sets Moved; the diagram is not read.
 	IgnoreGeometry bool
+	// IgnoreEditorFill leaves out what SAP's editor adds when it saves a
+	// flow without a change by the user: settings that are missing on one
+	// side and empty on the other, and versions and types of a component
+	// that are missing on one side.
+	IgnoreEditorFill bool
+}
+
+// editorFill are properties SAP's editor writes into models that lack them.
+var editorFill = map[string]bool{"componentVersion": true, "cmdVariantUri": true, "activityType": true}
+
+func (o DiffOptions) changes(a, b map[string]string) []PropertyChange {
+	out := propertyChanges(a, b)
+	if !o.IgnoreEditorFill || a == nil || b == nil {
+		return out
+	}
+	return slices.DeleteFunc(out, func(c PropertyChange) bool {
+		return c.Change != ChangeChanged && (editorFill[c.Key] || c.A == "" && c.B == "")
+	})
 }
 
 // Empty reports whether the models are the same.
@@ -136,6 +155,7 @@ func DiffModelsWith(a, b []byte, o DiffOptions) (*ModelDiff, error) {
 	}
 	sa, sb := sides[0], sides[1]
 	ea, eb := sa.elements(), sb.elements()
+	oldID := samePools(ea, eb)
 	d := &ModelDiff{}
 	for _, id := range unionKeys(ea, eb) {
 		x, y := ea[id], eb[id]
@@ -150,9 +170,9 @@ func DiffModelsWith(a, b []byte, o DiffOptions) (*ModelDiff, error) {
 			if x.Name != y.Name {
 				c.Renamed = &[2]string{x.Name, y.Name}
 			}
-			c.Moved = !o.IgnoreGeometry && sa.drawing(id) != sb.drawing(id)
+			c.Moved = !o.IgnoreGeometry && sa.drawing(cmp.Or(oldID[id], id)) != sb.drawing(id)
 		}
-		c.Properties = propertyChanges(elementValues(x, c.Change == ChangeChanged), elementValues(y, c.Change == ChangeChanged))
+		c.Properties = o.changes(elementValues(x, c.Change == ChangeChanged), elementValues(y, c.Change == ChangeChanged))
 		if c.Change == ChangeChanged && len(c.Properties) == 0 && c.Renamed == nil && !c.Moved {
 			continue
 		}
@@ -174,14 +194,35 @@ func DiffModelsWith(a, b []byte, o DiffOptions) (*ModelDiff, error) {
 			}
 			c.Moved = !o.IgnoreGeometry && sa.drawing(id) != sb.drawing(id)
 		}
-		c.Properties = propertyChanges(flowValues(x, c.Change == ChangeChanged), flowValues(y, c.Change == ChangeChanged))
+		c.Properties = o.changes(flowValues(x, c.Change == ChangeChanged), flowValues(y, c.Change == ChangeChanged))
 		if c.Change == ChangeChanged && len(c.Properties) == 0 && c.Renamed == nil && !c.Moved {
 			continue
 		}
 		d.Flows = append(d.Flows, c)
 	}
-	d.Collaboration = propertyChanges(collaborationValues(sa.model.Collaboration), collaborationValues(sb.model.Collaboration))
+	d.Collaboration = o.changes(collaborationValues(sa.model.Collaboration), collaborationValues(sb.model.Collaboration))
 	return d, nil
+}
+
+// samePools matches the pools of an integration process whose ID differs: SAP
+// renames Participant_Process to Participant_Process_1 when it saves. The
+// element of a moves to its ID in b; the result is the ID in b -> in a.
+func samePools(a, b map[string]*Element) map[string]string {
+	renamed := map[string]string{}
+	for _, id := range unionKeys(a, nil) {
+		x := a[id]
+		if x.Tag != "participant" || x.ProcessRef == "" || b[id] != nil {
+			continue
+		}
+		for _, to := range unionKeys(b, nil) {
+			if y := b[to]; y.Tag == x.Tag && y.ProcessRef == x.ProcessRef && a[to] == nil {
+				delete(a, id)
+				a[to], renamed[to] = x, id
+				break
+			}
+		}
+	}
+	return renamed
 }
 
 type diffSide struct {

@@ -35,6 +35,7 @@ var ruleWhy = map[string]string{
 	"idoc-no-idempotency":              "SAP sends an IDoc again when it gets no answer. The same document is then processed twice.",
 	"missing-flow-reference":           "The flow deploys without an error, but messages do not get through it.",
 	"incomplete-script-step":           "SAP's check does not notice it. The flow fails only when a message reaches the step.",
+	"missing-script":                   "SAP refuses to deploy the flow.",
 	"unsupported-script-class":         "The flow may not deploy on an integration cell.",
 	"body-as-string":                   "The whole message is loaded into memory. Large messages can slow down or stop the runtime for all flows; a reader or stream avoids it.",
 	"payload-attachment":               "Everyone who may see the monitoring can read the message contents, and every message takes up storage on the tenant.",

@@ -599,7 +599,11 @@ func (m *MessageLogs) TracePayload(traceID string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return getValue(m.exe, "/api/v1/TraceMessages("+key+")/$value", "Get trace payload")
+	b, err := getValue(m.exe, "/api/v1/TraceMessages("+key+")/$value", "Get trace payload")
+	if httpclnt.StatusCode(err) == http.StatusNoContent { // the message has no body here
+		return nil, nil
+	}
+	return b, err
 }
 
 // TraceHeaders returns the headers (Properties) or, with exchange set, the

@@ -93,6 +93,7 @@ var lintRules = []lintRule{
 	{id: "idoc-no-idempotency", group: GroupRobustness, severity: SevInfo, title: "A flow receives IDocs without an Idempotent Process Call or JMS decoupling", artifact: ruleIDocNoIdempotency},
 	{id: "missing-flow-reference", group: GroupRobustness, severity: SevError, title: "Steps do not list their sequence flows (incoming/outgoing): the process deploys but does not run", artifact: ruleMissingFlowRefs},
 	{id: "incomplete-script-step", group: GroupRobustness, severity: SevError, title: "A script step lacks activityType, subActivityType or componentVersion: Check passes, the run fails", artifact: ruleIncompleteScriptSteps},
+	{id: "missing-script", group: GroupRobustness, severity: SevError, title: "A script step uses a script file that is not in the flow", artifact: ruleMissingScript},
 	{id: "unsupported-script-class", group: GroupRobustness, severity: SevInfo, title: "A script uses Thread, which an integration cell refused once at deploy", artifact: ruleUnsupportedScriptClass},
 	// performance and data protection
 	{id: "body-as-string", group: GroupPerformance, severity: SevInfo, title: "A script reads the whole body as a string", artifact: ruleBodyAsString},
@@ -629,6 +630,24 @@ func ruleUnconnected(lc *lintContext, a *lintArtifact) []Finding {
 			f.fix = &lintFix{kind: fixRemoveElement, model: file, element: el.ID}
 			out = append(out, f)
 		}
+	}
+	return out
+}
+
+// ruleMissingScript finds steps whose local script file is not there: SAP
+// refuses to deploy the flow.
+func ruleMissingScript(_ *lintContext, a *lintArtifact) []Finding {
+	have := map[string]bool{}
+	for file := range a.Scripts {
+		have[scriptRef(file)], have[path.Base(file)] = true, true
+	}
+	var out []Finding
+	for _, s := range scriptSteps(a) {
+		if s.bundle != "" || s.script == "" || strings.Contains(s.script, "{{") || have[strings.TrimPrefix(s.script, "/script/")] {
+			continue
+		}
+		out = append(out, a.finding("missing-script", s.file, s.el.ID, s.el.Name, s.script,
+			"the script "+s.script+" is not in the flow", "add the file, or choose another script in the step"))
 	}
 	return out
 }

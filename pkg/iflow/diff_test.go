@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -181,5 +182,28 @@ func TestModelDiffSummary(t *testing.T) {
 	want = []string{"~ step S (GroovyScript)", `    a: + x`, `    b: - ""`, "    moved"}
 	if got := d.Summary(); !reflect.DeepEqual(got, want) {
 		t.Errorf("summary:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestDiffModelsIgnoresWhatTheEditorAdds(t *testing.T) {
+	a := readDemoFlow(t)
+	pool := regexp.MustCompile(`<bpmn2:participant id="([^"]+)"[^>]*processRef=`).FindStringSubmatch(a)
+	if pool == nil {
+		t.Fatal("no pool in the demo flow")
+	}
+	b := strings.ReplaceAll(a, `"`+pool[1]+`"`, `"`+pool[1]+`_1"`)
+	fill := func(key, value string) string {
+		return "<ifl:property><key>" + key + "</key><value>" + value + "</value></ifl:property>"
+	}
+	b = strings.Replace(b, "<bpmn2:extensionElements>", "<bpmn2:extensionElements>"+fill("corsEnabled", "")+fill("brandNew", "yes"), 1)
+	d, err := DiffModelsWith([]byte(a), []byte(b), DiffOptions{IgnoreEditorFill: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Elements) != 0 || len(d.Flows) != 0 || len(d.Collaboration) != 1 || d.Collaboration[0].Key != "brandNew" {
+		t.Errorf("only the real change: %+v", d)
+	}
+	if d, _ = DiffModels([]byte(a), []byte(b)); len(d.Collaboration) != 2 {
+		t.Errorf("without the option every property counts: %+v", d.Collaboration)
 	}
 }

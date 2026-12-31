@@ -147,3 +147,18 @@ func TestTraceMissingRole(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, TraceMissingRole, d.Status)
 }
+
+// SAP answers 204 for the payload of a message without a body, e.g. behind a
+// timer; its headers and properties are there all the same.
+func TestTraceOfAnEmptyBody(t *testing.T) {
+	mock := cpitest.NewTenant(t, nil)
+	mock.MessageLogSteps = [][]cpitest.MessageLog{{{Guid: "G1", Artifact: "A", Status: "COMPLETED", Steps: []cpitest.Step{
+		{StepID: "s0", ModelStepID: "CallActivity_1", Traces: []cpitest.Trace{{ID: "42", Headers: map[string]string{"jobDetail": "x", "OrderId": "7"}}}},
+	}}}}
+	d, err := GetTraceMessage(mock.Executer(), "42", 0)
+	require.NoError(t, err)
+	assert.Empty(t, d.Payload.Text)
+	assert.Contains(t, d.Headers, nameValue("OrderId", "7"))
+	assert.True(t, TechnicalName("jobDetail"))
+	assert.False(t, TechnicalName("triggerNameOfMine"))
+}

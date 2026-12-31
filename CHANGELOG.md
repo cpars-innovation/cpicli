@@ -17,6 +17,11 @@ All notable changes to cpictl. Coming from FlashPipe? See
   padding or at the end of the archive could go unnoticed, because its gzip checksum was never read.
 - MCP loops: between 00:00 and 01:00 UTC the loop ID was masked as a phone number, so `loop_end` returned a summary file
   that does not exist. IDs now look like `20261231T004153Z-r1a2b3c4d`; existing files keep their names.
+- New lint rule `missing-script` (error): a script step names a file the flow does not contain. SAP refuses to deploy it.
+- `message trace` shows headers and properties of a step whose message body is empty; before it failed with
+  "response code = 204". The headers of SAP's timer are told apart from the flow's own.
+- `diff` treats the pool of a process SAP gave a new ID as the same one. Go API: `iflow.DiffOptions.IgnoreEditorFill`
+  leaves out what SAP's editor adds when it saves.
 - `lint --list-rules -o json` and the MCP rule list say for every rule why it matters (`why`).
 - Go API: `BackupOptions.ParametersInFiles` for downloads that already hold the configured parameter values;
   `ops.TechnicalName` tells the runtime's own trace headers and properties from the flow's; `mocktenant.MessageStep`
