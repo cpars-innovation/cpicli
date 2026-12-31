@@ -38,6 +38,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - `iflow layout` draws large flows better: the main way is one straight line, the names of a router's ways have room, processes keep
   their order and places and are as wide as they need, receivers stay near their step. A second run changes nothing any more; before, some
   large flows moved again. Go API: `iflow.CheckReadability` lists names on steps or other names and crossing lines.
+- Go API: `iflow.MoveShapes` moves or resizes single shapes of a drawing and draws their lines anew; everything else stays
+  as it is.
 
 ## 0.54.0
 
