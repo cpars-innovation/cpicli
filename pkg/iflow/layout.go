@@ -322,8 +322,12 @@ func (l *layouter) layoutAll(root *etree.Element) {
 	}
 	placePools(single, make([]bool, len(blocks)), make([]bool, len(blocks)))
 
-	// receivers above (else below) the step that calls them, with a straight
-	// line when nothing of the pool is in between; the others to the right
+	// receivers above or below the step that calls them, where the line crosses
+	// fewer others, with a straight line when nothing of the pool is in between;
+	// the others to the right
+	for _, b := range blocks {
+		l.routeBlock(b) // to count; drawn at their final place later
+	}
 	poolIndex := map[rect]int{}
 	for i, p := range pools {
 		poolIndex[p] = i
@@ -355,8 +359,9 @@ func (l *layouter) layoutAll(root *etree.Element) {
 		up, okUp := l.wayOut(step, false)
 		down, okDown := l.wayOut(step, true)
 		x := l.pos[step].cx()
+		upCost, downCost := l.crossed(step, up, false), l.crossed(step, down, true)
 		switch {
-		case okUp && (!okDown || math.Abs(up.x-x) <= math.Abs(down.x-x)):
+		case okUp && (!okDown || upCost < downCost || (upCost == downCost && math.Abs(up.x-x) <= math.Abs(down.x-x))):
 			near = append(near, stacked{id, step, i, false})
 		case okDown:
 			near = append(near, stacked{id, step, i, true})
@@ -930,7 +935,7 @@ func (l *layouter) routeBlock(b *lblock) {
 			case math.Abs(pa.y-pt.y) < 0.5:
 			case i == 1 && isSplit(a, c.reversed) && b.clearColumn(a.layer, pa.y, pt.y, a):
 				pts = append(pts, point{pa.x, pt.y})
-			case i == len(c.nodes)-1 && isJoin(t, c.reversed) && b.clearColumn(t.layer, pa.y, pt.y, t):
+			case i == len(c.nodes)-1 && isJoin(t, c.reversed) && !leaves(t, pa.y > pt.y) && b.clearColumn(t.layer, pa.y, pt.y, t):
 				pts = append(pts, point{pt.x, pa.y})
 			default:
 				// near the router, so that the names of its ways have room
@@ -953,6 +958,14 @@ func (l *layouter) routeBlock(b *lblock) {
 		}
 		l.route(c.flow, simplify(pts))
 	}
+}
+
+// leaves reports whether a way of a router leaves it downwards (or upwards),
+// where a line into it would lie on that way.
+func leaves(n *lnode, down bool) bool {
+	return len(n.succs) > 1 && slices.ContainsFunc(n.succs, func(s *lnode) bool {
+		return math.Abs(s.y-n.y) > 0.5 && (s.y > n.y) == down
+	})
 }
 
 func isSplit(n *lnode, reversed bool) bool {
@@ -1121,6 +1134,24 @@ func (l *layouter) wayOut(el string, below bool) (p point, ok bool) {
 		}
 	}
 	return c, false
+}
+
+// crossed counts the sequence flows a line from a step crosses that leaves the
+// pool at way (see wayOut). Lines of the step itself do not count.
+func (l *layouter) crossed(el string, way point, below bool) int {
+	c, edge := l.pos[el].center(), l.poolOf[el].y
+	if below {
+		edge = l.poolOf[el].bottom()
+	}
+	line := []point{c, {c.x, way.y}, way, {way.x, edge}}
+	n := 0
+	for id, pts := range l.routes {
+		f := l.byID[id]
+		if f.SelectAttrValue("sourceRef", "") != el && f.SelectAttrValue("targetRef", "") != el && crosses(line, pts) {
+			n++
+		}
+	}
+	return n
 }
 
 // clearH reports whether a horizontal line at y between x1 and x2 crosses

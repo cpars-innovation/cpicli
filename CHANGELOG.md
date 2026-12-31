@@ -36,7 +36,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - Go API: `iflow.TestSteps` and `iflow.NewTestPart` tell which part (of at most 10 steps, SAP's limit) of a flow a test may run without a system or a store of
   the tenant being reached: an allowed list of step types, called processes, exception subprocesses and what the scripts do.
 - `iflow layout` draws large flows better: the main way is one straight line, the names of a router's ways have room, processes keep
-  their order and places and are as wide as they need, receivers stay near their step. A second run changes nothing any more; before, some
+  their order and places and are as wide as they need, receivers stay near their step, on the side where their line crosses fewer others. A second run changes nothing any more; before, some
   large flows moved again. Go API: `iflow.CheckReadability` lists names on steps or other names and crossing lines.
 - Go API: `iflow.MoveShapes` moves or resizes single shapes of a drawing and draws their lines anew; everything else stays
   as it is. `iflow.CompareDrawings` counts what two drawings of a flow draw differently.

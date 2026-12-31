@@ -121,8 +121,12 @@ func adapterOf(el *etree.Element) string {
 }
 
 // namePoint is the middle of the longest part of a line outside the shapes;
-// a horizontal part that has room for the name goes first.
+// a horizontal part that has room for the name goes first. On a line with one
+// bend it is the bend, as in SAP's editor.
 func namePoint(pts []point, shapes []rect, width float64) point {
+	if len(pts) == 3 && (pts[0].x == pts[1].x) != (pts[1].x == pts[2].x) {
+		return pts[1]
+	}
 	free := func(p point) bool {
 		return !slices.ContainsFunc(shapes, func(r rect) bool {
 			return p.x > r.x-4 && p.x < r.right()+4 && p.y > r.y-4 && p.y < r.bottom()+4

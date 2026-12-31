@@ -149,7 +149,7 @@ func TestLayoutLarge(t *testing.T) {
 		}
 	}
 	t.Logf("names %d, crossing lines %d, problems %d, unstable %d", names, cross, bad, unstable)
-	if bad > 0 || unstable > 0 || names > 5 {
+	if bad > 0 || unstable > 0 || names > 5 || cross > 650 {
 		t.Error("the layout is not clean")
 	}
 }
