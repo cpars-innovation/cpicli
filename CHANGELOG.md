@@ -19,7 +19,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
   that does not exist. IDs now look like `20261231T004153Z-r1a2b3c4d`; existing files keep their names.
 - Go API: `BackupOptions.ParametersInFiles` for downloads that already hold the configured parameter values;
   `ops.TechnicalName` tells the runtime's own trace headers and properties from the flow's; `mocktenant.MessageStep`
-  and `mocktenant.StepTrace` seed traced messages, `mocktenant.MessageLog` has a `LogLevel`.
+  and `mocktenant.StepTrace` seed traced messages, `mocktenant.MessageLog` has a `LogLevel`;
+  `DiscoverOptions.OnArtifact` hands over the files `DiscoverTenant` downloads.
 
 ## 0.54.0
 

@@ -139,6 +139,11 @@ type DiscoverOptions struct {
 	// artifacts, artifacts per package) and each analysed flow; Total is
 	// known once the flows are listed.
 	Progress ProgressFunc
+	// OnArtifact, when set, receives the files of every flow and script
+	// collection that was downloaded (the root holds META-INF), so that a
+	// caller can look at them without a second download, e.g. with pkg/lint.
+	// Calls come from several goroutines at once.
+	OnArtifact func(packageID, artifactType, id string, files fs.FS)
 }
 
 // topN limits the aggregated lists.
@@ -230,6 +235,9 @@ func DiscoverTenant(ctx context.Context, exe *httpclnt.HTTPExecuter, source stri
 				if zr, err = zip.NewReader(bytes.NewReader(zipped), int64(len(zipped))); err == nil {
 					var root fs.FS
 					if root, err = archiveRoot(zr); err == nil {
+						if opts.OnArtifact != nil {
+							opts.OnArtifact(j.pkg, "Integration", j.id, root)
+						}
 						var analyzed *IFlowFacts
 						analyzed, err = AnalyzeIFlow(root)
 						if analyzed != nil {
@@ -273,6 +281,9 @@ func DiscoverTenant(ctx context.Context, exe *httpclnt.HTTPExecuter, source stri
 			if zr, err = zip.NewReader(bytes.NewReader(zipped), int64(len(zipped))); err == nil {
 				var root fs.FS
 				if root, err = archiveRoot(zr); err == nil {
+					if opts.OnArtifact != nil {
+						opts.OnArtifact(j.pkg, "ScriptCollection", j.id, root)
+					}
 					facts, err = AnalyzeScriptCollection(root)
 				}
 			}
