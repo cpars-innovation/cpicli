@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"path/filepath"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -92,6 +93,7 @@ func (b *backupBuilder) reusePrevious(p *previousBackup) {
 				from = *t.old.ReusedFrom
 			}
 			t.a.File, t.a.SHA256, t.a.ReusedFrom, t.a.blocked = rel, t.old.SHA256, &from, nil
+			t.a.ContentSHA256 = zipContentHash(filepath.Join(b.dir, filepath.FromSlash(rel)))
 			log.Info().Msgf("%s/%s: unchanged, taken from the backup of %s", t.pkg, t.a.ID, from.Format(time.RFC3339))
 			return nil
 		})

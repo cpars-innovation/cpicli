@@ -240,6 +240,19 @@ func DiffBackupIndexes(a, b *BackupIndex) []BackupChange {
 		return false
 	}
 	content := withContent(a) && withContent(b)
+	// an index of an earlier release has only the zips' own checksums
+	normalized := func(i *BackupIndex) bool {
+		for _, p := range i.Packages {
+			for _, x := range p.Artifacts {
+				if x.SHA256 != "" && x.ContentSHA256 == "" {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	byContent := normalized(a) && normalized(b)
+	separateParameters := !a.ParametersInFiles && !b.ParametersInFiles
 	artifacts := func(i *BackupIndex) map[string]string {
 		m := map[string]string{}
 		for _, p := range i.Packages {
@@ -250,8 +263,12 @@ func DiffBackupIndexes(a, b *BackupIndex) []BackupChange {
 				}
 				switch {
 				case content && x.SHA256 != "":
-					v += " sha256:" + x.SHA256[:12]
-					if x.ParametersSHA256 != "" {
+					if byContent {
+						v += " content:" + x.ContentSHA256[:12]
+					} else {
+						v += " sha256:" + x.SHA256[:12]
+					}
+					if x.ParametersSHA256 != "" && separateParameters {
 						v += " parameters:" + x.ParametersSHA256[:12]
 					}
 				case x.ModifiedAt != nil:

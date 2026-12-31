@@ -10,6 +10,10 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - `backup create --content-only`: packages, artifacts and parameters, without reading the tenant's credentials metadata,
   keystore, Partner Directory, deployment state or runtime data names. `backup diff` compares only packages and artifacts
   when one side is such a backup.
+- `backup diff` ignores the download time SAP writes into `metainfo.prop` and `parameters.prop`: two backups of an
+  unchanged artifact no longer differ (`contentSha256` in `index.json`; a backup of an earlier release is still compared
+  by the zip's checksum).
+- Go API: `BackupOptions.ParametersInFiles` for downloads that already hold the configured parameter values.
 
 ## 0.54.0
 

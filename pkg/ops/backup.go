@@ -2,6 +2,7 @@ package ops
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -17,11 +18,13 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/cpars-innovation/cpicli/pkg/content"
 	"github.com/cpars-innovation/cpicli/pkg/cpi"
 	"github.com/cpars-innovation/cpicli/pkg/httpclnt"
 	"github.com/cpars-innovation/cpicli/pkg/pdrepo"
@@ -61,6 +64,9 @@ type BackupFile struct {
 // BackupIndex is index.json: everything a comparison needs, without the
 // content (versions, hashes, states, names).
 type BackupIndex struct {
+	// ParametersInFiles: see BackupOptions; a restore sets the parameter
+	// values with the artifact upload.
+	ParametersInFiles bool `json:"parametersInFiles,omitempty"`
 	// ContentOnly: only packages were read (BackupOptions.ContentOnly); the
 	// other areas are empty because nobody looked, not because the tenant is.
 	ContentOnly      bool                 `json:"contentOnly,omitempty"`
@@ -102,6 +108,10 @@ type BackupArtifact struct {
 	// download failed, see the manifest's warnings).
 	File   string `json:"file,omitempty"`
 	SHA256 string `json:"sha256,omitempty"`
+	// ContentSHA256 is the checksum of what the zip holds, without the
+	// download time SAP writes into metainfo.prop and parameters.prop: equal
+	// for two downloads of an unchanged artifact.
+	ContentSHA256 string `json:"contentSha256,omitempty"`
 	// Parameters is the number of externalised parameters, ParametersSHA256
 	// the checksum of their values.
 	Parameters       int    `json:"parameters,omitempty"`
@@ -170,6 +180,9 @@ type BackupOptions struct {
 	// reads nothing else of the tenant (no credentials metadata, keystore,
 	// Partner Directory, deployment state or runtime data names).
 	ContentOnly bool
+	// ParametersInFiles: the downloads already hold the configured parameter
+	// values (the web UI's merged download); no separate list is read.
+	ParametersInFiles bool
 	// Previous is an earlier backup of the same tenant: an artifact whose
 	// content SAP refuses (see pkgexport, e.g. a draft in its package) is
 	// taken from it when it did not change since.
@@ -257,6 +270,10 @@ func CreateBackup(ctx context.Context, exe *httpclnt.HTTPExecuter, host string, 
 	if opts.Output == "" {
 		return nil, errors.New("no output file")
 	}
+	if opts.ParametersInFiles && opts.Previous != "" {
+		// a changed value could not be told from an unchanged artifact
+		return nil, errors.New("ParametersInFiles cannot be combined with Previous")
+	}
 	if opts.Parallel <= 0 {
 		opts.Parallel = 8
 	}
@@ -334,7 +351,7 @@ func newBackupBuilder(dir string, exe *httpclnt.HTTPExecuter, host string, opts 
 	return &backupBuilder{dir: dir, exe: exe, prog: newProgress(opts.Progress), content: content,
 		man: &BackupManifest{Schema: BackupSchema, Tenant: cpi.TenantID(host), Host: host, CreatedAt: time.Now().UTC(),
 			CpictlVersion: opts.CpictlVersion, Warnings: []string{}, Counts: map[string]int{}, Files: map[string]BackupFile{}},
-		idx: &BackupIndex{Packages: []BackupPackage{}, Runtime: []RuntimeState{}, Credentials: []BackupCredential{},
+		idx: &BackupIndex{ParametersInFiles: opts.ParametersInFiles, Packages: []BackupPackage{}, Runtime: []RuntimeState{}, Credentials: []BackupCredential{},
 			Keystore: []BackupKeystoreItem{}, PartnerDirectory: []BackupPDParameter{}, Variables: []cpi.Variable{},
 			NumberRanges: []cpi.NumberRange{}, DataStores: []cpi.DataStore{}, JMSQueues: []BackupQueue{}}}
 }
@@ -443,7 +460,7 @@ func (b *backupBuilder) artifact(pkg string, standard bool, a *cpi.ArtifactDetai
 	} else {
 		b.download(pkg, a, &r)
 	}
-	if a.ArtifactType == "Integration" {
+	if a.ArtifactType == "Integration" && !b.idx.ParametersInFiles {
 		b.parameters(pkg, a.Id, &r)
 	}
 	return r
@@ -476,7 +493,45 @@ func (b *backupBuilder) download(pkg string, a *cpi.ArtifactDetails, r *BackupAr
 		b.warn("artifact %s: %v", a.Id, err)
 		return
 	}
-	r.File, r.SHA256 = rel, sum
+	r.File, r.SHA256, r.ContentSHA256 = rel, sum, zipContentHash(target)
+}
+
+// zipContentHash covers every file of a zip, with metainfo.prop and
+// parameters.prop normalized; empty when the zip cannot be read.
+func zipContentHash(file string) string {
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		return ""
+	}
+	defer z.Close()
+	entries := slices.Clone(z.File)
+	slices.SortStableFunc(entries, func(a, b *zip.File) int { return strings.Compare(a.Name, b.Name) })
+	h := sha256.New()
+	for _, e := range entries {
+		if e.FileInfo().IsDir() {
+			continue
+		}
+		r, err := e.Open()
+		if err != nil {
+			return ""
+		}
+		sum := sha256.New()
+		if e.Name == content.MetainfoFile || e.Name == content.ParametersFile {
+			var data []byte
+			if data, err = io.ReadAll(io.LimitReader(r, 64<<20)); err == nil {
+				sum.Write(content.NormalizeProperties(data))
+			}
+		} else {
+			_, err = io.Copy(sum, r)
+		}
+		r.Close()
+		if err != nil {
+			return ""
+		}
+		h.Write([]byte(e.Name + "\x00"))
+		h.Write(sum.Sum(nil))
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // parameters writes the externalised parameters of an integration flow.

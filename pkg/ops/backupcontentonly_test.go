@@ -59,3 +59,39 @@ func TestBackupContentOnly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, r.Counts[RestoreFailed])
 }
+
+// SAP writes the download time into metainfo.prop and parameters.prop: that
+// is no change, a parameter value is.
+func TestBackupDiffIgnoresDownloadTime(t *testing.T) {
+	files := func(at, value string) []byte {
+		return zipOf(t, map[string]string{
+			"META-INF/MANIFEST.MF":                  "Manifest-Version: 1.0\nBundle-SymbolicName: F\n",
+			"metainfo.prop":                         "#Store metainfo properties\n#" + at + "\ndescription=x\n",
+			"src/main/resources/parameters.prop":    "#" + at + "\nHost=" + value + "\n",
+			"src/main/resources/script/a.groovy":    "return message\n",
+			"src/main/resources/parameters.propdef": "<parameters/>\n",
+		})
+	}
+	m := cpitest.NewTenant(t, map[string]*cpitest.Artifact{"F": {Type: "Integration", Package: "P", DesignVersion: "1.0.0", Zip: files("Thu Dec 31 00:01:02 UTC 2026", "a")}})
+	m.Packages = []cpitest.Package{{ID: "P", Name: "P", Version: "1.0.0", ShortText: "p"}}
+	backup := func() *BackupIndex {
+		res, err := CreateBackup(context.Background(), m.Executer(), "mytenant", BackupOptions{Output: filepath.Join(t.TempDir(), "b.tar.gz"), ContentOnly: true, ParametersInFiles: true})
+		require.NoError(t, err)
+		assert.True(t, res.Manifest.Complete, "%v", res.Manifest.Warnings)
+		_, idx, err := ReadBackup(res.File)
+		require.NoError(t, err)
+		require.True(t, idx.ParametersInFiles)
+		return idx
+	}
+	first := backup()
+	m.Artifacts["F"].Zip = files("Thu Dec 31 00:09:08 UTC 2026", "a")
+	second := backup()
+	require.NotEqual(t, first.Packages[0].Artifacts[0].SHA256, second.Packages[0].Artifacts[0].SHA256)
+	assert.Empty(t, DiffBackupIndexes(first, second))
+	m.Artifacts["F"].Zip = files("Thu Dec 31 00:09:08 UTC 2026", "b")
+	assert.Len(t, DiffBackupIndexes(first, backup()), 1)
+
+	// an index of an earlier release is compared by the zip's checksum
+	first.Packages[0].Artifacts[0].ContentSHA256 = ""
+	assert.Len(t, DiffBackupIndexes(first, second), 1)
+}
