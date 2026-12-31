@@ -114,8 +114,60 @@ func CompareDrawings(before, after []byte) (*LayoutResult, error) {
 			res.Rerouted++
 		}
 	}
-	res.Changed = res.Moved+res.Rerouted+res.Added > 0
+	for id := range l[0].old {
+		if _, ok := l[1].old[id]; !ok {
+			res.Removed++
+		}
+	}
+	for id := range l[0].edges {
+		if l[1].edges[id] == nil {
+			res.Removed++
+		}
+	}
+	res.Changed = res.Moved+res.Rerouted+res.Added+res.Removed > 0
 	return res, nil
+}
+
+// Drawn is a shape or, with Points, a line of a diagram. ID is the one of the
+// drawing (BPMNShape_…, BPMNEdge_…), not of the element it stands for.
+type Drawn struct {
+	ID     string       `json:"id"`
+	X      float64      `json:"x"`
+	Y      float64      `json:"y"`
+	W      float64      `json:"w"`
+	H      float64      `json:"h"`
+	Points [][2]float64 `json:"points,omitempty"`
+}
+
+// Drawing lists what the diagram of a flow draws, in the order of the file.
+func Drawing(data []byte) ([]Drawn, error) {
+	doc := NewDocument()
+	if err := doc.ReadFromBytes(data); err != nil {
+		return nil, err
+	}
+	if doc.Root() == nil {
+		return nil, errNoModel
+	}
+	out := []Drawn{}
+	walk(doc.Root(), func(el *etree.Element) {
+		d := Drawn{ID: el.SelectAttrValue("id", "")}
+		switch el.Tag {
+		case "BPMNShape":
+			b := child(el, "Bounds")
+			if b == nil {
+				return
+			}
+			d.X, d.Y, d.W, d.H = num(b, "x"), num(b, "y"), num(b, "width"), num(b, "height")
+		case "BPMNEdge":
+			for _, p := range waypoints(el) {
+				d.Points = append(d.Points, [2]float64{p.x, p.y})
+			}
+		default:
+			return
+		}
+		out = append(out, d)
+	})
+	return out, nil
 }
 
 // contents notes which drawn shapes lie in which pool or subprocess.

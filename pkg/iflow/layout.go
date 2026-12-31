@@ -61,6 +61,8 @@ type LayoutResult struct {
 	Moved    int `json:"moved"`
 	Rerouted int `json:"rerouted"`
 	Added    int `json:"added"`
+	// Removed shapes and lines; only CompareDrawings finds any.
+	Removed int `json:"removed,omitempty"`
 }
 
 // NewDocument returns an etree document that writes the XML of an .iflw

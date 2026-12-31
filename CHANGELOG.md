@@ -40,6 +40,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
   large flows moved again. Go API: `iflow.CheckReadability` lists names on steps or other names and crossing lines.
 - Go API: `iflow.MoveShapes` moves or resizes single shapes of a drawing and draws their lines anew; everything else stays
   as it is. `iflow.CompareDrawings` counts what two drawings of a flow draw differently.
+- Go API: `iflow.Drawing` lists the shapes and lines of a diagram; `iflow.CompareDrawings` also counts removed ones.
 - Go API: `ops.ChangeImpact` says which other flows a change can touch: callers, called flows and copies of a changed
   script.
 

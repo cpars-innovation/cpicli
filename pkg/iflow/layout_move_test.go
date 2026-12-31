@@ -1,7 +1,10 @@
 package iflow
 
 import (
+	"bytes"
 	"math"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/beevik/etree"
@@ -174,5 +177,35 @@ func TestMoveShapesAround(t *testing.T) {
 	out, _ := move(t, in, ShapeChange{ID: "A", X: 50, Y: 200}, ShapeChange{ID: "C", X: 450, Y: 200})
 	if issues, _ := CheckLayout(out); len(issues) > 0 {
 		t.Error(issues, waypoints(drawing(t, out).edges["f"]))
+	}
+}
+
+func TestDrawing(t *testing.T) {
+	in, _, err := Layout([]byte(largeModel(1, 4)), LayoutOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := Drawing(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := drawing(t, in)
+	if len(all) != len(l.old)+len(l.edges) {
+		t.Fatalf("%d drawn, want %d shapes and %d lines", len(all), len(l.old), len(l.edges))
+	}
+	for _, d := range all {
+		id, line := strings.CutPrefix(d.ID, "BPMNEdge_")
+		if line && len(d.Points) != len(waypoints(l.edges[id])) {
+			t.Errorf("%s has %d points", d.ID, len(d.Points))
+		}
+		if id, shape := strings.CutPrefix(d.ID, "BPMNShape_"); shape && l.old[id] != (rect{d.X, d.Y, d.W, d.H}) {
+			t.Errorf("%+v, want %v", d, l.old[id])
+		}
+	}
+	// a line that lost its points, and one that is gone
+	edges := regexp.MustCompile(`(?s)<bpmndi:BPMNEdge[^>]*>(.*?)</bpmndi:BPMNEdge>`).FindAllSubmatch(in, 2)
+	bare := bytes.Replace(bytes.Replace(in, edges[0][1], nil, 1), edges[1][0], nil, 1)
+	if c, err := CompareDrawings(in, bare); err != nil || *c != (LayoutResult{Changed: true, Rerouted: 1, Removed: 1}) {
+		t.Errorf("%+v, %v", c, err)
 	}
 }
