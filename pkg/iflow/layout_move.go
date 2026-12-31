@@ -81,6 +81,43 @@ func MoveShapes(data []byte, changes []ShapeChange) ([]byte, *LayoutResult, erro
 	return out.Bytes(), res, nil
 }
 
+// CompareDrawings counts the shapes and lines that are drawn differently in two
+// drawings of one flow.
+func CompareDrawings(before, after []byte) (*LayoutResult, error) {
+	var l [2]*layouter
+	for i, data := range [][]byte{before, after} {
+		doc := NewDocument()
+		if err := doc.ReadFromBytes(data); err != nil {
+			return nil, err
+		}
+		if doc.Root() == nil {
+			return nil, errNoModel
+		}
+		l[i] = newLayouter(LayoutOptions{}, doc)
+	}
+	res := &LayoutResult{}
+	for id, r := range l[1].old {
+		if old, ok := l[0].old[id]; !ok {
+			res.Added++
+		} else if old.rounded() != r.rounded() {
+			res.Moved++
+		}
+	}
+	for id, e := range l[1].edges {
+		pts := waypoints(e)
+		for i, p := range pts {
+			pts[i] = point{math.Round(p.x), math.Round(p.y)}
+		}
+		if old := l[0].edges[id]; old == nil {
+			res.Added++
+		} else if !samePoints(waypoints(old), pts) {
+			res.Rerouted++
+		}
+	}
+	res.Changed = res.Moved+res.Rerouted+res.Added > 0
+	return res, nil
+}
+
 // contents notes which drawn shapes lie in which pool or subprocess.
 func (m *mover) contents(root *etree.Element) {
 	pool := map[string]string{}

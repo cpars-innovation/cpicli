@@ -45,6 +45,9 @@ func TestMoveShapesLarge(t *testing.T) {
 			}
 			out, res := move(t, in, ShapeChange{ID: id, X: r.x + 13, Y: r.y + 27})
 			after := drawing(t, out)
+			if c, err := CompareDrawings(in, out); err != nil || *c != *res {
+				t.Errorf("seed %d: moving %s says %+v, comparing %+v, %v", seed, id, res, c, err)
+			}
 			if after.old[id] != (rect{r.x + 13, r.y + 27, r.w, r.h}) || !res.Changed {
 				t.Fatalf("seed %d: %s is at %v", seed, id, after.old[id])
 			}
