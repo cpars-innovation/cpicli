@@ -164,6 +164,15 @@ var traceIDPattern = regexp.MustCompile(`^[0-9]+$`)
 // secrets, credentials and API keys.
 func SensitiveName(name string) bool { return iflow.SensitiveName(name) }
 
+// technicalNames are headers and exchange properties the runtime keeps for
+// itself, as seen in traces. Not every SAP_ name: flows set
+// SAP_ApplicationID, SAP_Sender and others.
+var technicalNames = regexp.MustCompile(`^(SAP_(MPL_|TRACE_HEADER_|MessageProcessingLog|MonitoringStateProperties$|RunId$|InspectModelStepId)|StatusProvider_CAMEL_|CamelToEndpoint$|lockAcquired$)`)
+
+// TechnicalName reports whether a header or exchange property is the
+// runtime's own, so that a viewer can show the flow's values first.
+func TechnicalName(name string) bool { return technicalNames.MatchString(name) }
+
 // GetTraceMessage returns the payload (truncated to max bytes), headers and
 // exchange properties of a trace message. Values of headers and properties
 // whose names look sensitive (authorization, cookies, tokens, passwords) are

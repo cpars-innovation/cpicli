@@ -35,6 +35,10 @@ type (
 	SystemSpec = cpitest.SystemSpec
 	// MessageLog is a message processing log of the mock.
 	MessageLog = cpitest.MessageLog
+	// MessageStep is a processing step of a MessageLog.
+	MessageStep = cpitest.Step
+	// StepTrace is the message at one step of a traced MessageLog.
+	StepTrace = cpitest.Trace
 	// Artifact is the mock's state of one artifact.
 	Artifact = cpitest.Artifact
 	// Package is an integration package of the mock.
