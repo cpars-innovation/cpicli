@@ -13,6 +13,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - `backup diff` ignores the download time SAP writes into `metainfo.prop` and `parameters.prop`: two backups of an
   unchanged artifact no longer differ (`contentSha256` in `index.json`; a backup of an earlier release is still compared
   by the zip's checksum).
+- `backup verify`, `restore` and `backup diff` notice damage anywhere in the archive. Before, a changed byte in the
+  padding or at the end of the archive could go unnoticed, because its gzip checksum was never read.
 - MCP loops: between 00:00 and 01:00 UTC the loop ID was masked as a phone number, so `loop_end` returned a summary file
   that does not exist. IDs now look like `20261231T004153Z-r1a2b3c4d`; existing files keep their names.
 - Go API: `BackupOptions.ParametersInFiles` for downloads that already hold the configured parameter values;

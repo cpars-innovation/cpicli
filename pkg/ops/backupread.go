@@ -36,6 +36,15 @@ func readBackupEntries(file string, fn func(name string, r io.Reader) error) err
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
+			// the tar ends before the gzip stream does: only its end has
+			// the checksum of everything read
+			n, err := io.Copy(io.Discard, io.LimitReader(gz, maxBackupEntry))
+			if err != nil {
+				return fmt.Errorf("%s is damaged: %w", file, err)
+			}
+			if n == maxBackupEntry {
+				return fmt.Errorf("%s: too much data after the last file", file)
+			}
 			return nil
 		}
 		if err != nil {
