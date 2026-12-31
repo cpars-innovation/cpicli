@@ -33,7 +33,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
   `ops.TechnicalName` tells the runtime's own trace headers and properties from the flow's; `mocktenant.MessageStep`
   and `mocktenant.StepTrace` seed traced messages, `mocktenant.MessageLog` has a `LogLevel`;
   `DiscoverOptions.OnArtifact` hands over the files `DiscoverTenant` downloads.
-- Go API: `iflow.TestSteps` and `iflow.NewTestPart` tell which part of a flow a test may run without a system or a store of
+- Go API: `iflow.TestSteps` and `iflow.NewTestPart` tell which part (of at most 10 steps, SAP's limit) of a flow a test may run without a system or a store of
   the tenant being reached: an allowed list of step types, called processes, exception subprocesses and what the scripts do.
 - `iflow layout` draws large flows better: the main way is one straight line, the names of a router's ways have room, processes keep
   their order and places and are as wide as they need, receivers stay near their step. A second run changes nothing any more; before, some

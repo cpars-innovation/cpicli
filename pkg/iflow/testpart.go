@@ -3,10 +3,14 @@ package iflow
 import (
 	"cmp"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
 )
+
+// MaxTestSteps is how many steps SAP's simulation runs at once.
+const MaxTestSteps = 10
 
 // TestStep is a step a test of a part of a flow can begin or end at.
 type TestStep struct {
@@ -54,7 +58,38 @@ var harmless = map[string]bool{
 // stores, number ranges, other routes, code made at run time.
 var reachesOut = regexp.MustCompile(`URLConnection|\bURL\s*\(|\.toURL\b|\bopenConnection\b|\bopenStream\b|HttpClient|HttpRequest|HTTPBuilder|RESTClient|\bSocket\b|SocketFactory|\bJSch\b|FTPClient|` +
 	`ProducerTemplate|\bcreateProducer|InitialContext|DriverManager|DataSource\b|groovy\.sql|DataStoreService|NumberRange|\bjava\.mail|\bjavax\.mail|jakarta\.mail|` +
-	`GroovyShell|\bevaluate\s*\(|Class\.forName|GroovyClassLoader|ProcessBuilder|\.exec\s*\(|\.execute\s*\(`)
+	`GroovyShell|\bevaluate\s*\(|\bEval\s*\.|Class\.forName|ClassLoader|\.loadClass\b|FrameworkUtil|BundleContext|ProcessBuilder|getRuntime\b|System\s*\.\s*exit|\.exec\s*\(|\.execute\s*\(|` +
+	`\.\s*["'](?:exec|execute|toURL|openConnection|openStream|evaluate)["']|\bas\s+(?:java\.net\.)?UR[LI]\b|` +
+	`\bnew\s+(?:java\.io\.)?File\s*\(|\bas\s+File\b|\bFiles\s*\.|FileWriter|FileOutputStream|FileInputStream|FileReader|RandomAccessFile|` +
+	`PartnerDirectoryService|SecureStoreService|KeystoreService`)
+
+// An XML parser reads an address when it is given a text: only what is plainly
+// the message or a reader is harmless.
+var (
+	xmlParser  = regexp.MustCompile(`XmlSlurper|XmlParser|DocumentBuilder|SAXParser|SAXBuilder|SAXReader`)
+	parseCall  = regexp.MustCompile(`\.parse\s*\([^\n]*`)
+	fromReader = regexp.MustCompile(`(?i)reader|stream|body|bytes`)
+	// what lets an XSLT read more than its input
+	xsltReads = regexp.MustCompile(`\b(?:document|doc|collection|unparsed-text(?:-lines)?)\s*\(|<xsl:(?:result-document|source-document|stream)\b`)
+)
+
+// outside is what in a script or an XSLT leaves the message, "" for nothing.
+func outside(name, text string) string {
+	if ext := strings.ToLower(path.Ext(name)); ext == ".xsl" || ext == ".xslt" {
+		return strings.Trim(xsltReads.FindString(text), "< (")
+	}
+	if s := reachesOut.FindString(text); s != "" {
+		return strings.Trim(s, "( .")
+	}
+	if xmlParser.MatchString(text) {
+		for _, call := range parseCall.FindAllString(text, -1) {
+			if !fromReader.MatchString(call) {
+				return "parse of an address"
+			}
+		}
+	}
+	return ""
+}
 
 var takesNumber = regexp.MustCompile(`(?i)<cell id=['"]Type['"]>\s*(nrc|number\s*range)`)
 
@@ -135,9 +170,9 @@ func (t *tester) judge(e *Element) string {
 	case "Script":
 		return t.script(e)
 	case "Mapping":
-		// a mapping can use any script of the flow as a function
+		// a mapping can use any script of the flow as a function, and be any of its XSLTs
 		for name, text := range t.scripts {
-			if !strings.Contains(name, "/") && reachesOut.MatchString(text) && !t.stepUses(name) {
+			if !strings.Contains(name, "/") && outside(name, text) != "" && !t.stepUses(name) {
 				return fmt.Sprintf("may use %s, which reaches outside the message", name)
 			}
 		}
@@ -158,11 +193,11 @@ func (t *tester) script(e *Element) string {
 		name, from = b+"/"+name, " of a script collection"
 	}
 	text, ok := t.scripts[name]
-	switch {
-	case !ok:
+	if !ok {
 		return fmt.Sprintf("its script%s was not read (%s)", from, name)
-	case reachesOut.MatchString(text):
-		return fmt.Sprintf("%s reaches outside the message (%s)", name, strings.Trim(reachesOut.FindString(text), "( ."))
+	}
+	if what := outside(name, text); what != "" {
+		return fmt.Sprintf("%s reaches outside the message (%s)", name, what)
 	}
 	return ""
 }
@@ -250,7 +285,7 @@ func (t *tester) steps(process string) []*Element {
 
 // TestSteps lists the steps of every process of an .iflw model and which
 // parts of it a test may run without reaching a system or a store of the
-// tenant. scripts are the sources by file name, those of a script collection
+// tenant. scripts are the sources of scripts and XSLTs by file name, those of a script collection
 // as <collection ID>/<file name>. It judges what the model and the scripts
 // say; a script can hide what it does.
 func TestSteps(data []byte, scripts map[string]string) ([]TestStep, error) {
@@ -270,7 +305,7 @@ func TestSteps(data []byte, scripts map[string]string) ([]TestStep, error) {
 			if s.Blocked == "" && len(e.Incoming) == 1 {
 				for _, last := range steps {
 					if len(last.Outgoing) == 1 {
-						if _, ok := t.between(e, last); ok {
+						if part, ok := t.between(e, last); ok && len(part) <= MaxTestSteps {
 							s.Until = append(s.Until, last.ID)
 						}
 					}
@@ -302,6 +337,9 @@ func NewTestPart(data []byte, scripts map[string]string, first, last string) (*T
 	steps, ok := t.between(a, b)
 	if !ok {
 		return nil, fmt.Errorf("%q to %q cannot be tested: not connected, or a step on the way reaches outside the message", label(a), label(b))
+	}
+	if len(steps) > MaxTestSteps {
+		return nil, fmt.Errorf("%q to %q are %d steps, SAP's simulation takes at most %d", label(a), label(b), len(steps), MaxTestSteps)
 	}
 	p := &TestPart{Process: a.Container, StartFlow: a.Incoming[0], EndFlow: b.Outgoing[0]}
 	for _, e := range steps {

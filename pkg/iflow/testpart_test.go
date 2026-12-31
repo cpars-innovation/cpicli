@@ -2,6 +2,7 @@ package iflow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,10 +67,18 @@ func TestTestStepsScripts(t *testing.T) {
 		return s[0].Blocked
 	}
 	for _, text := range []string{`new URL("https://x").text`, "def c = u.openConnection()", `"https://x".toURL().text`, "HttpClient.newHttpClient()", "service = ITApiFactory.getService(DataStoreService.class, null)",
-		"camel.createProducerTemplate()", "new Socket(h, 1)", `"ls".execute()`, "evaluate(x)"} {
+		"camel.createProducerTemplate()", "new Socket(h, 1)", `"ls".execute()`, "evaluate(x)",
+		"def u = 'https://x' as URL", "new XmlSlurper().parse(address)", "def p = new XmlParser()\np.parse('https://x')", "factory.newDocumentBuilder().parse(uri)",
+		"Eval.me(x)", "this.class.classLoader.loadClass('a' + 'b')", `"ls"."execute"()`, "new File('/tmp/a').text = b", "Files.write(p, b)", "System.exit(1)",
+		"ITApiFactory.getService(PartnerDirectoryService.class, null)", "ITApiFactory.getService(SecureStoreService.class, null)", "FrameworkUtil.getBundle(c)"} {
 		assert.Contains(t, why(map[string]string{"a.groovy": text}, "Script|script=a.groovy"), "reaches outside", text)
 	}
 	assert.Empty(t, why(map[string]string{"a.groovy": `def ns = "https://sap.com/ns"; new XmlSlurper().parseText(b)`}, "Script|script=a.groovy"))
+	for _, text := range []string{"new XmlSlurper().parse(message.getBody(java.io.Reader))", "new XmlParser().parse(reader)", "sdf.parse(date)", "xml.'ns:Order'('a')", "ITApiFactory.getApi(ValueMappingApi.class, null)", "URLEncoder.encode(x, 'UTF-8')"} {
+		assert.Empty(t, why(map[string]string{"a.groovy": text}, "Script|script=a.groovy"), text)
+	}
+	assert.Contains(t, why(map[string]string{"m.xsl": "select=\"document('https://x')/a\""}, "Mapping"), "m.xsl")
+	assert.Empty(t, why(map[string]string{"m.xsl": "<xsl:value-of select='a'/>"}, "Mapping"))
 	assert.Contains(t, why(nil, "Script|script=a.groovy"), "was not read")
 	assert.Contains(t, why(map[string]string{"udf.groovy": "new Socket()"}, "Mapping"), "udf.groovy")
 	assert.Contains(t, why(nil, "Enricher|propertyTable=&lt;row>&lt;cell id='Type'>Number Range&lt;/cell>&lt;/row>"), "number range")
@@ -96,6 +105,18 @@ func TestTestStepsProcesses(t *testing.T) {
 	assert.Empty(t, s[0].Until)
 	_, err = NewTestPart(data, nil, "T1", "T1")
 	assert.ErrorContains(t, err, "exception subprocess")
+}
+
+func TestTestStepsLimit(t *testing.T) {
+	kinds := slices.Repeat([]string{"Filter"}, MaxTestSteps+2)
+	data := testFlow(end, "", kinds...)
+	s, err := TestSteps(data, nil)
+	require.NoError(t, err)
+	assert.Len(t, s[0].Until, MaxTestSteps)
+	_, err = NewTestPart(data, nil, "T1", fmt.Sprintf("T%d", MaxTestSteps))
+	assert.NoError(t, err)
+	_, err = NewTestPart(data, nil, "T1", fmt.Sprintf("T%d", MaxTestSteps+1))
+	assert.ErrorContains(t, err, "at most 10")
 }
 
 func TestTestStepsBranch(t *testing.T) {
