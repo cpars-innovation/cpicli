@@ -603,10 +603,15 @@ func (b *builder) step(w *strings.Builder, s StepSpec, open []way, depth int) ([
 	case "script":
 		ext := s.File[strings.LastIndex(s.File, ".")+1:]
 		sub := map[string]string{"groovy": "GroovyScript", "gsh": "GroovyScript", "js": "JavaScript"}[ext]
-		if sub == "" || !reFileName.MatchString(s.File) {
-			return nil, fmt.Errorf("file %q is not a script (.groovy, .gsh, .js)", s.File)
+		name, v2 := strings.CutPrefix(s.File, "v2/") // Groovy step version 2 reads only script/v2/
+		if sub == "" || !reFileName.MatchString(name) || v2 && ext != "groovy" {
+			return nil, fmt.Errorf("file %q is not a script (.groovy, .gsh, .js, or v2/<name>.groovy)", s.File)
 		}
-		props = flowstep(sub, "1.1.2", "Script", setting{"subActivityType", sub}, setting{"script", s.File}, setting{"scriptFunction", ""}, setting{"scriptBundleId", ""})
+		version := "1.1.2"
+		if v2 {
+			version = "2.0.0"
+		}
+		props = flowstep(sub, version, "Script", setting{"subActivityType", sub}, setting{"script", s.File}, setting{"scriptFunction", ""}, setting{"scriptBundleId", ""})
 		b.file("script/" + s.File)
 	case "xslt":
 		if s.Header != "" {

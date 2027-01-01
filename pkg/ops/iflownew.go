@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -88,12 +89,21 @@ func NewIFlow(spec NewIFlowSpec, source func(flow string) (map[string][]byte, er
 	}
 	used := map[string]bool{}
 	for _, p := range built.Files {
-		base := p[strings.LastIndex(p, "/")+1:]
+		_, base, _ := strings.Cut(p, "/") // below script/ or mapping/
 		text, ok := given[base]
 		if !ok || strings.TrimSpace(text) == "" {
 			return nil, output.Usagef("a step uses %s: give its content in files", base)
 		}
 		used[base] = true
+		if strings.HasPrefix(p, "script/") && strings.HasSuffix(p, ".groovy") {
+			v2 := strings.HasPrefix(base, "v2/")
+			if !v2 && reScriptV2.MatchString(text) {
+				return nil, output.Usagef("%s is a script of version 2 (com.sap.it.script.v2.api): name it v2/%s, in the step and in files", base, base)
+			}
+			if v2 && strings.Contains(text, "com.sap.gateway.ip.core.customdev.util") {
+				return nil, output.Usagef("%s uses the API of version 1: name it %s, in the step and in files, or use com.sap.it.script.v2.api", base, strings.TrimPrefix(base, "v2/"))
+			}
+		}
 		out[ResourcesDir+"/"+p] = []byte(text)
 	}
 	for _, f := range spec.Files {
@@ -115,6 +125,9 @@ func NewIFlow(spec NewIFlowSpec, source func(flow string) (map[string][]byte, er
 	}
 	return out, newParameters(out, built.Parameters, spec.Parameters, from)
 }
+
+// reScriptV2 finds a script written for a Groovy step of version 2.
+var reScriptV2 = regexp.MustCompile(`\bcom\.sap\.it\.script\.v2\b|(?m)^\s*package\s+script\.v2\b`)
 
 // newParameters writes the values and definitions of the parameters in use.
 func newParameters(out map[string][]byte, uses []iflow.ParameterUse, given map[string]string, from map[string]map[string][]byte) error {

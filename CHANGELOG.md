@@ -6,6 +6,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 ## Unreleased
 
 - Values of external parameters are read with all escapes of a properties file: `ä`, `€` and `#` came out as `\u00E4`, `\u20AC` and `\#`.
+- Go API: a `script` step of `iflow.Build` can be a Groovy step of version 2, with a file named `v2/<name>.groovy`. Such a script was
+  built as a step of version 1, which SAP's check accepted and the run refused.
 - Go API: an `xslt` step of `iflow.Build` can take its stylesheet from a header (`header`), such as an entry of the Partner Directory.
   `iflow.TestSteps` lets a stylesheet read entries of the Partner Directory it names, and refuses ones that include an address or call
   Java classes that do more than calculate. `iflow.Line` gives the limit of a loop also as SAP's editor writes it.

@@ -155,6 +155,32 @@ func TestNewIFlowStylesheetFromAHeader(t *testing.T) {
 	}
 }
 
+func TestNewIFlowScriptVersion2(t *testing.T) {
+	spec := func(name, text string) string {
+		return `{"id":"Mark_It","start":{"type":"processdirect","settings":{"address":"/m"}},"steps":[{"name":"Mark","type":"script","file":"` + name + `"}],"files":[{"name":"` + name + `","text":"` + text + `"}]}`
+	}
+	v2, v1 := "import com.sap.it.script.v2.api.Message", "import com.sap.gateway.ip.core.customdev.util.Message"
+	files, err := NewIFlow(newSpec(t, spec("v2/mark.groovy", v2)), nil)
+	require.NoError(t, err)
+	assert.Equal(t, v2, string(files["src/main/resources/script/v2/mark.groovy"]))
+	m, err := iflow.Parse(files["src/main/resources/scenarioflows/integrationflow/Mark_It.iflw"])
+	require.NoError(t, err)
+	for _, e := range m.Elements {
+		if e.Name == "Mark" {
+			assert.Equal(t, []string{"2.0", "v2/mark.groovy"}, []string{e.Props["componentVersion"], e.Props["script"]})
+			assert.Contains(t, e.Props["cmdVariantUri"], "GroovyScript/version::2.0.0")
+		}
+	}
+	_, err = NewIFlow(newSpec(t, spec("mark.groovy", v2)), nil)
+	require.ErrorContains(t, err, "name it v2/mark.groovy")
+	_, err = NewIFlow(newSpec(t, spec("v2/mark.groovy", v1)), nil)
+	require.ErrorContains(t, err, "API of version 1")
+	for _, name := range []string{"v2/../mark.groovy", "v2/mark.js", "v3/mark.groovy"} {
+		_, err = NewIFlow(newSpec(t, spec(name, v2)), nil)
+		require.ErrorContains(t, err, "is not a script", name)
+	}
+}
+
 func TestPropertyValuesEscapes(t *testing.T) {
 	for _, v := range []string{"Größe € 😀", "#1 = a:b!", `C:\temp\new`, " both ", "a\tb\nc", ""} {
 		assert.Equal(t, v, PropertyValues(setProperties(nil, map[string]string{"A b": v}, true))["A b"], "%q", v)
