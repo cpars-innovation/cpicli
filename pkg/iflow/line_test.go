@@ -180,3 +180,43 @@ func TestLineOfRealModels(t *testing.T) {
 		}
 	}
 }
+
+// Exception subprocesses stand below the process they belong to, in a main
+// and in a local one, whichever of the two ways the model marks them.
+func TestLineOfProcessesAndTheirErrors(t *testing.T) {
+	prop := func(kv ...string) string {
+		s := "<extensionElements>"
+		for i := 0; i < len(kv); i += 2 {
+			s += "<property><key>" + kv[i] + "</key><value>" + kv[i+1] + "</value></property>"
+		}
+		return s + "</extensionElements>"
+	}
+	steps := func(p, call, errs string) string {
+		return `<startEvent id="` + p + `s"/>` + call + `<endEvent id="` + p + `e"/><sequenceFlow id="` + p + `1" sourceRef="` + p + `s" targetRef="` + p + `c"/><sequenceFlow id="` + p + `2" sourceRef="` + p + `c" targetRef="` + p + `e"/>` + errs
+	}
+	handler := func(p, attr, more string) string {
+		return `<subProcess id="` + p + `X" name="On error"` + attr + `>` + more + steps(p+"X", `<callActivity id="`+p+`Xc" name="Alert">`+prop("activityType", "Script")+`</callActivity>`, "") + `</subProcess>`
+	}
+	line, err := Line([]byte(`<definitions><collaboration><participant id="PB" name="Check order" processRef="B"/><participant id="PA" name="Main" processRef="A"/></collaboration>` +
+		`<process id="B">` + steps("B", `<callActivity id="Bc" name="Each item">`+prop("activityType", "LoopingProcessCall", "processId", "C")+`</callActivity>`,
+		handler("B", "", prop("activityType", "ErrorEventSubProcessTemplate"))) + `</process>` +
+		`<process id="A">` + steps("A", `<callActivity id="Ac" name="Check">`+prop("activityType", "ProcessCallElement", "processId", "B")+`</callActivity>`, handler("A", ` triggeredByEvent="true"`, "")) + `</process>` +
+		`<process id="C" name="Item">` + steps("C", `<callActivity id="Cc"/>`, "") + `</process></definitions>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range line {
+		got = append(got, strings.TrimSpace(p.Kind+" "+p.Name+" "+p.Container)+": "+lineText(p.Steps))
+	}
+	want := []string{"main Main: As Ac Ae", "exception On error A: AXs AXc AXe", "local Check order: Bs Bc Be", "exception On error B: BXs BXc BXe", "local Item: Cs Cc Ce"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if s := line[0].Steps[1]; s.Kind != "process" || s.Process != "B" {
+		t.Errorf("the call: %+v", s)
+	}
+	if s := line[2].Steps[1]; s.Kind != "process" || s.Process != "C" || s.Type != "Looping process call" {
+		t.Errorf("the loop: %+v", s)
+	}
+}
