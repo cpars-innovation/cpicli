@@ -33,6 +33,8 @@ type (
 	TierSpec = cpitest.TierSpec
 	// SystemSpec is the behaviour of a receiver system.
 	SystemSpec = cpitest.SystemSpec
+	// Lock is an edit lock of an artifact or a package.
+	Lock = cpitest.Lock
 	// MessageLog is a message processing log of the mock.
 	MessageLog = cpitest.MessageLog
 	// MessageStep is a processing step of a MessageLog.
