@@ -37,12 +37,8 @@ func TestFindMessagesByID(t *testing.T) {
 		}
 		assert.Equal(t, want, got, text)
 	}
-	for _, text := range []string{" ", "", "a =", "and", "m7 and ", "or m7", "a and b and c and d and e and f"} {
+	for _, text := range []string{" ", "", "a =", "and", "m7 and ", "or m7", "m7 and po_number =", "a and b and c and d and e and f"} {
 		_, err := FindMessages(mock.Executer(), text, nil)
-		if text == "a =" { // no value: the text itself is searched
-			assert.NoError(t, err)
-			continue
-		}
 		assert.Equal(t, exitcode.Usage, output.ExitCode(err), text)
 	}
 	_, err := FindMessages(mock.Executer(), "x", []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"})

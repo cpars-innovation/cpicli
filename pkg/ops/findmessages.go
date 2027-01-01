@@ -37,6 +37,9 @@ var reMessageGUID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 // searchWord is a word with the space before it, or space at the end.
 var searchWord = regexp.MustCompile(`\s*\S+|\s+$`)
 
+// emptyValue is a name without its value; "abc=" can be a value of its own.
+var emptyValue = regexp.MustCompile(`^([A-Za-z_][\w.-]*)\s+=$`)
+
 var namedValue = regexp.MustCompile(`^([A-Za-z_][\w.-]*)\s*=\s*([^=\s].*)$`)
 
 // FoundMessage is a message of FindMessages.
@@ -93,6 +96,9 @@ func searchTerms(text string, headers []string) ([][]searchTerm, error) {
 			} else {
 				t.fields, t.headers = nil, []string{m[1]}
 			}
+		}
+		if m := emptyValue.FindStringSubmatch(t.value); m != nil {
+			return nil, output.Usagef("a value to find is required after %q", m[1]+" =")
 		}
 		if n := len(t.value); n > 1 && t.value[0] == '"' && t.value[n-1] == '"' {
 			t.value = t.value[1 : n-1]
