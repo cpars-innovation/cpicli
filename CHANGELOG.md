@@ -5,6 +5,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Message paths: a message is linked to the latest earlier one of its own correlation ID before one of another run, and a
+  hop with link `header` names the header.
 - Go API: `ops.OverviewMessages` gives the message traffic of the whole tenant in a time window with a limited number of
   requests: the tenant's own counts in total and over time, numbers per flow, the failures by flow and reason, and on request the window before. It can be narrowed to one flow.
   `ops.FindMessages` finds messages by message, correlation or application message ID and by custom headers in one

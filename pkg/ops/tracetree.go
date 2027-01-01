@@ -151,6 +151,9 @@ type TraceHop struct {
 	FromMessage string `json:"fromMessage"`
 	ToMessage   string `json:"toMessage"`
 	Link        string `json:"link"`
+	// Header is the key header that both runs carry with the same value, for
+	// link header.
+	Header string `json:"header,omitempty"`
 }
 
 // linkTraceTree builds the tree, hops, path key and first failure of the
@@ -162,6 +165,18 @@ func linkTraceTree(tree *TraceTree, exe *httpclnt.HTTPExecuter, found []ScannedL
 	nodes := make([]*TraceNode, 0, len(found))
 	bySpan, byGuid := map[string]*TraceNode{}, map[string]*TraceNode{}
 	predecessor, correlation := map[*TraceNode]string{}, map[*TraceNode]string{}
+	headers := map[*TraceNode][]cpi.NameValue{}
+	// joinedBy is the key header that brought a message's run into the path
+	joinedBy := func(n *TraceNode) string {
+		for _, k := range sortedKeys(tree.Keys) {
+			for _, m := range nodes {
+				if (m == n || correlation[n] != "" && correlation[m] == correlation[n]) && headerValue(headers[m], k) == tree.Keys[k] {
+					return k
+				}
+			}
+		}
+		return ""
+	}
 	for _, l := range found {
 		n := &TraceNode{MessageGuid: l.MessageGuid, ArtifactID: l.ArtifactID, PackageID: l.PackageID, Status: l.Status,
 			LogStart: l.LogStart, LogEnd: l.LogEnd, Children: []*TraceNode{},
@@ -176,7 +191,7 @@ func linkTraceTree(tree *TraceTree, exe *httpclnt.HTTPExecuter, found []ScannedL
 		if n.SpanID != "" {
 			bySpan[n.SpanID] = n
 		}
-		predecessor[n], correlation[n] = l.PredecessorMessageGuid, l.CorrelationID
+		predecessor[n], correlation[n], headers[n] = l.PredecessorMessageGuid, l.CorrelationID, l.Headers
 	}
 	sortByStart(nodes)
 
@@ -206,14 +221,18 @@ func linkTraceTree(tree *TraceTree, exe *httpclnt.HTTPExecuter, found []ScannedL
 			if parentOf[n] != nil || i == 0 || n.LogStart == nil {
 				continue
 			}
-			for j := i - 1; j >= 0; j-- {
-				p := nodes[j]
-				link := HopInferred
-				if correlation[p] != correlation[n] {
-					link = HopHeader
-				}
-				if p.LogStart != nil && p.LogStart.Before(*n.LogStart) && setParent(n, p, link) {
-					break
+			// the run of the message itself comes before other runs
+			for _, fits := range []struct {
+				link string
+				ok   func(p *TraceNode) bool
+			}{
+				{HopInferred, func(p *TraceNode) bool { return correlation[p] == correlation[n] }},
+				{HopHeader, func(*TraceNode) bool { return true }},
+			} {
+				for j := i - 1; j >= 0 && parentOf[n] == nil; j-- {
+					if p := nodes[j]; p.LogStart != nil && p.LogStart.Before(*n.LogStart) && fits.ok(p) {
+						setParent(n, p, fits.link)
+					}
 				}
 			}
 		}
@@ -229,7 +248,11 @@ func linkTraceTree(tree *TraceTree, exe *httpclnt.HTTPExecuter, found []ScannedL
 			continue
 		}
 		p.Children = append(p.Children, n)
-		tree.Hops = append(tree.Hops, TraceHop{From: p.ArtifactID, To: n.ArtifactID, FromMessage: p.MessageGuid, ToMessage: n.MessageGuid, Link: linkOf[n]})
+		hop := TraceHop{From: p.ArtifactID, To: n.ArtifactID, FromMessage: p.MessageGuid, ToMessage: n.MessageGuid, Link: linkOf[n]}
+		if hop.Link == HopHeader {
+			hop.Header = joinedBy(n)
+		}
+		tree.Hops = append(tree.Hops, hop)
 		pairs[p.ArtifactID+">"+n.ArtifactID] = true
 	}
 	tree.Messages = len(nodes)

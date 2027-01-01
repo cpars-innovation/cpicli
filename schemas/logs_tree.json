@@ -25,6 +25,9 @@
         "fromMessage": {
           "type": "string"
         },
+        "header": {
+          "type": "string"
+        },
         "link": {
           "type": "string"
         },

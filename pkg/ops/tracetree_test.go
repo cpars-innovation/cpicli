@@ -174,7 +174,7 @@ func pathLogs() []cpitest.MessageLog {
 func hopList(tree *TraceTree) []string {
 	out := []string{}
 	for _, h := range tree.Hops {
-		out = append(out, h.From+">"+h.To+" "+h.Link)
+		out = append(out, strings.TrimSpace(h.From+">"+h.To+" "+h.Link+" "+h.Header))
 	}
 	return out
 }
@@ -210,7 +210,7 @@ func TestMessagePath(t *testing.T) {
 	assert.Equal(t, map[string]string{"OrderNo": "4711"}, tree.Keys)
 	assert.Equal(t, 5, tree.Messages, "Billing_Post comes with its correlation ID; N1 has another order")
 	assert.Equal(t, []string{"Orders_In>Orders_Route predecessor", "Orders_Route>Orders_Audit inferred",
-		"Orders_Audit>Billing_In header", "Billing_In>Billing_Post predecessor"}, hopList(tree))
+		"Orders_Audit>Billing_In header OrderNo", "Billing_In>Billing_Post predecessor"}, hopList(tree))
 	require.NotNil(t, tree.FirstFailure)
 	assert.Equal(t, "B2", tree.FirstFailure.MessageGuid)
 	assert.NotEqual(t, fromStart.PathKey, tree.PathKey)
@@ -240,7 +240,7 @@ func TestMessagePathFromTheReturningRun(t *testing.T) {
 	tree, err := MessagePathFor(context.Background(), mock.Executer(), MessagePathQuery{MessageGuid: "B2", KeyHeaders: []string{"OrderNo"}, Scope: scope})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Orders_In>Orders_Route predecessor", "Orders_Route>Orders_Audit inferred",
-		"Orders_Audit>Billing_In header", "Billing_In>Billing_Post predecessor"}, hopList(tree), "header only where the correlation ID changes")
+		"Orders_Audit>Billing_In header OrderNo", "Billing_In>Billing_Post predecessor"}, hopList(tree), "header only where the correlation ID changes")
 }
 
 // Key headers are looked up through MessageProcessingLogCustomHeaderProperties
@@ -255,7 +255,7 @@ func TestMessagePathByHeaderSearch(t *testing.T) {
 	assert.Equal(t, 5, tree.Messages)
 	assert.Zero(t, tree.Scanned, "nothing scanned")
 	assert.Equal(t, []string{"Orders_In>Orders_Route predecessor", "Orders_Route>Orders_Audit inferred",
-		"Orders_Audit>Billing_In header", "Billing_In>Billing_Post predecessor"}, hopList(tree))
+		"Orders_Audit>Billing_In header OrderNo", "Billing_In>Billing_Post predecessor"}, hopList(tree))
 	assert.Equal(t, 1, mock.Count("GET /api/v1/MessageProcessingLogCustomHeaderProperties"))
 	assert.Contains(t, mock.LastMessageLogQuery, "C2", "the rest of the returning run by its correlation ID")
 
@@ -264,4 +264,20 @@ func TestMessagePathByHeaderSearch(t *testing.T) {
 		Scope: ScanScope{ArtifactIDs: []string{"Orders_In"}}})
 	require.NoError(t, err)
 	assert.Equal(t, 3, tree.Messages)
+}
+
+// Two runs at the same time: a message belongs to its own run, not to the
+// message of the other run that started last.
+func TestMessagePathOfRunsAtTheSameTime(t *testing.T) {
+	mock := cpitest.NewTenant(t, nil)
+	mock.FilterMessageLogs = true
+	t0 := time.Date(2026, 10, 5, 8, 0, 0, 0, time.UTC)
+	log := func(guid, run string, s int, h map[string]string) cpitest.MessageLog {
+		return cpitest.MessageLog{Guid: guid, Artifact: guid, Status: "COMPLETED", CorrelationID: run, Start: t0.Add(time.Duration(s) * time.Second), End: t0.Add(time.Duration(s+1) * time.Second), Headers: h}
+	}
+	order := map[string]string{"OrderNo": "1"}
+	mock.MessageLogSteps = [][]cpitest.MessageLog{{log("A1", "C1", 0, order), log("B1", "C2", 2, order), log("A2", "C1", 3, nil), log("B2", "C2", 4, nil)}}
+	tree, err := MessagePathFor(context.Background(), mock.Executer(), MessagePathQuery{MessageGuid: "A1", KeyHeaders: []string{"OrderNo"}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"A1>B1 header OrderNo", "A1>A2 inferred", "B1>B2 inferred"}, hopList(tree))
 }
