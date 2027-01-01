@@ -20,6 +20,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
   and scripts that use it.
 - Go API: `ops.NewIFlow` builds the files of a new flow from a description of its steps (`iflow.Build`): known building blocks, or steps and
   adapters borrowed from a flow that exists, with their files and parameters. What it does not know is refused.
+- Go API: `ops.CopyIFlowFiles` copies a flow in memory, `ops.AdaptIFlow` changes parameters, settings and scripts of such a copy, and
+  `ops.FlowParameters` reads the parameters of a flow with the settings that use them.
 - Go API: `ops.FlowPatterns` groups flows that are built alike and names the most typical one; `ops.TemplateFromIFlow` takes addresses,
   credentials and parameter values out of a flow's files, so that it can serve as a template.
 - Exception subprocesses are also recognised when the model only says so by the template of SAP's editor, without the BPMN attribute.

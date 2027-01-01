@@ -747,3 +747,56 @@ func table(list []VariableSpec) (string, error) {
 	}
 	return w.String(), nil
 }
+
+// Setting is a new value of a setting of a step or adapter, named by its ID, or
+// by its name when only one has it.
+type Setting struct{ Step, Key, Value string }
+
+// SetSettings changes settings that are there. What says what a step is, such
+// as its version, cannot be changed.
+func SetSettings(data []byte, changes []Setting) ([]byte, error) {
+	doc := NewDocument()
+	if err := doc.ReadFromBytes(data); err != nil {
+		return nil, err
+	}
+	for _, c := range changes {
+		var found []*etree.Element
+		for _, el := range doc.FindElements("//*[@id]") {
+			if el.FindElement("extensionElements/property") == nil || el.Tag == "participant" {
+				continue
+			}
+			if el.SelectAttrValue("id", "") == c.Step {
+				found = []*etree.Element{el}
+				break
+			}
+			if el.SelectAttrValue("name", "") == c.Step {
+				found = append(found, el)
+			}
+		}
+		if len(found) != 1 {
+			return nil, fmt.Errorf("the flow has %d steps or adapters %q: use the ID of one", len(found), c.Step)
+		}
+		if fixed[c.Key] {
+			return nil, fmt.Errorf("%s: %s says what the step is and cannot be changed", c.Step, c.Key)
+		}
+		var value *etree.Element
+		var keys []string
+		for _, p := range found[0].FindElements("extensionElements/property") {
+			if k := p.SelectElement("key"); k != nil {
+				if k.Text() == c.Key {
+					if value = p.SelectElement("value"); value == nil {
+						value = p.CreateElement("value")
+						value.Space = k.Space
+					}
+				} else if !fixed[k.Text()] {
+					keys = append(keys, k.Text())
+				}
+			}
+		}
+		if value == nil {
+			return nil, fmt.Errorf("%s has no setting %q (it has: %s)", c.Step, c.Key, strings.Join(keys, ", "))
+		}
+		value.SetText(c.Value)
+	}
+	return doc.WriteToBytes()
+}
