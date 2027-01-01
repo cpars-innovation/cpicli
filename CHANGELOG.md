@@ -5,6 +5,10 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- New lint rule `broken-resource` (error): an XSLT, schema, WSDL, EDMX or JSON file of a flow is not well-formed, or a stylesheet or
+  schema has another root element.
+- Go API: `ops.ChangeImpact` also names flows with a copy of a changed XSLT or message mapping, and the flows that use a changed script of
+  a script collection.
 - Go API: `iflow.TestSteps` and `iflow.NewTestPart` also allow a Request Reply over HTTP or ProcessDirect, which SAP's simulation does not call.
   `TestPart.Calls` lists these calls, so that a test can give the receiver's answer. Send and other adapters stay left out.
 - Message paths: a message is linked to the latest earlier one of its own correlation ID before one of another run, and a

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/cpars-innovation/cpicli/pkg/iflow"
 	"github.com/cpars-innovation/cpicli/pkg/ops"
@@ -94,6 +95,7 @@ var lintRules = []lintRule{
 	{id: "missing-flow-reference", group: GroupRobustness, severity: SevError, title: "Steps do not list their sequence flows (incoming/outgoing): the process deploys but does not run", artifact: ruleMissingFlowRefs},
 	{id: "incomplete-script-step", group: GroupRobustness, severity: SevError, title: "A script step lacks activityType, subActivityType or componentVersion: Check passes, the run fails", artifact: ruleIncompleteScriptSteps},
 	{id: "missing-script", group: GroupRobustness, severity: SevError, title: "A script step uses a script file that is not in the flow", artifact: ruleMissingScript},
+	{id: "broken-resource", group: GroupRobustness, severity: SevError, title: "A stylesheet, schema, WSDL or JSON file of a flow is not well-formed", artifact: ruleBrokenResource},
 	{id: "unsupported-script-class", group: GroupRobustness, severity: SevInfo, title: "A script uses Thread, which an integration cell refused once at deploy", artifact: ruleUnsupportedScriptClass},
 	// performance and data protection
 	{id: "body-as-string", group: GroupPerformance, severity: SevInfo, title: "A script reads the whole body as a string", artifact: ruleBodyAsString},
@@ -648,6 +650,34 @@ func ruleMissingScript(_ *lintContext, a *lintArtifact) []Finding {
 		}
 		out = append(out, a.finding("missing-script", s.file, s.el.ID, s.el.Name, s.script,
 			"the script "+s.script+" is not in the flow", "add the file, or choose another script in the step"))
+	}
+	return out
+}
+
+// textKinds are the content types of the text files ruleBrokenResource reads.
+var textKinds = map[string]string{".xsl": "xsl", ".xslt": "xsl", ".xsd": "xsd", ".wsdl": "xml", ".edmx": "xml", ".json": "json"}
+
+// ruleBrokenResource finds files a parser cannot read. What it cannot judge is
+// left out: other encodings than UTF-8, entities of a document type, and
+// stylesheets written as their result (xsl:version on the root).
+func ruleBrokenResource(_ *lintContext, a *lintArtifact) []Finding {
+	var out []Finding
+	for _, file := range a.Files {
+		kind := textKinds[strings.ToLower(path.Ext(file))]
+		if kind == "" || !strings.Contains(file, ops.ResourcesDir+"/") {
+			continue
+		}
+		data, err := readArtifactFile(a, file)
+		text := strings.TrimPrefix(string(data), "\ufeff")
+		if err != nil || !utf8.ValidString(text) || strings.Contains(text, "<!ENTITY") {
+			continue
+		}
+		if kind == "xsl" && strings.Contains(text, "xsl:version") {
+			kind = "xml"
+		}
+		for _, problem := range ops.PDTextProblems(kind, text) {
+			out = append(out, a.finding("broken-resource", file, "", "", path.Base(file), path.Base(file)+": "+problem, "correct the file"))
+		}
 	}
 	return out
 }
