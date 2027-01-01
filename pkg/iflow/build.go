@@ -775,14 +775,42 @@ func table(list []VariableSpec) (string, error) {
 // by its name when only one has it.
 type Setting struct{ Step, Key, Value string }
 
+// ConditionKey is the key of the condition of a router's way in a Setting.
+const ConditionKey = "condition"
+
+func setCondition(doc *etree.Document, c Setting) error {
+	for _, f := range doc.FindElements("//sequenceFlow") {
+		if f.SelectAttrValue("id", "") != c.Step {
+			continue
+		}
+		e := f.FindElement("conditionExpression")
+		if e == nil {
+			return fmt.Errorf("the way %s has no condition", c.Step)
+		}
+		if strings.TrimSpace(c.Value) == "" {
+			return fmt.Errorf("the condition of the way %s cannot be empty", c.Step)
+		}
+		e.SetText(c.Value)
+		return nil
+	}
+	return fmt.Errorf("the flow has no way %q with a condition: use its ID", c.Step)
+}
+
 // SetSettings changes settings that are there. What says what a step is, such
-// as its version, cannot be changed.
+// as its version, cannot be changed. The key condition of a router's way is
+// its condition.
 func SetSettings(data []byte, changes []Setting) ([]byte, error) {
 	doc := NewDocument()
 	if err := doc.ReadFromBytes(data); err != nil {
 		return nil, err
 	}
 	for _, c := range changes {
+		if c.Key == ConditionKey {
+			if err := setCondition(doc, c); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		var found []*etree.Element
 		for _, el := range doc.FindElements("//*[@id]") {
 			if el.FindElement("extensionElements/property") == nil || el.Tag == "participant" {

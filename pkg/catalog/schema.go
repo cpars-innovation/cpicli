@@ -343,7 +343,9 @@ func (f *SettingField) offered(v string, values map[string]string) string {
 			if o.Value == v {
 				return ""
 			}
-			now = append(now, o.Value)
+			if !slices.Contains(now, o.Value) {
+				now = append(now, o.Value)
+			}
 		case o.Value == v:
 			elsewhere = true
 		}

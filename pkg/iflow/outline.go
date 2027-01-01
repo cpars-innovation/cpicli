@@ -33,7 +33,7 @@ func Outline(data []byte) (string, error) {
 			if v == "" || outlineNoise[k] {
 				continue
 			}
-			if SensitiveName(k) && !referenceName(k) && !strings.HasPrefix(v, "{{") {
+			if SensitiveName(k) && !ReferenceName(k) && !strings.HasPrefix(v, "{{") {
 				v = "••••"
 			}
 			fmt.Fprintf(&b, "%s%s: %s\n", indent, k, strings.ReplaceAll(v, "\n", "\n"+indent+"  "))

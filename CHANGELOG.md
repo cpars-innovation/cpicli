@@ -9,6 +9,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
   allowed values, pattern and the conditions that show them), `ComponentSchema.Check` checks values against it and
   `ops.CheckFlowSettings` the settings of a flow. A tenant gives these only to a signed-in browser, so the caller brings them; cpictl
   ships none (#67).
+- Go API: `ops.ChangeStepSettings` changes settings of steps and adapters, tables (rows as JSON) and conditions of router ways in a flow.
+  It refuses secrets, values that come from a parameter, and, with the component's settings, values the editor does not accept.
 - Values of external parameters are read with all escapes of a properties file: `ä`, `€` and `#` came out as `\u00E4`, `\u20AC` and `\#`.
 - Go API: a `script` step of `iflow.Build` can be a Groovy step of version 2, with a file named `v2/<name>.groovy`. Such a script was
   built as a step of version 1, which SAP's check accepted and the run refused.

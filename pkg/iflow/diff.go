@@ -361,7 +361,7 @@ func propertyChanges(a, b map[string]string) []PropertyChange {
 		default:
 			continue
 		}
-		if SensitiveName(k) && !referenceName(k) {
+		if SensitiveName(k) && !ReferenceName(k) {
 			c.A, c.B = mask(c.A), mask(c.B)
 		}
 		out = append(out, c)
@@ -369,10 +369,10 @@ func propertyChanges(a, b map[string]string) []PropertyChange {
 	return out
 }
 
-// referenceName tells whether a property names a deployed artifact (a
+// ReferenceName tells whether a property names a deployed artifact (a
 // credential or key alias such as credentialName, privateKeyAlias) rather
 // than holding a secret: its value is shown.
-func referenceName(key string) bool {
+func ReferenceName(key string) bool {
 	k := strings.ToLower(key)
 	return strings.HasSuffix(k, "name") || strings.HasSuffix(k, "alias")
 }
