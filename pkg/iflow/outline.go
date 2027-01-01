@@ -104,7 +104,7 @@ func Outline(data []byte) (string, error) {
 				}
 				fmt.Fprintf(&b, " -> %s", f.Target)
 				if c := strings.Join(strings.Fields(f.Condition), " "); c != "" {
-					fmt.Fprintf(&b, " if %s", c)
+					fmt.Fprintf(&b, " [%s] if %s", f.ID, c)
 				} else if conditions {
 					b.WriteString(" without condition")
 				}

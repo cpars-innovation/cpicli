@@ -38,3 +38,26 @@ func TestCheckFlowSettings(t *testing.T) {
 		assert.Empty(t, found)
 	}
 }
+
+// The condition of a way or of a repeated step is an element of its own in the
+// model: it is not missing among the properties.
+func TestCheckFlowSettingsConditions(t *testing.T) {
+	prop := func(k, v string) string {
+		return "<ifl:property><key>" + k + "</key><value>" + v + "</value></ifl:property>"
+	}
+	model := []byte(`<bpmn2:definitions xmlns:bpmn2="b" xmlns:ifl="i"><bpmn2:process id="P">
+<bpmn2:callActivity id="L" name="Again"><bpmn2:extensionElements>` + prop("cmdVariantUri", "loop") + `</bpmn2:extensionElements><bpmn2:standardLoopCharacteristics id="C" loopMaximum="9"><bpmn2:loopCondition>${property.x} = 1</bpmn2:loopCondition></bpmn2:standardLoopCharacteristics></bpmn2:callActivity>
+<bpmn2:callActivity id="O" name="Once"><bpmn2:extensionElements>` + prop("cmdVariantUri", "loop") + `</bpmn2:extensionElements></bpmn2:callActivity>
+<bpmn2:sequenceFlow id="W" name="way" sourceRef="L" targetRef="O"><bpmn2:extensionElements>` + prop("cmdVariantUri", "way") + `</bpmn2:extensionElements><bpmn2:conditionExpression>x</bpmn2:conditionExpression></bpmn2:sequenceFlow>
+</bpmn2:process></bpmn2:definitions>`)
+	schemas := map[string]*catalog.ComponentSchema{}
+	for _, uri := range []string{"loop", "way"} {
+		s, err := catalog.ParseSchema(uri, []byte(`{"navigationTabs":[{"key":"t","sections":[{"key":"s","rows":[{"key":"expression","label":"Condition Expression","isMandatory":true}]}]}]}`))
+		require.NoError(t, err)
+		schemas[uri] = s
+	}
+	found, err := CheckFlowSettings(model, nil, schemas)
+	require.NoError(t, err)
+	require.Len(t, found, 1)
+	assert.Equal(t, "O", found[0].Element)
+}

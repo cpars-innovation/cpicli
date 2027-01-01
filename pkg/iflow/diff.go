@@ -356,7 +356,7 @@ func propertyChanges(a, b map[string]string) []PropertyChange {
 			c.Change = ChangeRemoved
 		case !okA:
 			c.Change = ChangeAdded
-		case va != vb:
+		case va != vb && !sameTable(va, vb):
 			c.Change = ChangeChanged
 		default:
 			continue

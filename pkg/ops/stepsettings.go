@@ -13,7 +13,9 @@ import (
 // StepChange is a setting before and after ChangeStepSettings.
 type StepChange struct {
 	// Step is the ID of the step, adapter or, for a condition, the way.
-	Step  string `json:"step"`
+	Step string `json:"step"`
+	// Owner is the ID of the router of a way.
+	Owner string `json:"owner,omitempty"`
 	Name  string `json:"name"`
 	Key   string `json:"key"`
 	Label string `json:"label"`
@@ -162,7 +164,7 @@ func wayOf(m *iflow.Model, c iflow.Setting) (*StepChange, error) {
 		if name == "" {
 			name = f.ID
 		}
-		return &StepChange{Step: f.ID, Name: name, Key: c.Key, Label: "Condition", Before: f.Condition, After: c.Value}, nil
+		return &StepChange{Step: f.ID, Owner: f.Source, Name: name, Key: c.Key, Label: "Condition", Before: f.Condition, After: c.Value}, nil
 	}
 	return nil, fmt.Errorf("the flow has no way %q: use the ID of a router's way", c.Step)
 }

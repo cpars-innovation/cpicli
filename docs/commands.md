@@ -742,7 +742,7 @@ Component catalogue: the adapter and step versions the tenant offers
 The component catalogue (.cpi/components.json) lists the adapter and step
 variants (cmdVariantUri) and versions the tenant's integration flow editor
 offers. Flows built with them pass the tenant's Check; a version newer than the
-tenant offers fails there (lint rule component-newer-than-tenant).
+tenant knows fails there (lint rule component-newer-than-tenant).
 
 It is built from two sources:
   import  the editor metadata of the Web UI: in the browser's developer tools,

@@ -11,6 +11,11 @@ All notable changes to cpictl. Coming from FlashPipe? See
   ships none (#67).
 - Go API: `ops.ChangeStepSettings` changes settings of steps and adapters, tables (rows as JSON) and conditions of router ways in a flow.
   It refuses secrets, values that come from a parameter, and, with the component's settings, values the editor does not accept.
+- The outline of a flow model names the ID of a way with a condition. A comparison of two models no longer reports a table, such as
+  headers of a content modifier, that is only written in another way.
+- `lint`: `component-newer-than-tenant` is a warning now, and says that the tenant's *list* has an older version. On a real tenant
+  versions newer than its list run (Groovy 2.0.0, ProcessDirect Receiver 1.1.2). A catalogue can name such versions (`known`).
+- Checking settings no longer asks for the condition of a router's way or of a repeated step among the properties.
 - Values of external parameters are read with all escapes of a properties file: `ä`, `€` and `#` came out as `\u00E4`, `\u20AC` and `\#`.
 - Go API: a `script` step of `iflow.Build` can be a Groovy step of version 2, with a file named `v2/<name>.groovy`. Such a script was
   built as a step of version 1, which SAP's check accepted and the run refused.

@@ -62,7 +62,7 @@ var ruleWhy = map[string]string{
 	"secret-header-inbound":            "A sender can put a value of its own into a header the flow trusts.",
 	"prefer-script-v2":                 "Version 1 uses an old Groovy. It still works; use version 2 for new scripts, and test old ones when you move them.",
 	"outdated-component":               "Older versions miss later corrections and options, and the same step can behave differently in two flows.",
-	"component-newer-than-tenant":      "The tenant does not know this version, so the flow cannot be deployed.",
+	"component-newer-than-tenant":      "When the tenant does not know this version, the flow cannot be deployed there.",
 	"script-doc":                       "The next person has to read the code to learn what the step is for.",
 	"default-step-name":                "Names such as \"Content Modifier 1\" say nothing in the diagram, the trace or an error message.",
 	"layout":                           "The diagram is hard to read, and a step can hide behind another one.",

@@ -45,6 +45,7 @@ func TestChangeStepSettings(t *testing.T) {
 	require.Len(t, changes, 3)
 	assert.Equal(t, [3]string{"Method", "GET", "POST"}, [3]string{changes[0].Label, changes[0].Before, changes[0].After})
 	assert.Equal(t, "Which → big", changes[1].Name)
+	assert.NotEmpty(t, changes[1].Owner)
 	assert.True(t, changes[2].Table)
 	require.Len(t, changes[2].Rows, 2)
 	assert.Equal(t, iflow.Cell{Column: "Value", Value: "a < b & c"}, changes[2].Rows[0][2])

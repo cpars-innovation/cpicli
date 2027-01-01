@@ -47,7 +47,7 @@ func TestOutlineHidesSecretsAndKeepsConditions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"Is it new?" [G] -> A if ${header.x} = '1', -> A without condition`, "clientSecret: ••••", "credentialName: SFTP_User", "password: {{PW}}"} {
+	for _, want := range []string{`"Is it new?" [G] -> A [S] if ${header.x} = '1', -> A without condition`, "clientSecret: ••••", "credentialName: SFTP_User", "password: {{PW}}"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
 		}

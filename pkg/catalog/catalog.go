@@ -44,8 +44,11 @@ type Catalog struct {
 	// editor metadata says whether to paste it again after an upgrade.
 	// GeneratedAt changes with every write.
 	SourceDates map[string]time.Time `json:"sourceDates,omitempty"`
-	Adapters    []Adapter            `json:"adapters"`
-	Steps       []Step               `json:"steps"`
+	// Known are component versions (cmdVariantUri) the tenant knows although
+	// its list has another: it answers their settings.
+	Known    []string  `json:"known,omitempty"`
+	Adapters []Adapter `json:"adapters"`
+	Steps    []Step    `json:"steps"`
 	// DeployedAdapters are custom adapters deployed on the tenant (runtime
 	// artifacts of an adapter type), with the deployed version.
 	DeployedAdapters []DeployedAdapter `json:"deployedAdapters,omitempty"`

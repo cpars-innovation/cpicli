@@ -51,6 +51,8 @@ type Element struct {
 	Incoming, Outgoing []string
 	// LoopMaximum is how often a step is repeated at most, "" when it says nothing.
 	LoopMaximum string
+	// Loop: the step is repeated while a condition holds.
+	Loop bool
 	// TriggeredByEvent marks an event subprocess (exception subprocess).
 	TriggeredByEvent bool
 	// Source and Target are the sourceRef and targetRef of a message flow
@@ -175,7 +177,7 @@ func Parse(data []byte) (*Model, error) {
 				m.Order = append(m.Order, id)
 			}
 			if f.tag == "standardLoopCharacteristics" && len(stack) > 0 && stack[len(stack)-1].el != nil {
-				stack[len(stack)-1].el.LoopMaximum = attr("loopMaximum")
+				stack[len(stack)-1].el.Loop, stack[len(stack)-1].el.LoopMaximum = true, attr("loopMaximum")
 			}
 			if containerTags[f.tag] && id != "" {
 				containers = append(containers, id)

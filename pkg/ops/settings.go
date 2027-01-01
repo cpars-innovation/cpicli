@@ -24,18 +24,20 @@ type FlowSettingProblem struct {
 type component struct {
 	id, name string
 	props    map[string]string
+	// condition: a way of a router, or a step that is repeated
+	condition bool
 }
 
 func components(m *iflow.Model) []component {
 	var out []component
 	for _, id := range m.Order {
-		out = append(out, component{id, m.Elements[id].Name, m.Elements[id].Props})
+		out = append(out, component{id, m.Elements[id].Name, m.Elements[id].Props, m.Elements[id].Loop})
 	}
 	for _, a := range m.Adapters {
-		out = append(out, component{a.ID, a.Name, a.Props})
+		out = append(out, component{a.ID, a.Name, a.Props, false})
 	}
 	for _, f := range m.Flows {
-		out = append(out, component{f.ID, f.Name, f.Props})
+		out = append(out, component{f.ID, f.Name, f.Props, true})
 	}
 	return out
 }
@@ -81,6 +83,10 @@ func CheckFlowSettings(model []byte, parameters map[string]string, schemas map[s
 		}
 		_, kind := iflow.Variant(c.props["cmdVariantUri"])
 		for _, p := range s.Check(values) {
+			// its condition is not among the properties
+			if _, there := c.props[p.Key]; c.condition && !there {
+				continue
+			}
 			out = append(out, FlowSettingProblem{Element: c.id, Name: cmp.Or(c.name, c.id), Component: kind, SettingProblem: p})
 		}
 	}

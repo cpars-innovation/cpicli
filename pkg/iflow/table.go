@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -36,6 +37,25 @@ func TableRows(value string) (rows [][]Cell, ok bool) {
 		rows = append(rows, row)
 	}
 	return rows, true
+}
+
+// sameTable reports whether two values are tables with the same rows, in
+// whatever way they are written. An empty cell is as good as none.
+func sameTable(a, b string) bool {
+	x, ok := TableRows(a)
+	y, also := TableRows(b)
+	return ok && also && slices.EqualFunc(x, y, func(x, y []Cell) bool {
+		texts := func(row []Cell) map[string]string {
+			out := map[string]string{}
+			for _, c := range row {
+				if c.Value != "" {
+					out[c.Column] = c.Value
+				}
+			}
+			return out
+		}
+		return maps.Equal(texts(x), texts(y))
+	})
 }
 
 // tableValue writes rows, a JSON array of objects, as the value of a table

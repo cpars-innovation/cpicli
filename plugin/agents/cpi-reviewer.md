@@ -19,7 +19,8 @@ judge the result, not the intention, and do not soften findings.
 3. Check the tenant: `validate_artifact`, `check_guidelines`, `list_runtime_artifacts` (`artifact_ids`), and that
    referenced credentials and key aliases exist (`list_credentials`, `list_keystore`).
    Use message logs only to confirm reported test results. Run `lint` on the flow's folder:
-   `component-newer-than-tenant` is a blocker (Check and deploy fail on that tenant), and
+   `component-newer-than-tenant` is a blocker unless the version is known to run on that tenant
+   (the editor's list can have older ones, such as for Groovy 2), and
    before a transport the catalogue of the **target** tier decides (`list_components` shows
    which tenant the catalogue is from). `list_locks`: a flow someone still has open in the Web
    UI is not ready to transport. Security: `secret-logged`, `secret-header-sent` and

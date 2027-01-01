@@ -8,7 +8,7 @@ an agent writes the XML from memory.
 
 The component catalogue `.cpi/components.json` lists what a tenant offers. It is used by:
 
-- `cpictl lint`: rule `component-newer-than-tenant` (error) and `outdated-component` (what the
+- `cpictl lint`: rule `component-newer-than-tenant` (warning) and `outdated-component` (what the
   tenant offers, not only what other flows use);
 - the MCP tool `list_components`, which the build skill uses for new steps and adapters;
 - people: `cpictl components list --name HTTP`.

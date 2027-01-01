@@ -125,7 +125,7 @@ var lintRules = []lintRule{
 	// hygiene
 	{id: "prefer-script-v2", group: GroupHygiene, severity: SevInfo, title: "A Groovy script step uses version 1 (prefer 2.x, Groovy 4)", artifact: rulePreferScriptV2},
 	{id: "outdated-component", group: GroupHygiene, severity: SevInfo, title: "A step or adapter uses an older version than the tenant offers or other flows use", cross: ruleOutdatedComponents},
-	{id: "component-newer-than-tenant", group: GroupRobustness, severity: SevError, title: "A step or adapter version is newer than the tenant offers (Check and deploy fail)", artifact: ruleComponentNewerThanTenant},
+	{id: "component-newer-than-tenant", group: GroupRobustness, severity: SevWarning, title: "A step or adapter version is newer than the tenant's editor lists (Check and deploy can fail)", artifact: ruleComponentNewerThanTenant},
 	{id: "script-doc", group: GroupHygiene, severity: SevInfo, title: "A flow script has no comment saying what it does", artifact: ruleScriptDoc},
 	{id: "default-step-name", group: GroupHygiene, severity: SevInfo, title: "A step has its default name", artifact: ruleDefaultNames},
 	{id: "layout", group: GroupHygiene, severity: SevInfo, title: "The diagram has overlapping or undrawn shapes, or lines through steps", artifact: ruleLayout},
@@ -1273,7 +1273,7 @@ func ruleComponentNewerThanTenant(lc *lintContext, a *lintArtifact) []Finding {
 		els = append(els, m.Adapters...)
 		for _, el := range els {
 			uri := el.Props["cmdVariantUri"]
-			if lc.opts.Components == nil || uri == "" {
+			if lc.opts.Components == nil || uri == "" || slices.Contains(lc.opts.Components.Known, uri) {
 				continue
 			}
 			offered, offeredURI, ok := lc.opts.Components.OfferedURI(uri)
@@ -1281,7 +1281,7 @@ func ruleComponentNewerThanTenant(lc *lintContext, a *lintArtifact) []Finding {
 				continue
 			}
 			out = append(out, a.finding("component-newer-than-tenant", file, el.ID, el.Name, el.ID,
-				fmt.Sprintf("%s %q uses version %s; the tenant offers %s", el.Kind(), el.Name, catalog.Version(uri), offered),
+				fmt.Sprintf("%s %q uses version %s; the tenant's editor lists %s", el.Kind(), el.Name, catalog.Version(uri), offered),
 				fmt.Sprintf("use %s (cpictl components list), or update the component catalogue if the tenant was upgraded", offeredURI)))
 		}
 	}
