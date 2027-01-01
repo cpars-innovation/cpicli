@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -152,4 +153,24 @@ func TemplateFromIFlow(files map[string][]byte, address string) ([]string, error
 	}
 	slices.Sort(notes)
 	return notes, nil
+}
+
+var reScriptAddress = regexp.MustCompile(`(?i)https?://([a-z0-9.-]+\.[a-z]{2,})`)
+
+// ScriptAddresses lists the hosts that stand in the scripts of a flow, as
+// "check.groovy: erp.example.com": TemplateFromIFlow leaves scripts as they are.
+func ScriptAddresses(files map[string][]byte) []string {
+	out := []string{}
+	for _, p := range slices.Sorted(maps.Keys(files)) {
+		if !strings.Contains(p, "/script/") {
+			continue
+		}
+		for _, m := range reScriptAddress.FindAllSubmatch(files[p], -1) {
+			host := strings.ToLower(string(m[1]))
+			if line := path.Base(p) + ": " + host; !strings.HasSuffix(host, "w3.org") && !slices.Contains(out, line) {
+				out = append(out, line)
+			}
+		}
+	}
+	return out
 }

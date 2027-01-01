@@ -40,7 +40,7 @@ const everyBlock = `{"id":"Orders_New","name":"Orders & more","description":"Gr√
    {"name":"else"}]},
  {"name":"JSON","type":"xml-to-json"},
  {"name":"Ask","type":"request-reply","receiver":{"type":"http","system":"ERP","settings":{"httpAddressWithoutQuery":"{{ERP_URL}}/x","credentialName":"ERP_User","authenticationMethod":"Basic"}}},
- {"name":"Tell","type":"send","receiver":{"type":"processdirect","settings":{"address":"/log"}}}],
+ {"name":"Tell","type":"request-reply","receiver":{"type":"processdirect","settings":{"address":"/log"}}}],
 "onError":[{"name":"Answer","type":"content-modifier","body":"failed: ${exception.message}"}],"failAfterError":true,
 "files":[{"name":"check.groovy","text":"def x = 1"},{"name":"map.xsl","text":"<x/>"}],
 "parameters":{"ERP_URL":"https://erp.example.com"}}`
@@ -129,13 +129,30 @@ func TestNewIFlowRefuses(t *testing.T) {
 		`,"parameters":{=>,"x":{`:                                           "has no value",
 		`{"name":"map.xsl","text":"<x/>"}=>{"name":"y.xsl","text":"<x/>"}`:  "a step uses map.xsl",
 		`"credentialName":"ERP_User"=>"password":"x"`:                       `no setting "password"`,
-		`"id":"Orders_New"=>"id":"a/b"`:                                     "invalid flow ID",
-		`"name":"Check","type":"script"=>"name":"Check","type":"send"`:      "file: only for script and xslt",
+		`"name":"Tell","type":"request-reply"=>"name":"Tell","type":"send"`: "no Send over ProcessDirect",
+		`"type":"https","system":"Shop","settings":{"urlPath":"/orders/new"}=>"type":"timer","settings":{"daily":"06:00","once":"true"}`: "needs the setting daily",
+		`"id":"Orders_New"=>"id":"a/b"`:                                "invalid flow ID",
+		`"name":"Check","type":"script"=>"name":"Check","type":"send"`: "file: only for script and xslt",
 	} {
 		old, repl, _ := strings.Cut(change, "=>")
 		text := strings.ReplaceAll(everyBlock, "\n\"parameters\"", "\"parameters\"")
 		require.Contains(t, text, old)
 		_, err := NewIFlow(newSpec(t, strings.Replace(text, old, repl, 1)), nil)
 		assert.ErrorContains(t, err, want, change)
+	}
+}
+
+func TestNewIFlowWithATimer(t *testing.T) {
+	for settings, want := range map[string]string{`{"daily":"06:05"}`: "0+5+6+?", `{"once":"true"}`: "fireNow=true"} {
+		files, err := NewIFlow(newSpec(t, `{"id":"T","start":{"type":"timer","settings":`+settings+`},"steps":[{"name":"x","type":"content-modifier","body":"a"}]}`), nil)
+		require.NoError(t, err)
+		assert.Contains(t, string(files["src/main/resources/scenarioflows/integrationflow/T.iflw"]), want)
+		dir := t.TempDir()
+		for p, data := range files {
+			writeFlow(t, dir, map[string]string{p: string(data)})
+		}
+		f, err := AnalyzeIFlow(os.DirFS(dir))
+		require.NoError(t, err)
+		assert.Equal(t, []Trigger{{Adapter: "Timer"}}, f.Triggers, "it starts by itself")
 	}
 }

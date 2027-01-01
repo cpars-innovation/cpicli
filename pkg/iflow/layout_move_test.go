@@ -209,3 +209,18 @@ func TestDrawing(t *testing.T) {
 		t.Errorf("%+v, %v", c, err)
 	}
 }
+
+func TestCompareDrawingsOfARenamedPool(t *testing.T) {
+	b, err := Build(FlowSpec{Start: AdapterSpec{Type: "timer", Settings: map[string]string{"once": "true"}}, Steps: []StepSpec{{Name: "x", Type: "xml-to-json"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// SAP renames the pool on the first save
+	old := bytes.ReplaceAll(b.Model, []byte("Participant_Process_1"), []byte("Participant_Process"))
+	if bytes.Equal(old, b.Model) {
+		t.Fatal("no pool")
+	}
+	if c, err := CompareDrawings(old, b.Model); err != nil || c.Changed {
+		t.Errorf("%+v, %v", c, err)
+	}
+}

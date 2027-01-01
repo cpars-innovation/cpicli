@@ -25,6 +25,10 @@ All notable changes to cpictl. Coming from FlashPipe? See
   `ops.FlowParameters` reads the parameters of a flow with the settings that use them.
 - Go API: `ops.FlowPatterns` groups flows that are built alike and names the most typical one; `ops.TemplateFromIFlow` takes addresses,
   credentials and parameter values out of a flow's files, so that it can serve as a template.
+- Flows started by a timer are recognised when the timer stands in the event definition, as SAP's editor writes it. They counted as flows
+  without a trigger.
+- `logs` and test reports name the step with the error text as the failed one, not a step around it or in the exception subprocess that SAP
+  marks as failed without a text.
 - Exception subprocesses are also recognised when the model only says so by the template of SAP's editor, without the BPMN attribute.
 - Graph and discovery: Partner Directory references are also found when they come from an externalised parameter, stand in a script as
   `pd:...`, or have a partner ID decided at runtime (then as `:ID`, like Groovy calls with a variable).

@@ -110,7 +110,7 @@ var (
 	StartTypes = map[string][]string{
 		"https":         {"urlPath", "userRole", "xsrfProtection", "maximumBodySize", "maximumAttachmentSize"},
 		"processdirect": {"address"},
-		"timer":         {"daily"},
+		"timer":         {"daily", "once"},
 	}
 	ReceiverTypes = map[string][]string{
 		"http":          {"httpAddressWithoutQuery", "httpMethod", "httpAddressQuery", "authenticationMethod", "credentialName", "proxyType", "locationID", "httpRequestTimeout"},
@@ -192,7 +192,7 @@ func Build(spec FlowSpec, source Source) (*Built, error) {
 	text := `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:ifl="http:///com.sap.ifl.model/Ifl.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_1"><bpmn2:collaboration id="Collaboration_1" name="Default Collaboration">` +
 		properties([]setting{{"namespaceMapping", ""}, {"allowedHeaderList", strings.Join(spec.AllowedHeaders, "|")}, {"httpSessionHandling", "None"}, {"ServerTrace", "false"}, {"returnExceptionToSender", "false"}, {"log", "All events"}, {"componentVersion", "1.2"}, {"cmdVariantUri", "ctype::IFlowVariant/cname::IFlowConfiguration/version::1.2.4"}}) +
-		`<bpmn2:participant id="Participant_Process" ifl:type="IntegrationProcess" name="Integration Process" processRef="Process_1"><bpmn2:extensionElements/></bpmn2:participant>` +
+		`<bpmn2:participant id="Participant_Process_1" ifl:type="IntegrationProcess" name="Integration Process" processRef="Process_1"><bpmn2:extensionElements/></bpmn2:participant>` +
 		b.collab.String() + `</bpmn2:collaboration><bpmn2:process id="Process_1" name="Integration Process">` +
 		properties([]setting{{"transactionTimeout", "30"}, {"componentVersion", "1.2"}, {"cmdVariantUri", "ctype::FlowElementVariant/cname::IntegrationProcess/version::1.2.1"}, {"transactionalHandling", "Not Required"}}) +
 		body.String() + `</bpmn2:process><bpmndi:BPMNDiagram id="BPMNDiagram_1" name="Default Collaboration Diagram"><bpmndi:BPMNPlane bpmnElement="Collaboration_1" id="BPMNPlane_1"/></bpmndi:BPMNDiagram></bpmn2:definitions>`
@@ -416,7 +416,7 @@ func adapterBlock(kind, direction string) []setting {
 	case "http Receiver":
 		return append(adapterBase("HTTP", "sap", "1.4.1", "HTTP", direction, "ctype::AdapterVariant/cname::sap:HTTP/tp::HTTP/mp::None/direction::Receiver/version::1.4.1"),
 			setting{"httpAddressWithoutQuery", ""}, setting{"httpAddressQuery", ""}, setting{"httpMethod", "POST"}, setting{"authenticationMethod", "None"}, setting{"credentialName", ""},
-			setting{"proxyType", "default"}, setting{"locationID", ""}, setting{"httpRequestTimeout", "60000"})
+			setting{"proxyType", "Internet"}, setting{"locationID", ""}, setting{"httpRequestTimeout", "60000"})
 	}
 	return nil
 }
@@ -495,14 +495,18 @@ func (b *builder) start(w *strings.Builder, a AdapterSpec, id string) error {
 	if _, err := given("the start timer", nil, a.Settings, StartTypes["timer"]); err != nil {
 		return err
 	}
-	t := reDaily.FindStringSubmatch(a.Settings["daily"])
-	if t == nil {
-		return errors.New(`the start timer needs the setting daily, a time in UTC such as "06:30"`)
+	t, once := reDaily.FindStringSubmatch(a.Settings["daily"]), a.Settings["once"]
+	if (t == nil) != (once == "true") || once != "" && once != "true" || once != "" && a.Settings["daily"] != "" {
+		return errors.New(`the start timer needs the setting daily, a time in UTC such as "06:30", or once: "true" to run once when it is deployed`)
+	}
+	schedule := [][2]string{{"triggerType", "simple"}, {"noOfSchedules", "1"}, {"schedule1", "fireNow=true"}}
+	if t != nil {
+		schedule = [][2]string{{"dayValue", ""}, {"monthValue", ""}, {"yearValue", ""}, {"dateType", "DAILY"}, {"hourValue", t[1]}, {"minutesValue", t[2]}, {"timeType", "ON_TIME"},
+			{"timeZone", "( UTC 0:00 ) Greenwich Mean Time(Etc/GMT)"}, {"triggerType", "cron"}, {"noOfSchedules", "1"},
+			{"schedule1", fmt.Sprintf("0+%d+%d+?+*+*+*&trigger.timeZone=Etc/GMT", number(t[2]), number(t[1]))}}
 	}
 	var rows strings.Builder
-	for _, r := range [][2]string{{"dayValue", ""}, {"monthValue", ""}, {"yearValue", ""}, {"dateType", "DAILY"}, {"hourValue", t[1]}, {"minutesValue", t[2]}, {"timeType", "ON_TIME"},
-		{"timeZone", "( UTC 0:00 ) Greenwich Mean Time(Etc/GMT)"}, {"triggerType", "cron"}, {"noOfSchedules", "1"},
-		{"schedule1", fmt.Sprintf("0+%d+%d+?+*+*+*&trigger.timeZone=Etc/GMT", number(t[2]), number(t[1]))}} {
+	for _, r := range schedule {
 		fmt.Fprintf(&rows, "<row><cell>%s</cell><cell>%s</cell></row>", r[0], escaped(r[1]))
 	}
 	b.element(w, "startEvent", id, "Timer", nil, fmt.Sprintf(`<bpmn2:timerEventDefinition id="%s">%s</bpmn2:timerEventDefinition>`, b.id("TimerEventDefinition"),
@@ -627,6 +631,9 @@ func (b *builder) step(w *strings.Builder, s StepSpec, open []way, depth int) ([
 	if tag == "serviceTask" {
 		if s.Receiver == nil {
 			return nil, errors.New("needs a receiver")
+		}
+		if s.Type == "send" && s.Receiver.Type == "processdirect" {
+			return nil, errors.New("SAP has no Send over ProcessDirect: use request-reply")
 		}
 		if err := b.adapter(*s.Receiver, "Receiver", id); err != nil {
 			return nil, err

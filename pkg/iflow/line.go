@@ -73,7 +73,7 @@ var notSteps = map[string]bool{
 var camel = regexp.MustCompile(`([a-z])([A-Z])`)
 
 // Line reads a model along the way of its messages: main processes first,
-// then those they call, each followed by its exception subprocesses. Every
+// then local ones, also those nothing calls, each followed by its exception subprocesses. Every
 // step stands in it once; a step nothing leads to comes at the end.
 func Line(data []byte) ([]LineProcess, error) {
 	m, err := Parse(data)
@@ -135,7 +135,7 @@ func Line(data []byte) ([]LineProcess, error) {
 	}
 	for _, id := range m.Order {
 		if e := m.Elements[id]; e != nil && e.Tag == "process" {
-			if called[id] {
+			if called[id] || e.Props["processType"] == "directCall" || strings.Contains(e.Kind(), "LocalIntegrationProcess") {
 				locals = append(locals, add(e, "local", "")...)
 			} else {
 				mains = append(mains, add(e, "main", "")...)

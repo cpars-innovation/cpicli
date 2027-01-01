@@ -106,7 +106,7 @@ func TestMessageLogDetailsAndContent(t *testing.T) {
 	now := time.Now()
 	m := mplMock(t, []cpitest.MessageLog{{Guid: "g1", Artifact: "A", Status: "FAILED", Start: now, End: now,
 		Attachments: map[string]string{"payload.xml": "<order/>"}, StoreEntries: map[string]string{"store-1": "<persisted/>"},
-		Steps: []cpitest.Step{{StepID: "s1", ModelStepID: "CallActivity_1", Activity: "Script", Status: "COMPLETED"},
+		Steps: []cpitest.Step{{StepID: "s1", ModelStepID: "CallActivity_1", Activity: "Script", Status: "FAILED"},
 			{StepID: "s2", ModelStepID: "MessageMapping_2", Activity: "Mapping", Status: "FAILED", Error: "Mapping failed"}}}})
 
 	d, err := GetMessageLog(m.Executer(), "g1", 0)

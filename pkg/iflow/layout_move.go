@@ -95,6 +95,27 @@ func CompareDrawings(before, after []byte) (*LayoutResult, error) {
 		}
 		l[i] = newLayouter(LayoutOptions{}, doc)
 	}
+	// the pool of a process that SAP renamed is the same pool, see samePools
+	pools := func(data []byte) map[string]string {
+		out := map[string]string{}
+		if m, err := Parse(data); err == nil {
+			for _, p := range m.Participants {
+				if p.ProcessRef != "" {
+					out[p.ProcessRef] = p.ID
+				}
+			}
+		}
+		return out
+	}
+	now := pools(after)
+	for process, id := range pools(before) {
+		to := now[process]
+		old, drawn := l[0].old[id]
+		if _, there := l[1].old[to]; to != id && drawn && there {
+			delete(l[0].old, id)
+			l[0].old[to] = old
+		}
+	}
 	res := &LayoutResult{}
 	for id, r := range l[1].old {
 		if old, ok := l[0].old[id]; !ok {

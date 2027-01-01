@@ -185,7 +185,7 @@ func scriptFlowModel(id, urlPath, script, function, variant, component, sub stri
 <bpmn2:collaboration id="Collaboration_1" name="Default Collaboration">
 <bpmn2:extensionElements>` + prop("namespaceMapping", "") + prop("allowedHeaderList", "*") + prop("log", "All events") + prop("returnExceptionToSender", "false") + prop("cmdVariantUri", "ctype::IFlowVariant/cname::IFlowConfiguration/version::1.2.4") + `</bpmn2:extensionElements>
 <bpmn2:participant id="Participant_Sender" ifl:type="EndpointSender" name="Sender"><bpmn2:extensionElements>` + prop("enableBasicAuthentication", "false") + prop("ifl:type", "EndpointSender") + `</bpmn2:extensionElements></bpmn2:participant>
-<bpmn2:participant id="Participant_Process" ifl:type="IntegrationProcess" name="Integration Process" processRef="Process_1"><bpmn2:extensionElements/></bpmn2:participant>
+<bpmn2:participant id="Participant_Process_1" ifl:type="IntegrationProcess" name="Integration Process" processRef="Process_1"><bpmn2:extensionElements/></bpmn2:participant>
 <bpmn2:messageFlow id="MessageFlow_Sender" name="HTTPS" sourceRef="Participant_Sender" targetRef="StartEvent_1"><bpmn2:extensionElements>` +
 		prop("ComponentNS", "sap") + prop("ComponentSWCVId", "1.5.0") + prop("ComponentSWCVName", "external") + prop("ComponentType", "HTTPS") +
 		prop("MessageProtocol", "None") + prop("MessageProtocolVersion", "1.5.0") + prop("Name", "HTTPS") + prop("TransportProtocol", "HTTPS") +
@@ -206,7 +206,7 @@ func scriptFlowModel(id, urlPath, script, function, variant, component, sub stri
 <bpmn2:sequenceFlow id="SequenceFlow_3" sourceRef="CallActivity_2" targetRef="EndEvent_1"/>
 </bpmn2:process>
 <bpmndi:BPMNDiagram id="BPMNDiagram_1" name="Default Collaboration Diagram"><bpmndi:BPMNPlane bpmnElement="Collaboration_1" id="BPMNPlane_1">` +
-		`<bpmndi:BPMNShape bpmnElement="Participant_Process" id="BPMNShape_Participant_Process"><dc:Bounds height="160.0" width="680.0" x="220.0" y="60.0"/></bpmndi:BPMNShape>` +
+		`<bpmndi:BPMNShape bpmnElement="Participant_Process_1" id="BPMNShape_Participant_Process_1"><dc:Bounds height="160.0" width="680.0" x="220.0" y="60.0"/></bpmndi:BPMNShape>` +
 		`<bpmndi:BPMNShape bpmnElement="StartEvent_1" id="BPMNShape_StartEvent_1"><dc:Bounds height="32.0" width="32.0" x="270.0" y="124.0"/></bpmndi:BPMNShape>` +
 		`<bpmndi:BPMNShape bpmnElement="CallActivity_0" id="BPMNShape_CallActivity_0"><dc:Bounds height="60.0" width="100.0" x="362.0" y="110.0"/></bpmndi:BPMNShape>` +
 		`<bpmndi:BPMNShape bpmnElement="CallActivity_1" id="BPMNShape_CallActivity_1"><dc:Bounds height="60.0" width="100.0" x="502.0" y="110.0"/></bpmndi:BPMNShape>` +

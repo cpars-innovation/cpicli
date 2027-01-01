@@ -429,7 +429,11 @@ func (f *IFlowFacts) addModel(data []byte) error {
 				}
 				owner.props[el.props["key"]] = el.props["value"]
 			case el.props != nil:
-				f.addElement(el)
+				parent := ""
+				if len(stack) > 0 {
+					parent = stack[len(stack)-1].name
+				}
+				f.addElement(el, parent)
 			}
 		}
 	}
@@ -466,7 +470,7 @@ func (f *IFlowFacts) addExceptionSubprocesses(m *iflow.Model) {
 	}
 }
 
-func (f *IFlowFacts) addElement(el *modelElement) {
+func (f *IFlowFacts) addElement(el *modelElement, parent string) {
 	p := el.props
 	if p["activityType"] == "Script" {
 		f.ScriptSteps++
@@ -513,7 +517,8 @@ func (f *IFlowFacts) addElement(el *modelElement) {
 		if cname != "IntegrationProcess" {
 			f.Steps[cname]++
 		}
-		if el.name == "startEvent" && strings.Contains(strings.ToLower(cname), "timer") {
+		// SAP's editor writes it into the event definition; an intermediate one waits and starts nothing
+		if (el.name == "startEvent" || el.name == "timerEventDefinition" && parent == "startEvent") && strings.Contains(strings.ToLower(cname), "timer") {
 			f.Triggers = append(f.Triggers, Trigger{Adapter: "Timer"})
 		}
 		if strings.Contains(cname, "ErrorEventSubProcess") || strings.Contains(cname, "ExceptionSubProcess") {

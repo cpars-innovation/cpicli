@@ -35,3 +35,11 @@ func TestTemplateFromIFlow(t *testing.T) {
 		assert.Equal(t, "messageFlow", e.Type)
 	}
 }
+
+func TestScriptAddresses(t *testing.T) {
+	got := ScriptAddresses(map[string][]byte{
+		"src/main/resources/script/a.groovy": []byte(`def u = "https://erp.example.com/x"; u = 'HTTPS://ERP.example.com/y'; ns = "http://www.w3.org/2001/XMLSchema"`),
+		"src/main/resources/mapping/m.xsl":   []byte(`xmlns:x="http://sap.com/xi"`),
+	})
+	assert.Equal(t, []string{"a.groovy: erp.example.com"}, got)
+}

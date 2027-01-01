@@ -331,7 +331,7 @@ type MessageRunWithSteps struct {
 type MessageSteps struct {
 	MessageGuid string                `json:"messageGuid"`
 	Runs        []MessageRunWithSteps `json:"runs"`
-	// FailedStep is the first step that reported an error, if any.
+	// FailedStep is the first step with an error text, or else the first that failed, if any.
 	FailedStep *cpi.MessageRunStep `json:"failedStep,omitempty"`
 }
 
@@ -368,7 +368,11 @@ func GetMessageStepsWith(exe *httpclnt.HTTPExecuter, guid string, properties boo
 		res.Runs = append(res.Runs, MessageRunWithSteps{MessageRun: r, Steps: steps})
 		for i := range steps {
 			st := strings.ToUpper(steps[i].Status)
-			if res.FailedStep == nil && (steps[i].Error != "" || strings.Contains(st, "FAIL") || strings.Contains(st, "ERROR")) {
+			// steps around the cause, and those of an exception subprocess, can say FAILED without an error
+			if res.FailedStep != nil && (res.FailedStep.Error != "" || steps[i].Error == "") {
+				continue
+			}
+			if steps[i].Error != "" || strings.Contains(st, "FAIL") || strings.Contains(st, "ERROR") {
 				step := steps[i]
 				res.FailedStep = &step
 			}

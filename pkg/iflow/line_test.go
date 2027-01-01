@@ -220,3 +220,10 @@ func TestLineOfProcessesAndTheirErrors(t *testing.T) {
 		t.Errorf("the loop: %+v", s)
 	}
 }
+
+func TestLineOfALocalProcessNothingCalls(t *testing.T) {
+	line, err := Line([]byte(`<definitions><process id="L"><extensionElements><property><key>processType</key><value>directCall</value></property></extensionElements><startEvent id="a"/></process><process id="M"><startEvent id="b"/></process></definitions>`))
+	if err != nil || len(line) != 2 || line[0].ID != "M" || line[1].ID != "L" || line[1].Kind != "local" {
+		t.Errorf("%+v, %v", line, err)
+	}
+}
