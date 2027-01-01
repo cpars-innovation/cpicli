@@ -105,7 +105,18 @@ func TestTestStepsScripts(t *testing.T) {
 	for _, text := range []string{"new XmlSlurper().parse(message.getBody(java.io.Reader))", "new XmlParser().parse(reader)", "sdf.parse(date)", "xml.'ns:Order'('a')", "ITApiFactory.getApi(ValueMappingApi.class, null)", "URLEncoder.encode(x, 'UTF-8')"} {
 		assert.Empty(t, why(map[string]string{"a.groovy": text}, "Script|script=a.groovy"), text)
 	}
-	assert.Contains(t, why(map[string]string{"m.xsl": "select=\"document('https://x')/a\""}, "Mapping"), "m.xsl")
+	for text, blocked := range map[string]bool{
+		"select=\"document('https://x')/a\"": true, "select=\"document($where)\"": true, "select=\"document('pd:ACME:Codes:Binary')/a\"": false,
+		"select=\"doc(concat('pd:', $partner, ':Codes:Binary'))\"": false, "select=\"document('')/*\"": false, "document('pd:A:B:Binary') document('file:/x')": true,
+		"<xsl:include href=\"https://x/a.xsl\"/>": true, "<xsl:include href=\"pd:ACME:Shared:Binary\"/>": false,
+		"xmlns:r=\"java:java.lang.Runtime\"": true, "xmlns:m=\"java:java.lang.Math\"": false,
+	} {
+		if got := why(map[string]string{"m.xsl": text}, "Mapping"); blocked {
+			assert.Contains(t, got, "m.xsl", text)
+		} else {
+			assert.Empty(t, got, text)
+		}
+	}
 	assert.Empty(t, why(map[string]string{"m.xsl": "<xsl:value-of select='a'/>"}, "Mapping"))
 	assert.Contains(t, why(nil, "Script|script=a.groovy"), "was not read")
 	assert.Contains(t, why(map[string]string{"udf.groovy": "new Socket()"}, "Mapping"), "udf.groovy")

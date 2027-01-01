@@ -286,6 +286,7 @@ func (l *liner) step(e *Element) LineStep {
 		s.Kind, s.Process = "process", e.Props["processId"]
 		if s.Loop = kind == "LoopingProcessCall" || e.Kind() == "LoopingProcess" || e.Props["subActivityType"] == "LoopingProcess"; s.Loop {
 			s.Type = lineTypes["LoopingProcessCall"]
+			s.Limit = e.LoopMaximum // as SAP writes it; an imported flow can have a setting
 			for k, v := range e.Props {
 				if reLoopLimit.MatchString(k) && reDigits.MatchString(v) {
 					s.Limit = v

@@ -5,6 +5,10 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Values of external parameters are read with all escapes of a properties file: `ä`, `€` and `#` came out as `\u00E4`, `\u20AC` and `\#`.
+- Go API: an `xslt` step of `iflow.Build` can take its stylesheet from a header (`header`), such as an entry of the Partner Directory.
+  `iflow.TestSteps` lets a stylesheet read entries of the Partner Directory it names, and refuses ones that include an address or call
+  Java classes that do more than calculate. `iflow.Line` gives the limit of a loop also as SAP's editor writes it.
 - New lint rule `broken-resource` (error): an XSLT, schema, WSDL, EDMX or JSON file of a flow is not well-formed, or a stylesheet or
   schema has another root element.
 - Go API: `ops.ChangeImpact` also names flows with a copy of a changed XSLT or message mapping, and the flows that use a changed script of

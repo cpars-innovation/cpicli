@@ -227,3 +227,16 @@ func TestLineOfALocalProcessNothingCalls(t *testing.T) {
 		t.Errorf("%+v, %v", line, err)
 	}
 }
+
+func TestLineLoopLimit(t *testing.T) {
+	line, err := Line([]byte(`<definitions><process id="A"><startEvent id="s"/><callActivity id="c" name="Each"><extensionElements><property><key>activityType</key><value>ProcessCallElement</value></property>` +
+		`<property><key>subActivityType</key><value>LoopingProcess</value></property><property><key>processId</key><value>B</value></property></extensionElements>` +
+		`<standardLoopCharacteristics id="l" loopMaximum="25"><loopCondition>/a</loopCondition></standardLoopCharacteristics></callActivity><endEvent id="e"/>` +
+		`<sequenceFlow id="1" sourceRef="s" targetRef="c"/><sequenceFlow id="2" sourceRef="c" targetRef="e"/></process><process id="B"/></definitions>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := line[0].Steps[1]; !s.Loop || s.Limit != "25" {
+		t.Errorf("%+v", s)
+	}
+}

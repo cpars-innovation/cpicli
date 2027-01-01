@@ -87,13 +87,35 @@ var (
 	parseCall  = regexp.MustCompile(`\.parse\s*\([^\n]*`)
 	fromReader = regexp.MustCompile(`(?i)reader|stream|body|bytes`)
 	// what lets an XSLT read more than its input
+	// but not an entry of the Partner Directory it names, or a node it has already
 	xsltReads = regexp.MustCompile(`\b(?:document|doc|collection|unparsed-text(?:-lines)?)\s*\(|<xsl:(?:result-document|source-document|stream)\b`)
+)
+
+var (
+	ownEntry = regexp.MustCompile(`^\s*(?:concat\s*\(\s*)?(?:['"]|&quot;|&apos;)(?:pd:|(?:['"]|&quot;|&apos;)\s*\))`)
+	// an address that is included, and Java classes that do more than calculate
+	xsltFetches = regexp.MustCompile(`(?i)<xsl:(?:include|import)\b[^>]*href\s*=\s*["']\s*(?:https?|ftp|file|jar):`)
+	xsltJava    = regexp.MustCompile(`["']java:([A-Za-z0-9_.$]+)`)
+	plainJava   = regexp.MustCompile(`^java\.(?:lang\.(?:Math|String|Integer|Long|Double|Boolean|Character)|math\.\w+|text\.\w+|time\.\w+|util\.(?:UUID|Date|Calendar|Locale|TimeZone|Base64))$`)
 )
 
 // outside is what in a script or an XSLT leaves the message, "" for nothing.
 func outside(name, text string) string {
 	if ext := strings.ToLower(path.Ext(name)); ext == ".xsl" || ext == ".xslt" {
-		return strings.Trim(xsltReads.FindString(text), "< (")
+		for _, at := range xsltReads.FindAllStringIndex(text, -1) {
+			if !ownEntry.MatchString(text[at[1]:]) {
+				return strings.Trim(text[at[0]:at[1]], "< (")
+			}
+		}
+		if s := xsltFetches.FindString(text); s != "" {
+			return s
+		}
+		for _, class := range xsltJava.FindAllStringSubmatch(text, -1) {
+			if !plainJava.MatchString(class[1]) {
+				return class[1]
+			}
+		}
+		return ""
 	}
 	if s := reachesOut.FindString(text); s != "" {
 		return strings.Trim(s, "( .")

@@ -49,6 +49,8 @@ type Element struct {
 	Props     map[string]string
 	// Incoming and Outgoing are sequence flow IDs.
 	Incoming, Outgoing []string
+	// LoopMaximum is how often a step is repeated at most, "" when it says nothing.
+	LoopMaximum string
 	// TriggeredByEvent marks an event subprocess (exception subprocess).
 	TriggeredByEvent bool
 	// Source and Target are the sourceRef and targetRef of a message flow
@@ -171,6 +173,9 @@ func Parse(data []byte) (*Model, error) {
 					TriggeredByEvent: attr("triggeredByEvent") == "true"}
 				m.Elements[id] = f.el
 				m.Order = append(m.Order, id)
+			}
+			if f.tag == "standardLoopCharacteristics" && len(stack) > 0 && stack[len(stack)-1].el != nil {
+				stack[len(stack)-1].el.LoopMaximum = attr("loopMaximum")
 			}
 			if containerTags[f.tag] && id != "" {
 				containers = append(containers, id)

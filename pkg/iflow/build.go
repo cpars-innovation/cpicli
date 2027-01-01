@@ -51,6 +51,9 @@ type StepSpec struct {
 	Settings map[string]string `json:"settings,omitempty"`
 	// File is the script or stylesheet of the step, by its name.
 	File string `json:"file,omitempty"`
+	// Header names the header that says at runtime which stylesheet an xslt step
+	// takes, such as pd:<partner>:<entry>:Binary; it stands in place of File.
+	Header string `json:"header,omitempty"`
 	// Headers, Properties and Body are what a content modifier sets.
 	Headers    []VariableSpec `json:"headers,omitempty"`
 	Properties []VariableSpec `json:"properties,omitempty"`
@@ -134,9 +137,10 @@ const (
 )
 
 var (
-	reWhole    = regexp.MustCompile(`\{\{([^{}]+)\}\}`)
-	reFileName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]*$`)
-	reDaily    = regexp.MustCompile(`^([01]\d|2[0-3]):([0-5]\d)$`)
+	reWhole      = regexp.MustCompile(`\{\{([^{}]+)\}\}`)
+	reFileName   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]*$`)
+	reHeaderName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+	reDaily      = regexp.MustCompile(`^([01]\d|2[0-3]):([0-5]\d)$`)
 )
 
 func known[T any](m map[string]T) string {
@@ -546,7 +550,7 @@ func misplaced(s StepSpec) error {
 	for _, f := range []struct {
 		set        bool
 		name, only string
-	}{{s.File != "", "file", "script xslt"}, {s.Headers != nil || s.Properties != nil || s.Body != nil, "headers, properties or body", "content-modifier"},
+	}{{s.File != "", "file", "script xslt"}, {s.Header != "", "header", "xslt"}, {s.Headers != nil || s.Properties != nil || s.Body != nil, "headers, properties or body", "content-modifier"},
 		{s.Receiver != nil, "a receiver", "request-reply send"}, {s.Routes != nil, "routes", "router"}} {
 		if f.set && !slices.Contains(strings.Fields(f.only), s.Type) {
 			return fmt.Errorf("%s: only for %s", f.name, strings.Join(strings.Fields(f.only), " and "))
@@ -605,6 +609,13 @@ func (b *builder) step(w *strings.Builder, s StepSpec, open []way, depth int) ([
 		props = flowstep(sub, "1.1.2", "Script", setting{"subActivityType", sub}, setting{"script", s.File}, setting{"scriptFunction", ""}, setting{"scriptBundleId", ""})
 		b.file("script/" + s.File)
 	case "xslt":
+		if s.Header != "" {
+			if s.File != "" || !reHeaderName.MatchString(s.Header) {
+				return nil, fmt.Errorf("takes its stylesheet from a file or from a header, and %q is not the name of a header", s.Header)
+			}
+			props = flowstep("XSLTMapping", "1.2.0", "Mapping", setting{"subActivityType", "XSLTMapping"}, setting{"mappingSource", "mappingSrcHeader"}, setting{"mappingHeaderNameKey", s.Header}, setting{"mappingoutputformat", "Bytes"})
+			break
+		}
 		name, ext := cutExt(s.File)
 		if (ext != "xsl" && ext != "xslt") || !reFileName.MatchString(s.File) {
 			return nil, fmt.Errorf("file %q is not a stylesheet (.xsl, .xslt)", s.File)

@@ -142,6 +142,26 @@ func TestNewIFlowRefuses(t *testing.T) {
 	}
 }
 
+func TestNewIFlowStylesheetFromAHeader(t *testing.T) {
+	files, err := NewIFlow(newSpec(t, `{"id":"Map_It","start":{"type":"processdirect","settings":{"address":"/m"}},"steps":[{"name":"Map","type":"xslt","header":"Sheet"}]}`), nil)
+	require.NoError(t, err)
+	m, err := iflow.Parse(files["src/main/resources/scenarioflows/integrationflow/Map_It.iflw"])
+	require.NoError(t, err)
+	for _, e := range m.Elements {
+		if e.Name == "Map" {
+			assert.Equal(t, []string{"mappingSrcHeader", "Sheet"}, []string{e.Props["mappingSource"], e.Props["mappingHeaderNameKey"]})
+			assert.NotContains(t, e.Props, "mappinguri")
+		}
+	}
+}
+
+func TestPropertyValuesEscapes(t *testing.T) {
+	for _, v := range []string{"Größe € 😀", "#1 = a:b!", `C:\temp\new`, " both ", "a\tb\nc", ""} {
+		assert.Equal(t, v, PropertyValues(setProperties(nil, map[string]string{"A b": v}, true))["A b"], "%q", v)
+	}
+	assert.Equal(t, map[string]string{"a": "#x!", "b": "é"}, PropertyValues([]byte("a=\\#x\\!\r\nb = \\u00E9\n")))
+}
+
 func TestNewIFlowWithATimer(t *testing.T) {
 	for settings, want := range map[string]string{`{"daily":"06:05"}`: "0+5+6+?", `{"once":"true"}`: "fireNow=true"} {
 		files, err := NewIFlow(newSpec(t, `{"id":"T","start":{"type":"timer","settings":`+settings+`},"steps":[{"name":"x","type":"content-modifier","body":"a"}]}`), nil)

@@ -16,7 +16,9 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/cpars-innovation/cpicli/pkg/manifest"
 )
@@ -203,9 +205,6 @@ var (
 	reTableName     = regexp.MustCompile(`<cell id=['"]Name['"]>([^<]*)</cell>`)
 	reCredentialKey = regexp.MustCompile(`(?i)(credential_?(name)?|alias)$`)
 	reParameterRef  = regexp.MustCompile(`\{\{([^{}]+)\}\}`)
-	// propertyUnescaper resolves the escapes CPI writes in parameters.prop
-	// values (https\://host).
-	propertyUnescaper = strings.NewReplacer(`\:`, ":", `\=`, "=", `\\`, `\`)
 )
 
 // AnalyzeIFlow reads an integration flow from fsys (the root holds META-INF
@@ -559,13 +558,13 @@ func TableNames(table string) []string {
 func parseManifest(data []byte) map[string]string { return manifest.Parse(data) }
 
 // PropertyValues returns the keys and values of a Java properties file
-// (single-line entries; escapes in keys are resolved).
+// (single-line entries; escapes are resolved).
 func PropertyValues(data []byte) map[string]string {
 	values := map[string]string{}
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+		line := strings.TrimLeft(sc.Text(), " \t\f") // blanks at the end belong to the value
 		if line == "" || line[0] == '#' || line[0] == '!' {
 			continue
 		}
@@ -586,12 +585,47 @@ func PropertyValues(data []byte) map[string]string {
 		if k := strings.TrimSpace(key.String()); k != "" {
 			v := ""
 			if i < len(line) {
-				v = strings.TrimSpace(line[i+1:])
+				v = strings.TrimLeft(line[i+1:], " \t\f")
 			}
-			values[k] = propertyUnescaper.Replace(v)
+			values[k] = unescapeProperty(v)
 		}
 	}
 	return values
+}
+
+// unescapeProperty resolves the escapes java.util.Properties writes.
+func unescapeProperty(v string) string {
+	if !strings.Contains(v, "\\") {
+		return v
+	}
+	var units []uint16 // a character outside the basic plane is two escapes
+	rest := []rune(v)
+	for i := 0; i < len(rest); i++ {
+		c := rest[i]
+		if c == '\\' && i+1 < len(rest) {
+			i++
+			switch c = rest[i]; c {
+			case 'n':
+				c = '\n'
+			case 'r':
+				c = '\r'
+			case 't':
+				c = '\t'
+			case 'f':
+				c = '\f'
+			case 'u':
+				if i+4 < len(rest) {
+					if n, err := strconv.ParseUint(string(rest[i+1:i+5]), 16, 16); err == nil {
+						units = append(units, uint16(n))
+						i += 4
+						continue
+					}
+				}
+			}
+		}
+		units = utf16.AppendRune(units, c)
+	}
+	return string(utf16.Decode(units))
 }
 
 func sortedUnique(list []string) []string {

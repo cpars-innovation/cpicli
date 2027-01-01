@@ -177,7 +177,7 @@ the template and the new ID, name and address, the skill copies, adapts, uploads
 `ops.NewIFlow` (Go API, used by CPI Copilot) builds the files of a flow from a description: how it starts, its steps in order, routers
 with their routes, what happens after an error, the scripts and the values of its parameters. A step or adapter is one of
 
-- a known block: starts `https`, `processdirect`, `timer` (`daily` at a time in UTC, or `once` when deployed); receivers `http`, `processdirect`; steps `content-modifier`, `script`, `xslt`,
+- a known block: starts `https`, `processdirect`, `timer` (`daily` at a time in UTC, or `once` when deployed); receivers `http`, `processdirect`; steps `content-modifier`, `script`, `xslt` (from a `file`, or from what a `header` names at runtime, such as `pd:<partner>:<entry>:Binary`),
   `xml-to-json`, `request-reply`, `send`, `router`;
 - **borrowed** from an existing flow (`like: {flow, step}`): its settings, versions, script or mapping and parameter values are taken over, and
   single settings replaced. So every adapter the tenant already uses can be used, in the version it accepts.
