@@ -5,6 +5,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Go API: `iflow.Uses` lists what a flow needs by name outside itself: credentials, keystore aliases, JDBC sources, data
+  stores, variables, number ranges, queues, script collections and message mappings, with the steps and scripts that use it.
 - The packages under `pkg/` build for the browser (`GOOS=js GOARCH=wasm`), for tools that run cpictl's core in a
   browser extension; CI checks it.
 - `backup create --content-only`: packages, artifacts and parameters, without reading the tenant's credentials metadata,
