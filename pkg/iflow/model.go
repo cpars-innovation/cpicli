@@ -227,6 +227,11 @@ func Parse(data []byte) (*Model, error) {
 			}
 		}
 	}
+	for _, el := range m.Elements {
+		if el.Tag == "subProcess" && el.Kind() == "ErrorEventSubProcessTemplate" {
+			el.TriggeredByEvent = true // the template says it, not every model has the attribute
+		}
+	}
 	// incoming/outgoing from the sequence flows (some models omit them)
 	for _, fl := range m.Flows {
 		if el := m.Elements[fl.Source]; el != nil && !contains(el.Outgoing, fl.ID) {

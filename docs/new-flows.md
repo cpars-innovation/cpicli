@@ -1,7 +1,7 @@
 # New flows from templates
 
-A new integration flow starts as a copy of a flow that already works on your tenant, never as an
-empty model. A copy brings the house conventions (exception subprocess, logging scripts,
+On the command line a new integration flow starts as a copy of a flow that already works on your tenant. (The Go API can also
+build one from a description of its steps, see [Without a template](#without-a-template).) A copy brings the house conventions (exception subprocess, logging scripts,
 externalised parameters, component versions the tenant supports) with it.
 `cpictl iflow copy` (MCP: `copy_iflow`) makes that copy and renames everything that must be
 unique, so the copy can be uploaded and deployed next to the original.
@@ -171,6 +171,19 @@ the template and the new ID, name and address, the skill copies, adapts, uploads
 ```text
 > Build SD_Orders_S4_Sync from the plan.
 ```
+
+## Without a template
+
+`ops.NewIFlow` (Go API, used by CPI Copilot) builds the files of a flow from a description: how it starts, its steps in order, routers
+with their routes, what happens after an error, the scripts and the values of its parameters. A step or adapter is one of
+
+- a known block: starts `https`, `processdirect`, `timer`; receivers `http`, `processdirect`; steps `content-modifier`, `script`, `xslt`,
+  `xml-to-json`, `request-reply`, `send`, `router`;
+- **borrowed** from an existing flow (`like: {flow, step}`): its settings, versions, script or mapping and parameter values are taken over, and
+  single settings replaced. So every adapter the tenant already uses can be used, in the version it accepts.
+
+An unknown type or setting, a missing file or a parameter without a value is an error, never a guess. The drawing is cpictl's layout.
+Check and deploy a flow made this way before you rely on it: SAP has the last word about its settings.
 
 ## Limits
 

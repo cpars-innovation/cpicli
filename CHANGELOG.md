@@ -18,6 +18,11 @@ All notable changes to cpictl. Coming from FlashPipe? See
 - Go API: `iflow.Uses` lists what a flow needs by name outside itself: credentials, keystore aliases, JDBC sources, data
   stores, variables, number ranges, queues, script collections, message mappings and Partner Directory parameters, with the steps
   and scripts that use it.
+- Go API: `ops.NewIFlow` builds the files of a new flow from a description of its steps (`iflow.Build`): known building blocks, or steps and
+  adapters borrowed from a flow that exists, with their files and parameters. What it does not know is refused.
+- Go API: `ops.FlowPatterns` groups flows that are built alike and names the most typical one; `ops.TemplateFromIFlow` takes addresses,
+  credentials and parameter values out of a flow's files, so that it can serve as a template.
+- Exception subprocesses are also recognised when the model only says so by the template of SAP's editor, without the BPMN attribute.
 - Graph and discovery: Partner Directory references are also found when they come from an externalised parameter, stand in a script as
   `pd:...`, or have a partner ID decided at runtime (then as `:ID`, like Groovy calls with a variable).
 - Fixed: a value of `String.properties` with a backslash before `n` or `r` (`C:\new`) was read back with a line break, so a deployment wrote
