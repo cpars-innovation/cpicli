@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -263,18 +264,22 @@ func (pd *Repo) ReadBinaryFiles(pid string) ([]BinaryFile, error) {
 
 // Helper functions
 
-func writePropertiesFile(filePath string, params []cpi.StringParameter) error {
-	// Sort by ID for consistent output
+// FormatStrings is the content of String.properties: one line per parameter,
+// sorted by ID.
+func FormatStrings(params []cpi.StringParameter) string {
+	params = slices.Clone(params)
 	sort.Slice(params, func(i, j int) bool {
 		return params[i].ID < params[j].ID
 	})
-
 	var content strings.Builder
 	for _, param := range params {
-		content.WriteString(fmt.Sprintf("%s=%s\n", param.ID, escapePropertyValue(param.Value)))
+		fmt.Fprintf(&content, "%s=%s\n", param.ID, escapePropertyValue(param.Value))
 	}
+	return content.String()
+}
 
-	if err := os.WriteFile(filePath, []byte(content.String()), 0644); err != nil {
+func writePropertiesFile(filePath string, params []cpi.StringParameter) error {
+	if err := os.WriteFile(filePath, []byte(FormatStrings(params)), 0644); err != nil {
 		return fmt.Errorf("failed to write properties file: %w", err)
 	}
 
@@ -338,8 +343,14 @@ func readPropertiesFile(filePath string, pid string) ([]cpi.StringParameter, err
 		return nil, fmt.Errorf("failed to read properties file: %w", err)
 	}
 
+	return ParseStrings(string(data), pid), nil
+}
+
+// ParseStrings reads the content of String.properties. Empty lines, comments
+// (#) and lines without = are left out.
+func ParseStrings(text, pid string) []cpi.StringParameter {
 	var params []cpi.StringParameter
-	lines := strings.SplitSeq(string(data), "\n")
+	lines := strings.SplitSeq(text, "\n")
 
 	for line := range lines {
 		line = strings.TrimSpace(line)
@@ -357,7 +368,7 @@ func readPropertiesFile(filePath string, pid string) ([]cpi.StringParameter, err
 		}
 	}
 
-	return params, nil
+	return params
 }
 
 func saveBinaryParameterToFile(binaryDir string, param cpi.BinaryParameter) error {
@@ -463,11 +474,11 @@ func escapePropertyValue(value string) string {
 	return value
 }
 
+var unescaper = strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\r`, "\r")
+
 func unescapePropertyValue(value string) string {
-	value = strings.ReplaceAll(value, "\\n", "\n")
-	value = strings.ReplaceAll(value, "\\r", "\r")
-	value = strings.ReplaceAll(value, "\\\\", "\\")
-	return value
+	// from left to right: in \\n the first backslash escapes the second
+	return unescaper.Replace(value)
 }
 
 func getFileExtension(contentType string) string {

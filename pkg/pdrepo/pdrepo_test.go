@@ -686,3 +686,10 @@ func TestIsValidContentType(t *testing.T) {
 		})
 	}
 }
+
+func TestPropertyValuesSurvive(t *testing.T) {
+	for _, v := range []string{`C:\new\readme`, `\\n`, "a\nb\\", `^\d+$`, "\\\n"} {
+		got := ParseStrings(FormatStrings([]cpi.StringParameter{{ID: "x", Value: v}}), "P")
+		assert.Equal(t, []cpi.StringParameter{{Pid: "P", ID: "x", Value: v}}, got)
+	}
+}
