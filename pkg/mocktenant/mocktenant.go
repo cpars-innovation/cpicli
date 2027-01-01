@@ -45,6 +45,8 @@ type (
 	Artifact = cpitest.Artifact
 	// Package is an integration package of the mock.
 	Package = cpitest.Package
+	// PDBinary is a binary parameter of the Partner Directory (Tenant.PDBinaries).
+	PDBinary = cpitest.PDBinary
 	// Auth makes the mock check credentials like a tenant with an API key
 	// and a runtime key (set Tenant.Auth; nil accepts any credentials).
 	Auth = cpitest.Auth

@@ -14,7 +14,13 @@ All notable changes to cpictl. Coming from FlashPipe? See
   `ops.FindMessages` finds messages by message, correlation or application message ID and by custom headers in one
   search, combined with "and" and "or", and says which field matched.
 - Go API: `iflow.Uses` lists what a flow needs by name outside itself: credentials, keystore aliases, JDBC sources, data
-  stores, variables, number ranges, queues, script collections and message mappings, with the steps and scripts that use it.
+  stores, variables, number ranges, queues, script collections, message mappings and Partner Directory parameters, with the steps
+  and scripts that use it.
+- Graph and discovery: Partner Directory references are also found when they come from an externalised parameter, stand in a script as
+  `pd:...`, or have a partner ID decided at runtime (then as `:ID`, like Groovy calls with a variable).
+- Go API: `ops.ListPDEntryNames`, `GetPDEntry`, `SavePDEntry` and `DeletePDEntry` work on single Partner Directory parameters. Saving and deleting
+  refuse when the value is not the one the change was made from, and never write a masked value. `ops.PDTextProblems` checks a text
+  for its content type.
 - The packages under `pkg/` build for the browser (`GOOS=js GOARCH=wasm`), for tools that run cpictl's core in a
   browser extension; CI checks it.
 - `backup create --content-only`: packages, artifacts and parameters, without reading the tenant's credentials metadata,

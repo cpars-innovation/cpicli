@@ -18,6 +18,7 @@ const (
 	UseQueue       = "queue"
 	UseCollection  = "script_collection"
 	UseMapping     = "message_mapping" // a message mapping artifact
+	UsePD          = "pd"              // a Partner Directory parameter, PID:ID
 )
 
 // Use is something outside the flow that it needs by name.
@@ -29,6 +30,9 @@ type Use struct {
 	// AtRuntime: the name is an expression or a parameter without a value, so
 	// it is not known here.
 	AtRuntime bool `json:"atRuntime,omitempty"`
+	// Entry is the parameter ID of a Partner Directory use, also when only the
+	// partner ID is decided at runtime.
+	Entry string `json:"entry,omitempty"`
 	// Where are the steps, adapters and scripts that use it.
 	Where []string `json:"where"`
 }
@@ -55,23 +59,39 @@ func Uses(data []byte, params, scripts map[string]string) ([]Use, error) {
 		return nil, err
 	}
 	found := map[[2]string]*Use{}
-	add := func(kind, name, where string) {
-		u := Use{Kind: kind}
-		u.Name = strings.TrimSpace(parameterRef.ReplaceAllStringFunc(name, func(ref string) string {
+	resolve := func(u *Use, text string) string {
+		return strings.TrimSpace(parameterRef.ReplaceAllStringFunc(text, func(ref string) string {
 			key := strings.TrimSpace(ref[2 : len(ref)-2])
 			u.Parameter = key
 			return cmp.Or(params[key], ref)
 		}))
+	}
+	put := func(u Use, where string) {
 		if u.Name == "" {
 			return
 		}
-		u.AtRuntime = strings.Contains(u.Name, "${") || strings.Contains(u.Name, "{{")
-		k := [2]string{kind, u.Name}
+		u.AtRuntime = u.AtRuntime || isExpression(u.Name)
+		k := [2]string{u.Kind, u.Name}
 		if found[k] == nil {
 			found[k] = &u
 		}
 		if f := found[k]; !slices.Contains(f.Where, where) {
 			f.Where = append(f.Where, where)
+		}
+	}
+	add := func(kind, name, where string) {
+		u := Use{Kind: kind}
+		u.Name = resolve(&u, name)
+		put(u, where)
+	}
+	addPD := func(text, where string) {
+		u := Use{Kind: UsePD}
+		for _, r := range PDRefs(resolve(&u, text)) {
+			p := Use{Kind: UsePD, Name: r.Pid + ":" + r.ID, Parameter: u.Parameter, AtRuntime: r.Dynamic()}
+			if !r.DynamicID() {
+				p.Entry = r.ID
+			}
+			put(p, where)
 		}
 	}
 	all := slices.Clone(m.Adapters)
@@ -88,6 +108,9 @@ func Uses(data []byte, params, scripts map[string]string) ([]Use, error) {
 		}
 		jdbc := strings.EqualFold(e.Props["ComponentType"], "JDBC")
 		for k, v := range e.Props {
+			if strings.Contains(v, "pd:") {
+				addPD(v, where)
+			}
 			switch {
 			case credentialKey.MatchString(k):
 				add(UseCredential, v, where)
@@ -128,6 +151,13 @@ func Uses(data []byte, params, scripts map[string]string) ([]Use, error) {
 		}
 	}
 	for name, text := range scripts {
+		for _, r := range PDRefs(text) {
+			p := Use{Kind: UsePD, Name: r.Pid + ":" + r.ID, AtRuntime: r.Dynamic()}
+			if !r.DynamicID() {
+				p.Entry = r.ID
+			}
+			put(p, name)
+		}
 		for _, s := range []struct {
 			kind, needs string
 			re          *regexp.Regexp

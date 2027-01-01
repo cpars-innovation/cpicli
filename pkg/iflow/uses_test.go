@@ -24,10 +24,13 @@ func TestUses(t *testing.T) {
 		step("S5", "Shared", prop("scriptBundleId", "Common")+prop("script", "log.groovy")) +
 		step("S6", "Map", prop("mappingpath", "p://dir/Orders_MM")) +
 		step("S7", "Ask", prop("credentialName", "{{Unset}}")) +
+		step("S8", "Map partner", prop("mappinguri", "pd:{{Partner}}:Order_Map:Binary")) +
+		step("S9", "Route", prop("mappinguri", "pd:${property.pid}:Routing:Binary")) +
 		`</process></definitions>`
-	uses, err := Uses([]byte(model), map[string]string{"Login": "ERP_User"}, map[string]string{
+	uses, err := Uses([]byte(model), map[string]string{"Login": "ERP_User", "Partner": "ACME"}, map[string]string{
 		"a.groovy": `service.getUserCredential("ERP_User"); map.getKey("not a key")`,
 		"b.groovy": `ITApiFactory.getService(KeystoreService.class, null).getKey('signer'); s.getUserCredential("x_${env}")`,
+		"c.groovy": `PartnerDirectoryService pd; pd.getParameter("Limits", "ACME", String.class); pd.getParameter("Stage", pid, String.class); other = "pd:ACME:Order_Map:Binary"`,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []Use{
@@ -39,6 +42,10 @@ func TestUses(t *testing.T) {
 		{Kind: UseKey, Name: "signer", Where: []string{"b.groovy"}},
 		{Kind: UseMapping, Name: "Orders_MM", Where: []string{"Map"}},
 		{Kind: UseNumberRange, Name: "INVOICE", Where: []string{"Number"}},
+		{Kind: UsePD, Name: "${property.pid}:Routing", AtRuntime: true, Entry: "Routing", Where: []string{"Route"}},
+		{Kind: UsePD, Name: ":Stage", AtRuntime: true, Entry: "Stage", Where: []string{"c.groovy"}},
+		{Kind: UsePD, Name: "ACME:Limits", Entry: "Limits", Where: []string{"c.groovy"}},
+		{Kind: UsePD, Name: "ACME:Order_Map", Parameter: "Partner", Entry: "Order_Map", Where: []string{"Map partner", "c.groovy"}},
 		{Kind: UseQueue, Name: "Q.Orders", Where: []string{"Out (JMS)"}},
 		{Kind: UseCollection, Name: "Common", Where: []string{"Shared"}},
 		{Kind: UseVariable, Name: "lastRun", Where: []string{"Remember"}},

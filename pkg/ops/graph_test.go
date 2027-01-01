@@ -19,17 +19,17 @@ func TestAnalyzeIFlowLinks(t *testing.T) {
 	}
 	model := strings.Replace(testIFlow, "<value>/billing/in</value>", "<value>{{Billing Address}}</value>", 1)
 	model = strings.Replace(model, "<key>script</key><value>logPayload.groovy</value>",
-		"<key>script</key><value>logPayload.groovy</value></ifl:property><ifl:property><key>x</key><value>pd:SAP_SYSTEM_001:Identity:Binary</value>", 1)
+		"<key>script</key><value>logPayload.groovy</value></ifl:property><ifl:property><key>x</key><value>pd:{{Partner}}:Identity:Binary</value></ifl:property><ifl:property><key>y</key><value>pd:${property.pid}:Routing:Binary</value></ifl:property><ifl:property><key>z</key><value>pd:A:${property.id}:String</value>", 1)
 	fsys["src/main/resources/scenarioflows/integrationflow/Orders_In.iflw"] = &fstest.MapFile{Data: []byte(model)}
-	fsys["src/main/resources/script/pd.groovy"] = &fstest.MapFile{Data: []byte(`def m = service.getParameter("Mapping", "SAP_SYSTEM_001", String.class)`)}
-	fsys["src/main/resources/parameters.prop"] = &fstest.MapFile{Data: []byte("Billing\\ Address=/billing/in\nHost=https\\://s4.example.com\n")}
+	fsys["src/main/resources/script/pd.groovy"] = &fstest.MapFile{Data: []byte(`def s = ITApiFactory.getService(PartnerDirectoryService.class, null); def m = s.getParameter("Mapping", "SAP_SYSTEM_001", String.class)`)}
+	fsys["src/main/resources/parameters.prop"] = &fstest.MapFile{Data: []byte("Billing\\ Address=/billing/in\nHost=https\\://s4.example.com\nPartner=SAP_SYSTEM_001\n")}
 
 	f, err := AnalyzeIFlow(fsys)
 	require.NoError(t, err)
 	assert.Equal(t, []Trigger{{Adapter: "SFTP"}, {Adapter: "ProcessDirect", Address: "{{Billing Address}}"}}, f.Receivers)
 	assert.Equal(t, map[string]string{"Billing Address": "/billing/in"}, f.AddressParameters, "only parameters used in addresses")
-	assert.Equal(t, []string{"SAP_SYSTEM_001:Identity", "SAP_SYSTEM_001:Mapping"}, f.PDReferences)
-	assert.Equal(t, []string{"Billing Address", "Host"}, f.Parameters)
+	assert.Equal(t, []string{":Routing", "SAP_SYSTEM_001:Identity", "SAP_SYSTEM_001:Mapping"}, f.PDReferences)
+	assert.Equal(t, []string{"Billing Address", "Host", "Partner"}, f.Parameters)
 }
 
 func testDiscovery() *Discovery {

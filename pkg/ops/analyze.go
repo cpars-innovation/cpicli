@@ -3,6 +3,7 @@ package ops
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
@@ -227,6 +228,11 @@ func AnalyzeIFlow(fsys fs.FS) (*IFlowFacts, error) {
 	if len(flows) == 0 {
 		return f, fmt.Errorf("no .iflw model found")
 	}
+	var values map[string]string
+	props, propsErr := fs.ReadFile(fsys, ResourcesDir+"/parameters.prop")
+	if propsErr == nil {
+		values = PropertyValues(props)
+	}
 	for _, name := range flows {
 		data, err := fs.ReadFile(fsys, name)
 		if err != nil {
@@ -238,12 +244,11 @@ func AnalyzeIFlow(fsys fs.FS) (*IFlowFacts, error) {
 		if m, err := iflow.Parse(data); err == nil {
 			f.addExceptionSubprocesses(m)
 		}
-		for _, m := range rePDLiteral.FindAllSubmatch(data, -1) {
-			f.PDReferences = append(f.PDReferences, string(m[1])+":"+string(m[2]))
-		}
+		f.addPDReferences(reParameterRef.ReplaceAllStringFunc(string(data), func(ref string) string {
+			return cmp.Or(values[ref[2:len(ref)-2]], ref)
+		}))
 	}
-	if props, err := fs.ReadFile(fsys, ResourcesDir+"/parameters.prop"); err == nil {
-		values := PropertyValues(props)
+	if propsErr == nil {
 		f.Parameters = sortedMapKeys(values)
 		for _, t := range slices.Concat(f.Triggers, f.Receivers) {
 			refs := t.Address
@@ -290,9 +295,7 @@ func AnalyzeIFlow(fsys fs.FS) (*IFlowFacts, error) {
 					f.ValueMappings = append(f.ValueMappings, string(m[1])+"/"+string(m[2]))
 				}
 				f.Scripts = append(f.Scripts, analyzeScript(path.Base(p), data, false))
-				for _, m := range reGroovyParam.FindAllSubmatch(data, -1) {
-					f.PDReferences = append(f.PDReferences, string(m[2])+":"+string(m[1]))
-				}
+				f.addPDReferences(string(data))
 			}
 		}
 		return nil
@@ -303,6 +306,20 @@ func AnalyzeIFlow(fsys fs.FS) (*IFlowFacts, error) {
 		*l = sortedUnique(*l)
 	}
 	return f, nil
+}
+
+// addPDReferences adds the Partner Directory parameters text names. One whose
+// own ID is decided at runtime is left out.
+func (f *IFlowFacts) addPDReferences(text string) {
+	for _, r := range iflow.PDRefs(text) {
+		if r.DynamicID() {
+			continue
+		}
+		if r.Dynamic() {
+			r.Pid = ""
+		}
+		f.PDReferences = append(f.PDReferences, r.Pid+":"+r.ID)
+	}
 }
 
 func analyzeScript(name string, data []byte, collection bool) ScriptFacts {

@@ -187,8 +187,9 @@ cpictl mcp --root . --gateway https://gw.example.com/t/dev --graph https://gw.ex
   HTTPS sender `/orders/in`, `/cxf/...` a SOAP sender. The host is not compared, as the content does not name the
   runtime: a flow that calls the same path on another tenant is linked too. Senders of other adapters are not linked. OData entities and IDoc types relate flows
   that work on the same data; they do not mean that one calls the other.
-- Dynamic Partner Directory references (`pd:${...}`) and Groovy `getParameter` calls with
-  computed arguments are not in the graph; `pd_dependencies` lists them for local content.
+- A Partner Directory reference whose partner ID is decided at runtime (`pd:${property.partner}:Mapping:Binary`, or a Groovy
+  `getParameter` call with a variable) is the node `pd::Mapping`. One whose parameter ID is computed is not in the graph;
+  `pd_dependencies` lists it for local content.
 - `cpictl graph build` creates the graph from an existing `discovery.json`. Files from older
   cpictl versions lack receiver addresses and Partner Directory references, so discover again
   for the full graph. Without `graph.json`, the tools build the graph from `discovery.json` in
