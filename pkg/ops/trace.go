@@ -167,9 +167,9 @@ func SensitiveName(name string) bool { return iflow.SensitiveName(name) }
 // technicalNames are headers and exchange properties the runtime keeps for
 // itself, as seen in traces. Not every SAP_ name: flows set
 // SAP_ApplicationID, SAP_Sender and others.
-var technicalNames = regexp.MustCompile(`^(SAP_(MPL_|TRACE_HEADER_|MessageProcessingLog|MonitoringStateProperties$|RunId$|InspectModelStepId)|StatusProvider_CAMEL_|CamelToEndpoint$|CamelMessageTimestamp$|lockAcquired$|` +
+var technicalNames = regexp.MustCompile(`^(SAP_(MPL_|TRACE_HEADER_|MessageProcessingLog|MonitoringStateProperties$|RunId$|InspectModelStepId|PregeneratedMplId$)|StatusProvider_CAMEL_|CamelToEndpoint$|CamelMessageTimestamp$|CamelStreamCacheUnitOfWork$|lockAcquired$|` +
 	// set by the scheduler that starts a flow with a timer
-	`(jobDetail|triggerName|triggerGroup|trigger|scheduler|fireTime|scheduledFireTime|mergedJobDataMap|refireCount|jobInstance|jobRunTime)$)`)
+	`(jobDetail|triggerName|triggerGroup|trigger|scheduler|fireTime|scheduledFireTime|previousFireTime|nextFireTime|mergedJobDataMap|refireCount|jobInstance|jobRunTime)$)`)
 
 // TechnicalName reports whether a header or exchange property is the
 // runtime's own, so that a viewer can show the flow's values first.
