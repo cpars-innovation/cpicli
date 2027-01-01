@@ -5,6 +5,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Go API: `iflow.TestSteps` and `iflow.NewTestPart` also allow a Request Reply over HTTP or ProcessDirect, which SAP's simulation does not call.
+  `TestPart.Calls` lists these calls, so that a test can give the receiver's answer. Send and other adapters stay left out.
 - Message paths: a message is linked to the latest earlier one of its own correlation ID before one of another run, and a
   hop with link `header` names the header.
 - Go API: `ops.OverviewMessages` gives the message traffic of the whole tenant in a time window with a limited number of

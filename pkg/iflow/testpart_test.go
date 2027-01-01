@@ -36,7 +36,7 @@ func prop(k, v string) string {
 const end = "<!--end-->"
 
 func TestTestSteps(t *testing.T) {
-	data := testFlow(end, `<bpmn2:messageFlow id="M" sourceRef="T3" targetRef="R"><bpmn2:extensionElements>`+prop("ComponentType", "HTTP")+`</bpmn2:extensionElements></bpmn2:messageFlow>`,
+	data := testFlow(end, `<bpmn2:messageFlow id="M" sourceRef="T3" targetRef="R"><bpmn2:extensionElements>`+prop("ComponentType", "SFTP")+`</bpmn2:extensionElements></bpmn2:messageFlow>`,
 		"Enricher", "Script|script=a.groovy", "ExternalCall", "Mapping", "DBstorage", "Filter")
 	steps, err := TestSteps(data, map[string]string{"a.groovy": "message.setBody('x')"})
 	require.NoError(t, err)
@@ -46,7 +46,7 @@ func TestTestSteps(t *testing.T) {
 		until[s.ID] = s.Until
 	}
 	assert.Equal(t, map[string][]string{"T1": {"T1", "T2"}, "T2": {"T2"}, "T3": {}, "T4": {"T4"}, "T5": {}, "T6": {"T6"}}, until)
-	assert.Equal(t, "connects to a system (HTTP)", steps[2].Blocked)
+	assert.Equal(t, "connects to a system (SFTP)", steps[2].Blocked)
 	assert.Contains(t, steps[4].Blocked, "DBstorage")
 
 	p, err := NewTestPart(data, map[string]string{"a.groovy": ""}, "T1", "T2")
@@ -58,6 +58,34 @@ func TestTestSteps(t *testing.T) {
 		_, err := NewTestPart(data, map[string]string{"a.groovy": ""}, pair[0], pair[1])
 		assert.Error(t, err, pair)
 	}
+}
+
+// The simulation does not call these receivers: the test can give their answer.
+func TestTestStepsCalls(t *testing.T) {
+	line := func(id, from, adapter string) string {
+		return `<bpmn2:participant id="R" name="ERP"/><bpmn2:messageFlow id="` + id + `" sourceRef="` + from + `" targetRef="R"><bpmn2:extensionElements>` + prop("ComponentType", adapter) + `</bpmn2:extensionElements></bpmn2:messageFlow>`
+	}
+	for _, adapter := range []string{"HTTP", "ProcessDirect"} {
+		p, err := NewTestPart(testFlow(end, line("M", "T2", adapter), "Filter", "ExternalCall", "Filter"), nil, "T1", "T3")
+		require.NoError(t, err, adapter)
+		assert.Equal(t, []TestCall{{Line: "M", Step: "T2", Name: "Step 2", Adapter: adapter, Receiver: "ERP"}}, p.Calls)
+	}
+	blocked := func(adapters, kind string) string {
+		s, err := TestSteps(testFlow(end, adapters, kind), nil)
+		require.NoError(t, err)
+		return s[0].Blocked
+	}
+	assert.NotEmpty(t, blocked(line("M", "T1", "HTTP"), "Send"), "Send was not tested")
+	assert.NotEmpty(t, blocked(line("M", "T1", "SOAP"), "ExternalCall"))
+	assert.NotEmpty(t, blocked(line("M", "T1", "SFTP")+line("M2", "T1", "HTTP"), "ExternalCall"), "two adapters")
+	assert.NotEmpty(t, blocked(strings.Replace(line("M", "R", "HTTP"), `targetRef="R"`, `targetRef="T1"`, 1), "ExternalCall"), "the other way round")
+	assert.NotEmpty(t, blocked("", "ExternalCall"), "without a line")
+
+	// in a process that is called
+	local := end + `<bpmn2:process id="P2" name="Local"><bpmn2:startEvent id="S2"/><bpmn2:serviceTask id="L" name="Inner"><bpmn2:extensionElements>` + prop("activityType", "ExternalCall") + `</bpmn2:extensionElements></bpmn2:serviceTask><bpmn2:sequenceFlow id="L1" sourceRef="S2" targetRef="L"/></bpmn2:process>`
+	p, err := NewTestPart(testFlow(local, line("M", "L", "HTTP"), "ProcessCallElement|processId=P2", "ProcessCallElement|processId=P2"), nil, "T1", "T2")
+	require.NoError(t, err)
+	assert.Equal(t, []TestCall{{Line: "M", Step: "L", Name: "Inner", Adapter: "HTTP", Receiver: "ERP"}}, p.Calls)
 }
 
 func TestTestStepsScripts(t *testing.T) {

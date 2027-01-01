@@ -26,6 +26,17 @@ type TestStep struct {
 	Until []string `json:"until"`
 }
 
+// TestCall is a call of a receiver in a test. SAP's simulation does not make
+// it: the message goes on unchanged, or with an answer given for the line.
+type TestCall struct {
+	// Line is the message flow from the step to the receiver.
+	Line     string `json:"line"`
+	Step     string `json:"step"`
+	Name     string `json:"name"`
+	Adapter  string `json:"adapter"`
+	Receiver string `json:"receiver,omitempty"`
+}
+
 // TestPart is a part of a process, as SAP's simulation takes it: from one
 // sequence flow to another.
 type TestPart struct {
@@ -33,6 +44,8 @@ type TestPart struct {
 	StartFlow string         `json:"startFlow"`
 	EndFlow   string         `json:"endFlow"`
 	Steps     []TestPartStep `json:"steps"`
+	// Calls are the receivers on the way, also in the processes it calls.
+	Calls []TestCall `json:"calls"`
 }
 
 // TestPartStep is a step of the part with the lines into and out of it.
@@ -53,6 +66,10 @@ var harmless = map[string]bool{
 	"Encoder": true, "Decoder": true, "MessageDigest": true,
 	"ExclusiveGateway": true, "Multicast": true, "SequentialMulticast": true, "ParallelGateway": true,
 }
+
+// notCalled are the receiver adapters of a Request Reply that SAP's simulation
+// was seen not to call, on a real tenant. Others, and Send, were not tested.
+var notCalled = map[string]bool{"HTTP": true, "ProcessDirect": true}
 
 // reachesOut finds what lets a script leave the message: connections, data
 // stores, number ranges, other routes, code made at run time.
@@ -96,8 +113,8 @@ var takesNumber = regexp.MustCompile(`(?i)<cell id=['"]Type['"]>\s*(nrc|number\s
 type tester struct {
 	m        *Model
 	scripts  map[string]string
-	adapters map[string]*Element // element ID -> adapter at it
-	why      map[string]string   // element or process ID -> reason, "" harmless
+	adapters map[string][]*Element // element ID -> adapters at it
+	why      map[string]string     // element or process ID -> reason, "" harmless
 }
 
 func newTester(data []byte, scripts map[string]string) (*tester, error) {
@@ -105,9 +122,10 @@ func newTester(data []byte, scripts map[string]string) (*tester, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &tester{m: m, scripts: scripts, adapters: map[string]*Element{}, why: map[string]string{}}
+	t := &tester{m: m, scripts: scripts, adapters: map[string][]*Element{}, why: map[string]string{}}
 	for _, a := range m.Adapters {
-		t.adapters[a.Source], t.adapters[a.Target] = a, a
+		t.adapters[a.Source] = append(t.adapters[a.Source], a)
+		t.adapters[a.Target] = append(t.adapters[a.Target], a)
 	}
 	return t, nil
 }
@@ -125,9 +143,43 @@ func (t *tester) blocked(e *Element) string {
 	return why
 }
 
+// call is the receiver a Request Reply calls, when the simulation does not
+// call it, else nil.
+func (t *tester) call(e *Element) *TestCall {
+	at := t.adapters[e.ID]
+	if len(at) != 1 || at[0].Source != e.ID || e.Props["activityType"] != "ExternalCall" || !notCalled[at[0].Props["ComponentType"]] {
+		return nil
+	}
+	c := &TestCall{Line: at[0].ID, Step: e.ID, Name: label(e), Adapter: at[0].Props["ComponentType"]}
+	for _, p := range t.m.Participants {
+		if p.ID == at[0].Target {
+			c.Receiver = strings.Join(strings.Fields(p.Name), " ")
+		}
+	}
+	return c
+}
+
+// calls are the receivers of steps and of the processes they call.
+func (t *tester) calls(steps []*Element, seen map[string]bool) []TestCall {
+	out := []TestCall{}
+	for _, e := range steps {
+		if c := t.call(e); c != nil {
+			out = append(out, *c)
+		}
+		if id := e.Props["processId"]; e.Props["activityType"] == "ProcessCallElement" && !seen[id] {
+			seen[id] = true
+			out = append(out, t.calls(t.steps(id), seen)...)
+		}
+	}
+	return out
+}
+
 func (t *tester) judge(e *Element) string {
-	if a := t.adapters[e.ID]; a != nil && e.Tag != "startEvent" {
-		return fmt.Sprintf("connects to a system (%s)", cmp.Or(a.Props["ComponentType"], a.Name, "adapter"))
+	if at := t.adapters[e.ID]; len(at) > 0 && e.Tag != "startEvent" {
+		if t.call(e) != nil {
+			return ""
+		}
+		return fmt.Sprintf("connects to a system (%s)", cmp.Or(at[0].Props["ComponentType"], at[0].Name, "adapter"))
 	}
 	switch e.Tag {
 	case "startEvent", "endEvent":
@@ -341,7 +393,7 @@ func NewTestPart(data []byte, scripts map[string]string, first, last string) (*T
 	if len(steps) > MaxTestSteps {
 		return nil, fmt.Errorf("%q to %q are %d steps, SAP's simulation takes at most %d", label(a), label(b), len(steps), MaxTestSteps)
 	}
-	p := &TestPart{Process: a.Container, StartFlow: a.Incoming[0], EndFlow: b.Outgoing[0]}
+	p := &TestPart{Process: a.Container, StartFlow: a.Incoming[0], EndFlow: b.Outgoing[0], Calls: t.calls(steps, map[string]bool{a.Container: true})}
 	for _, e := range steps {
 		p.Steps = append(p.Steps, TestPartStep{ID: e.ID, Name: label(e), Kind: e.Kind(), Incoming: append([]string{}, e.Incoming...), Outgoing: append([]string{}, e.Outgoing...)})
 	}
