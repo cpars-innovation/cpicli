@@ -69,6 +69,12 @@ func TestOverviewMessages(t *testing.T) {
 	assert.Equal(t, 3, part.Failures[0].Sampled)
 	assert.Equal(t, "Connection refused", part.Failures[1].Reasons[0].Text)
 
+	hour, err := OverviewMessages(mock.Executer(), MessageOverviewQuery{Since: now.Add(-time.Hour), Until: now, Previous: true, ArtifactID: "Orders"})
+	require.NoError(t, err)
+	assert.Equal(t, 60, hour.Total)
+	assert.Equal(t, &TrafficCount{Total: 59, Failed: 5}, hour.Previous, "the 93rd belongs to Billing")
+	assert.Nil(t, all.Previous)
+
 	none, err := OverviewMessages(mock.Executer(), MessageOverviewQuery{Since: now.Add(-9 * time.Hour), Until: now.Add(-8 * time.Hour)})
 	require.NoError(t, err)
 	assert.Zero(t, none.Total)

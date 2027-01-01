@@ -19,6 +19,10 @@ func FailedStatuses() []string { return slices.Clone(errorMessageStatuses) }
 // MessageOverviewQuery selects the messages of an overview.
 type MessageOverviewQuery struct {
 	Since, Until time.Time
+	// ArtifactID narrows it to one flow (empty: the whole tenant).
+	ArtifactID string
+	// Previous also counts the window of the same length before Since.
+	Previous bool
 	// Buckets splits the window into equal parts (0: 24).
 	Buckets int
 	// MaxMessages and MaxFailures cap the messages and the failed messages
@@ -66,7 +70,13 @@ type FailureReason struct {
 	Last        *time.Time `json:"last,omitempty"`
 }
 
-// MessageOverview is the traffic of the whole tenant in a time window. Total,
+// TrafficCount is the number of messages in a window.
+type TrafficCount struct {
+	Total  int `json:"total"`
+	Failed int `json:"failed"`
+}
+
+// MessageOverview is the traffic of the tenant, or of one flow, in a time window. Total,
 // Failed and Buckets are the tenant's own counts, however many messages there
 // are; Flows covers the Read newest messages, Failures the FailuresRead newest
 // failed ones.
@@ -75,6 +85,7 @@ type MessageOverview struct {
 	Until          time.Time       `json:"until"`
 	Total          int             `json:"total"`
 	Failed         int             `json:"failed"`
+	Previous       *TrafficCount   `json:"previous,omitempty"`
 	FailedStatuses []string        `json:"failedStatuses"`
 	Read           int             `json:"read"`
 	FailuresRead   int             `json:"failuresRead"`
@@ -167,7 +178,7 @@ func OverviewMessages(exe *httpclnt.HTTPExecuter, q MessageOverviewQuery) (*Mess
 			*v.p = v.def
 		}
 	}
-	window := cpi.MessageLogQuery{Since: q.Since, Until: q.Until}
+	window := cpi.MessageLogQuery{ArtifactID: q.ArtifactID, Since: q.Since, Until: q.Until}
 	bad := window
 	bad.Statuses = errorMessageStatuses
 	logs, total, err := newestLogs(exe, window, q.MaxMessages)
@@ -205,6 +216,18 @@ func OverviewMessages(exe *httpclnt.HTTPExecuter, q MessageOverviewQuery) (*Mess
 	}
 	if err := fill(failures, failed <= len(failures), bad, func(b *TrafficBucket) *int { return &b.Failed }); err != nil {
 		return nil, err
+	}
+	if q.Previous {
+		counts := make([]int, 2)
+		if err := atOnce(len(counts), func(i int) (err error) {
+			p := []cpi.MessageLogQuery{window, bad}[i]
+			p.Since, p.Until, p.Top = q.Since.Add(-q.Until.Sub(q.Since)), q.Since.Add(-time.Millisecond), 1
+			_, counts[i], err = cpi.NewMessageLogs(exe).Query(p)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		res.Previous = &TrafficCount{Total: counts[0], Failed: counts[1]}
 	}
 	res.Failures, err = failureReasons(exe, failures, q.ErrorSamples)
 	return res, err
