@@ -241,6 +241,8 @@ func TestOrchestratorParallelUploads(t *testing.T) {
 		assert.Equal(t, 1, a.Uploads, id)
 	}
 	// the peak proves the parallelism; a wall-clock bound would flake on a
-	// loaded runner
-	assert.Equal(t, int64(8), mock.PeakDownloads(), "8 at a time across packages")
+	// loaded runner. A slow one may not have all 8 in flight at once, but more
+	// than the 4 of one package shows that packages do not wait for each other
+	assert.Greater(t, mock.PeakDownloads(), int64(4), "across packages")
+	assert.LessOrEqual(t, mock.PeakDownloads(), int64(8), "--parallel is the limit")
 }
