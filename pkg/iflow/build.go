@@ -416,7 +416,7 @@ func adapterBlock(kind, direction string) []setting {
 	case "http Receiver":
 		return append(adapterBase("HTTP", "sap", "1.4.1", "HTTP", direction, "ctype::AdapterVariant/cname::sap:HTTP/tp::HTTP/mp::None/direction::Receiver/version::1.4.1"),
 			setting{"httpAddressWithoutQuery", ""}, setting{"httpAddressQuery", ""}, setting{"httpMethod", "POST"}, setting{"authenticationMethod", "None"}, setting{"credentialName", ""},
-			setting{"proxyType", "Internet"}, setting{"locationID", ""}, setting{"httpRequestTimeout", "60000"})
+			setting{"proxyType", "Internet"}, setting{"locationID", ""}, setting{"httpRequestTimeout", "60000"}, setting{"httpShouldSendBody", "false"})
 	}
 	return nil
 }
@@ -610,7 +610,7 @@ func (b *builder) step(w *strings.Builder, s StepSpec, open []way, depth int) ([
 			return nil, fmt.Errorf("file %q is not a stylesheet (.xsl, .xslt)", s.File)
 		}
 		props = flowstep("XSLTMapping", "1.2.0", "Mapping", setting{"subActivityType", "XSLTMapping"}, setting{"mappingSource", "mappingSrcIflow"}, setting{"mappinguri", "dir://mapping/xslt/src/main/resources/mapping/" + s.File},
-			setting{"mappingname", name}, setting{"mappingtype", "XSLTMapping"}, setting{"mappingpath", "src/main/resources/mapping/" + name}, setting{"mappingoutputformat", "Bytes"}, setting{"mappingHeaderNameKey", ""})
+			setting{"mappingname", name}, setting{"mappingpath", "src/main/resources/mapping/" + name}, setting{"mappingoutputformat", "Bytes"}, setting{"mappingHeaderNameKey", ""})
 		b.file("mapping/" + s.File)
 	case "xml-to-json":
 		props = flowstep("XmlToJsonConverter", "1.0.8", "XmlToJsonConverter", setting{"useNamespaces", "true"}, setting{"jsonNamespaceMapping", ""}, setting{"jsonNamespaceSeparator", ":"}, setting{"jsonOutputEncoding", ""},

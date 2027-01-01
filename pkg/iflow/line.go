@@ -36,7 +36,11 @@ type LineStep struct {
 	Last     bool          `json:"last,omitempty"`
 	Adapters []LineAdapter `json:"adapters,omitempty"`
 	// Process is the ID of the local process the step calls.
-	Process  string       `json:"process,omitempty"`
+	Process string `json:"process,omitempty"`
+	// Loop: the step calls the process again and again; Limit is how often at
+	// most, "" when the model does not say.
+	Loop     bool         `json:"loop,omitempty"`
+	Limit    string       `json:"limit,omitempty"`
 	Branches []LineBranch `json:"branches,omitempty"`
 }
 
@@ -69,6 +73,12 @@ var notSteps = map[string]bool{
 	"subProcess": true, "textAnnotation": true, "association": true, "documentation": true, "laneSet": true, "lane": true, "group": true,
 	"dataObject": true, "dataObjectReference": true, "dataStoreReference": true, "property": true, "ioSpecification": true,
 }
+
+// the setting with the most rounds of a loop
+var (
+	reLoopLimit = regexp.MustCompile(`(?i)^max.*(loop|iteration)`)
+	reDigits    = regexp.MustCompile(`^[0-9]+$`)
+)
 
 var camel = regexp.MustCompile(`([a-z])([A-Z])`)
 
@@ -274,6 +284,14 @@ func (l *liner) step(e *Element) LineStep {
 		s.Kind = "call"
 	case e.Props["processId"] != "":
 		s.Kind, s.Process = "process", e.Props["processId"]
+		if s.Loop = kind == "LoopingProcessCall" || e.Kind() == "LoopingProcess" || e.Props["subActivityType"] == "LoopingProcess"; s.Loop {
+			s.Type = lineTypes["LoopingProcessCall"]
+			for k, v := range e.Props {
+				if reLoopLimit.MatchString(k) && reDigits.MatchString(v) {
+					s.Limit = v
+				}
+			}
+		}
 	case kind == "Script":
 		s.Kind = "script"
 	case kind == "Mapping":

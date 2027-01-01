@@ -14,7 +14,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
   `ops.FindMessages` finds messages by message, correlation or application message ID and by custom headers in one
   search, combined with "and" and "or", and says which field matched.
 - Go API: `iflow.Line` reads a flow along the way of its messages: processes, steps in order, branches up to where they meet, adapters and
-  the processes a step calls, for views that show a flow as a line.
+  the processes a step calls, once or in a loop, for views that show a flow as a line.
 - Go API: `ops.Graph.CalledFlows` tells which flows the receiver channels of a flow lead to, by their address.
 - Go API: `iflow.Uses` lists what a flow needs by name outside itself: credentials, keystore aliases, JDBC sources, data
   stores, variables, number ranges, queues, script collections, message mappings and Partner Directory parameters, with the steps

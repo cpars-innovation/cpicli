@@ -198,7 +198,7 @@ func TestLineOfProcessesAndTheirErrors(t *testing.T) {
 		return `<subProcess id="` + p + `X" name="On error"` + attr + `>` + more + steps(p+"X", `<callActivity id="`+p+`Xc" name="Alert">`+prop("activityType", "Script")+`</callActivity>`, "") + `</subProcess>`
 	}
 	line, err := Line([]byte(`<definitions><collaboration><participant id="PB" name="Check order" processRef="B"/><participant id="PA" name="Main" processRef="A"/></collaboration>` +
-		`<process id="B">` + steps("B", `<callActivity id="Bc" name="Each item">`+prop("activityType", "LoopingProcessCall", "processId", "C")+`</callActivity>`,
+		`<process id="B">` + steps("B", `<callActivity id="Bc" name="Each item">`+prop("activityType", "ProcessCallElement", "cmdVariantUri", "ctype::FlowstepVariant/cname::LoopingProcess/version::1.1.0", "maxLoopCount", "10", "processId", "C")+`</callActivity>`,
 		handler("B", "", prop("activityType", "ErrorEventSubProcessTemplate"))) + `</process>` +
 		`<process id="A">` + steps("A", `<callActivity id="Ac" name="Check">`+prop("activityType", "ProcessCallElement", "processId", "B")+`</callActivity>`, handler("A", ` triggeredByEvent="true"`, "")) + `</process>` +
 		`<process id="C" name="Item">` + steps("C", `<callActivity id="Cc"/>`, "") + `</process></definitions>`))
@@ -213,10 +213,10 @@ func TestLineOfProcessesAndTheirErrors(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if s := line[0].Steps[1]; s.Kind != "process" || s.Process != "B" {
+	if s := line[0].Steps[1]; s.Kind != "process" || s.Process != "B" || s.Loop {
 		t.Errorf("the call: %+v", s)
 	}
-	if s := line[2].Steps[1]; s.Kind != "process" || s.Process != "C" || s.Type != "Looping process call" {
+	if s := line[2].Steps[1]; s.Kind != "process" || s.Process != "C" || s.Type != "Looping process call" || !s.Loop || s.Limit != "10" {
 		t.Errorf("the loop: %+v", s)
 	}
 }
