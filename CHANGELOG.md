@@ -5,6 +5,10 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Go API: `catalog.ParseSchema` reads what the Web UI's editor knows of one version of a step or adapter (settings with type, default,
+  allowed values, pattern and the conditions that show them), `ComponentSchema.Check` checks values against it and
+  `ops.CheckFlowSettings` the settings of a flow. A tenant gives these only to a signed-in browser, so the caller brings them; cpictl
+  ships none (#67).
 - Values of external parameters are read with all escapes of a properties file: `ä`, `€` and `#` came out as `\u00E4`, `\u20AC` and `\#`.
 - Go API: a `script` step of `iflow.Build` can be a Groovy step of version 2, with a file named `v2/<name>.groovy`. Such a script was
   built as a step of version 1, which SAP's check accepted and the run refused.

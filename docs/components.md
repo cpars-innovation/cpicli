@@ -39,6 +39,14 @@ cpictl cannot fetch it. To save it:
 Repeat after a tenant upgrade (SAP updates tenants monthly). A pipeline can keep the learned part
 current without a browser: `cpictl components learn` on a schedule.
 
+### Settings of a component
+
+The catalogue knows versions, not settings. The editor gets those per component version from
+`/api/1.0/metadata/<base64 of the cmdVariantUri, URL-encoded>?profile=iflmap&bundleType=IntegrationFlow`, also only with the browser's
+login. For programs that have one (the CPI Copilot extension, CPI Studio) the Go API reads and uses the answer: `catalog.ParseSchema`,
+`ComponentSchema.Check` and `ops.CheckFlowSettings`. cpictl ships no such data. A version never changes, so an answer can be kept.
+`…/metadata/<name>?…&mode=copy` is another request: it writes to the tenant.
+
 ## File format
 
 ```json
