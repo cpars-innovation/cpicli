@@ -18,7 +18,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
   and scripts that use it.
 - Graph and discovery: Partner Directory references are also found when they come from an externalised parameter, stand in a script as
   `pd:...`, or have a partner ID decided at runtime (then as `:ID`, like Groovy calls with a variable).
-- Go API: `ops.ListPDEntryNames`, `GetPDEntry`, `SavePDEntry` and `DeletePDEntry` work on single Partner Directory parameters. Saving and deleting
+- Go API: `ops.ListPDEntryNames`, `GetPDEntry` (and `PDEntry.Text`), `SavePDEntry` and `DeletePDEntry` work on single Partner Directory parameters. Saving and deleting
   refuse when the value is not the one the change was made from, and never write a masked value. `ops.PDTextProblems` checks a text
   for its content type.
 - The packages under `pkg/` build for the browser (`GOOS=js GOARCH=wasm`), for tools that run cpictl's core in a

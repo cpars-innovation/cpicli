@@ -108,6 +108,25 @@ func GetPDEntry(api *cpi.PartnerDirectory, pid, id, kind string, opts PDInspectO
 	return e, nil
 }
 
+// Text is the whole value as it can be changed and written back with
+// SavePDEntry; false when that is not possible: compressed, another encoding
+// than UTF-8 or no text at all.
+func (e *PDEntry) Text() (string, bool) {
+	if e.Kind == PDKindBinary && (!textContentType(e.ContentType) || e.Inspection == nil || e.Inspection.Text == "" && len(e.raw) > 0) {
+		return "", false
+	}
+	return string(e.raw), utf8.Valid(e.raw)
+}
+
+// textContentType: whether SavePDEntry may write this type.
+func textContentType(ct string) bool {
+	switch baseContentType(ct) {
+	case "gz", "gzip", "zlib", "zip", "crt":
+		return false
+	}
+	return true
+}
+
 // PDEntryChange is a new value of one parameter, as text.
 type PDEntryChange struct {
 	PDEntryName
@@ -145,8 +164,7 @@ func SavePDEntry(api *cpi.PartnerDirectory, c PDEntryChange) (*PDEntry, error) {
 		if c.ContentType == "" {
 			return nil, output.Usagef("%s/%s: a binary parameter needs a content type", c.Pid, c.ID)
 		}
-		switch baseContentType(c.ContentType) {
-		case "gz", "gzip", "zlib", "zip", "crt":
+		if !textContentType(c.ContentType) {
 			return nil, output.Usagef("%s/%s is %s, only text can be written", c.Pid, c.ID, c.ContentType)
 		}
 		p := cpi.BinaryParameter{Pid: c.Pid, ID: c.ID, ContentType: c.ContentType, Value: base64.StdEncoding.EncodeToString([]byte(c.Text))}

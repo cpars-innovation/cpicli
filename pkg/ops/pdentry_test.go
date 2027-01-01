@@ -35,6 +35,18 @@ func TestPDEntries(t *testing.T) {
 	assert.Equal(t, cpitest.PDBinary{ContentType: "xsl", Content: []byte(pdStylesheet)}, mock.PDBinaries["ONE_OMS/now_email"])
 	assert.Equal(t, pdStylesheet, after.Inspection.Text)
 
+	text, ok := after.Text()
+	assert.True(t, ok)
+	assert.Equal(t, pdStylesheet, text)
+	mock.PDBinaries["ONE_OMS/latin"] = cpitest.PDBinary{ContentType: "xml", Content: []byte("<a>\xfc</a>")}
+	mock.PDBinaries["ONE_OMS/packed"] = cpitest.PDBinary{ContentType: "gz", Content: []byte("x")}
+	for _, id := range []string{"latin", "packed"} {
+		x, err := GetPDEntry(api, "ONE_OMS", id, "binary", PDInspectOptions{})
+		require.NoError(t, err)
+		_, ok = x.Text()
+		assert.False(t, ok, id)
+	}
+
 	// nothing is written over another value, or a masked one
 	_, err = SavePDEntry(api, PDEntryChange{PDEntryName: name, Text: "<x/>", Before: e.SHA256})
 	require.ErrorIs(t, err, ErrPDEntryChanged)
