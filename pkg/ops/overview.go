@@ -1,7 +1,6 @@
 package ops
 
 import (
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -329,48 +328,4 @@ func failureReasons(exe *httpclnt.HTTPExecuter, logs []cpi.MessageLog, samples i
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Failed > out[j].Failed })
 	return out, nil
-}
-
-var reMessageGUID = regexp.MustCompile("^[A-Za-z0-9_-]+$")
-
-// MessagesOfID returns the messages an ID belongs to, newest first: the
-// message with that ID, and those with it as correlation or application
-// message ID (at most MaxMessageLogs each).
-func MessagesOfID(exe *httpclnt.HTTPExecuter, id string) (*MessageLogList, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return nil, output.Usagef("an ID is required")
-	}
-	mpl := cpi.NewMessageLogs(exe)
-	found := make([][]cpi.MessageLog, 3)
-	err := atOnce(len(found), func(i int) (err error) {
-		switch i {
-		case 0:
-			if !reMessageGUID.MatchString(id) {
-				return nil
-			}
-			l, err := mpl.Get(id)
-			if l != nil {
-				found[i] = []cpi.MessageLog{*l}
-			}
-			return err
-		case 1:
-			found[i], _, err = mpl.Query(cpi.MessageLogQuery{CorrelationID: id, Top: MaxMessageLogs})
-		default:
-			found[i], _, err = mpl.Query(cpi.MessageLogQuery{ApplicationMessageID: id, Top: MaxMessageLogs})
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	res := &MessageLogList{Logs: []MessageLog{}}
-	for _, l := range slices.Concat(found...) {
-		if !slices.ContainsFunc(res.Logs, func(m MessageLog) bool { return m.MessageGuid == l.MessageGuid }) {
-			res.Logs = append(res.Logs, toMessageLog(l))
-		}
-	}
-	sort.SliceStable(res.Logs, func(i, j int) bool { return logEnd(res.Logs[i]).After(logEnd(res.Logs[j])) })
-	res.Total = len(res.Logs)
-	return res, nil
 }

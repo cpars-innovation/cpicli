@@ -7,7 +7,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 - Go API: `ops.OverviewMessages` gives the message traffic of the whole tenant in a time window with a limited number of
   requests: the tenant's own counts in total and over time, numbers per flow, the failures by flow and reason, and on request the window before. It can be narrowed to one flow.
-  `ops.MessagesOfID` finds messages by message, correlation or application message ID.
+  `ops.FindMessages` finds messages by message, correlation or application message ID and by custom headers in one
+  search, combined with "and" and "or", and says which field matched.
 - Go API: `iflow.Uses` lists what a flow needs by name outside itself: credentials, keystore aliases, JDBC sources, data
   stores, variables, number ranges, queues, script collections and message mappings, with the steps and scripts that use it.
 - The packages under `pkg/` build for the browser (`GOOS=js GOARCH=wasm`), for tools that run cpictl's core in a

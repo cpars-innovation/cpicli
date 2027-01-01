@@ -82,18 +82,3 @@ func TestOverviewMessages(t *testing.T) {
 	_, err = OverviewMessages(mock.Executer(), MessageOverviewQuery{})
 	assert.Error(t, err)
 }
-
-func TestMessagesOfID(t *testing.T) {
-	mock, _ := busyTenant(t)
-	for id, want := range map[string][]string{"m7": {"m7"}, "c2": {"m4", "m5"}, "order/93": {"m93"}, "nothing": {}} {
-		l, err := MessagesOfID(mock.Executer(), id)
-		require.NoError(t, err)
-		got := []string{}
-		for _, m := range l.Logs {
-			got = append(got, m.MessageGuid)
-		}
-		assert.Equal(t, want, got, id)
-	}
-	_, err := MessagesOfID(mock.Executer(), " ")
-	assert.Error(t, err)
-}
