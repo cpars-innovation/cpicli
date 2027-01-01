@@ -20,7 +20,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
   `pd:...`, or have a partner ID decided at runtime (then as `:ID`, like Groovy calls with a variable).
 - Fixed: a value of `String.properties` with a backslash before `n` or `r` (`C:\new`) was read back with a line break, so a deployment wrote
   a wrong value to the Partner Directory. Files written by earlier versions are right and are now read correctly.
-- Go API: `pdrepo.FormatStrings`, `pdrepo.ParseStrings`, `ops.PDStringsText` and `ops.PDStringEdits` work on `String.properties` as text.
+- Go API: `pdrepo.FormatStrings` and `pdrepo.ParseStrings` work on `String.properties` as text.
 - Go API: `ops.ListPDEntryNames`, `GetPDEntry` (and `PDEntry.Text`), `SavePDEntry` and `DeletePDEntry` work on single Partner Directory parameters. Saving and deleting
   refuse when the value is not the one the change was made from, and never write a masked value. `ops.PDTextProblems` checks a text
   for its content type.
