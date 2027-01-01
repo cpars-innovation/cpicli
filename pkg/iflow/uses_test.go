@@ -20,7 +20,7 @@ func TestUses(t *testing.T) {
 		step("S1", "Keep it", prop("storageName", "Orders")) +
 		step("S2", "Sign", prop("privateKeyAlias", "${header.key}")) +
 		step("S3", "Number", prop("headerTable", "&lt;row&gt;&lt;cell id='Name'&gt;no&lt;/cell&gt;&lt;cell id='Type'&gt;nrc&lt;/cell&gt;&lt;cell id='Value'&gt;INVOICE&lt;/cell&gt;&lt;/row&gt;&lt;row&gt;&lt;cell id='Name'&gt;x&lt;/cell&gt;&lt;cell id='Type'&gt;constant&lt;/cell&gt;&lt;cell id='Value'&gt;y&lt;/cell&gt;&lt;/row&gt;")) +
-		step("S4", "Remember", prop("variable", "&lt;row&gt;&lt;cell id='Name'&gt;lastRun&lt;/cell&gt;&lt;/row&gt;")) +
+		step("S4", "Remember", prop("variable", "&lt;row&gt;&lt;cell&gt;lastRun&lt;/cell&gt;&lt;cell&gt;&lt;/cell&gt;&lt;cell&gt;constant&lt;/cell&gt;&lt;cell&gt;one&lt;/cell&gt;&lt;cell&gt;local&lt;/cell&gt;&lt;/row&gt;")) +
 		step("S5", "Shared", prop("scriptBundleId", "Common")+prop("script", "log.groovy")) +
 		step("S6", "Map", prop("mappingpath", "p://dir/Orders_MM")) +
 		step("S7", "Ask", prop("credentialName", "{{Unset}}")) +

@@ -38,7 +38,7 @@ var (
 	aliasKey      = regexp.MustCompile(`(?i)alias$`)
 	parameterRef  = regexp.MustCompile(`\{\{([^{}]+)\}\}`)
 	tableRow      = regexp.MustCompile(`(?s)<row>.*?</row>`)
-	tableCell     = regexp.MustCompile(`(?s)<cell id=['"]([^'"]+)['"]>(.*?)</cell>`)
+	tableCell     = regexp.MustCompile(`(?s)<cell(?: id=['"]([^'"]+)['"])?(?:/>|>(.*?)</cell>)`)
 	// names a script gives as plain text
 	scriptCredential = regexp.MustCompile(`\.getUserCredential\s*\(\s*["']([^"'$\n]+)["']`)
 	scriptKey        = regexp.MustCompile(`\.(?:getKey|getKeyPair|getCertificate)\s*\(\s*["']([^"'$\n]+)["']`)
@@ -108,7 +108,10 @@ func Uses(data []byte, params, scripts map[string]string) ([]Use, error) {
 			case k == "variable" || k == "headerTable" || k == "propertyTable":
 				for _, row := range tableRow.FindAllString(v, -1) {
 					cell := map[string]string{}
-					for _, c := range tableCell.FindAllStringSubmatch(row, -1) {
+					for i, c := range tableCell.FindAllStringSubmatch(row, -1) {
+						if c[1] == "" && i == 0 {
+							c[1] = "Name" // Write Variables: no ids, the name first
+						}
 						cell[c[1]] = cellText.Replace(c[2])
 					}
 					t := strings.ToLower(strings.ReplaceAll(cell["Type"], " ", ""))
