@@ -25,12 +25,15 @@ type LineStep struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// Kind is start, end, script, mapping, call (a system), process (a local
-	// process), branch, step, or goto: the way goes on at a step listed before.
+	// process), branch, step, or goto: the way goes on at a step listed elsewhere.
 	Kind string `json:"kind"`
 	// Type is the step type in words.
 	Type string `json:"type"`
 	// Fine marks a step that only prepares the message: a view may fold it.
-	Fine     bool          `json:"fine,omitempty"`
+	Fine bool `json:"fine,omitempty"`
+	// Last: the way ends here, at an end or because nothing follows. What is
+	// listed after the last step of all ways is not reached from them.
+	Last     bool          `json:"last,omitempty"`
 	Adapters []LineAdapter `json:"adapters,omitempty"`
 	// Process is the ID of the local process the step calls.
 	Process  string       `json:"process,omitempty"`
@@ -59,6 +62,12 @@ var lineTypes = map[string]string{
 	"XmlToJsonConverter": "XML to JSON", "JsonToXmlConverter": "JSON to XML", "XmlToCsvConverter": "XML to CSV", "CsvToXmlConverter": "CSV to XML",
 	"XmlModifier": "XML modifier", "XmlValidator": "XML validator", "contentEnricherWithLookup": "Content enricher", "DBstorage": "Data store",
 	"ExclusiveGateway": "Router", "exclusiveGateway": "Router", "ParallelGateway": "Join", "parallelGateway": "Multicast", "SequentialMulticast": "Sequential multicast",
+}
+
+// notSteps are children of a process a message does not pass.
+var notSteps = map[string]bool{
+	"subProcess": true, "textAnnotation": true, "association": true, "documentation": true, "laneSet": true, "lane": true, "group": true,
+	"dataObject": true, "dataObjectReference": true, "dataStoreReference": true, "property": true, "ioSpecification": true,
 }
 
 var camel = regexp.MustCompile(`([a-z])([A-Z])`)
@@ -155,8 +164,8 @@ func (l *liner) process(own []*Element) []LineStep {
 	out := []LineStep{}
 	walk := func(pick func(*Element) bool) {
 		for _, e := range own {
-			if e.Tag != "subProcess" && !l.seen[e.ID] && pick(e) {
-				out = append(out, l.walk(e.ID, "")...)
+			if !notSteps[e.Tag] && !l.seen[e.ID] && pick(e) {
+				out = append(out, l.walk(e.ID, nil)...)
 			}
 		}
 	}
@@ -166,29 +175,37 @@ func (l *liner) process(own []*Element) []LineStep {
 	return out
 }
 
-// walk lists the steps from id on, up to but not including stop.
-func (l *liner) walk(id, stop string) []LineStep {
+// walk lists the steps from id on, up to but not including the last of stops:
+// where this way meets the ones beside it. The others are where the ways
+// around it meet; they are listed there.
+func (l *liner) walk(id string, stops []string) []LineStep {
 	out := []LineStep{}
+	stop := ""
+	if len(stops) > 0 {
+		stop = stops[len(stops)-1]
+	}
 	for id != "" && id != stop {
 		e := l.m.Elements[id]
-		if l.seen[id] {
+		if l.seen[id] || slices.Contains(stops, id) {
 			return append(out, LineStep{ID: id, Name: lineName(e), Kind: "goto", Type: lineType(e)})
 		}
 		l.seen[id] = true
 		s := l.step(e)
 		next := l.flows[id]
 		id = ""
+		s.Last = len(next) == 0
 		if len(next) == 1 {
 			id = next[0].Target
 		} else if len(next) > 1 {
-			id = l.meet(next)
+			id = l.meet(next, stops)
+			inner := stops
+			if id != stop { // "" too: then no way ends by meeting another
+				inner = append(slices.Clip(stops), id)
+			}
 			s.Fine = false
 			s.Kind = "branch"
 			for _, f := range next {
-				s.Branches = append(s.Branches, LineBranch{ID: f.ID, Name: oneLine(f.Name), Condition: oneLine(f.Condition), Steps: l.walk(f.Target, id)})
-			}
-			if id == stop || l.seen[id] && id != "" {
-				return append(out, s) // the ways meet where this one ends
+				s.Branches = append(s.Branches, LineBranch{ID: f.ID, Name: oneLine(f.Name), Condition: oneLine(f.Condition), Steps: l.walk(f.Target, inner)})
 			}
 		}
 		out = append(out, s)
@@ -196,16 +213,23 @@ func (l *liner) walk(id, stop string) []LineStep {
 	return out
 }
 
-// meet is the nearest step that most of the ways reach, "" when no two do.
-func (l *liner) meet(ways []*SequenceFlow) string {
+// meet is the nearest step that most of the ways reach. When no two do it is
+// the last of stops if one way leads there, else "".
+func (l *liner) meet(ways []*SequenceFlow, stops []string) string {
 	count := map[string]int{}
 	var order []string
 	for _, w := range ways {
+		if l.seen[w.Target] {
+			continue
+		}
 		reached := map[string]bool{w.Target: true}
 		queue := []string{w.Target}
 		for i := 0; i < len(queue); i++ {
 			if count[queue[i]]++; count[queue[i]] == 2 {
 				order = append(order, queue[i])
+			}
+			if slices.Contains(stops, queue[i]) {
+				continue // what follows belongs to the ways around
 			}
 			for _, f := range l.flows[queue[i]] {
 				if !reached[f.Target] && !l.seen[f.Target] {
@@ -220,6 +244,9 @@ func (l *liner) meet(ways []*SequenceFlow) string {
 		if count[id] > count[best] {
 			best = id
 		}
+	}
+	if best == "" && len(stops) > 0 && count[stops[len(stops)-1]] > 0 {
+		return stops[len(stops)-1]
 	}
 	return best
 }

@@ -2,6 +2,8 @@ package iflow
 
 import (
 	"fmt"
+	"maps"
+	"math/rand/v2"
 	"os"
 	"strings"
 	"testing"
@@ -56,6 +58,9 @@ func TestLineFollowsTheMessage(t *testing.T) {
 		{"one router in another", "s r1 r2 a b c d e", "s>r1 r1>r2 r1>c r2>a r2>b a>d b>d c>d d>e", "s r1(r2(a | b) | c) d e"},
 		{"a way back", "s a r b e", "s>a a>r r>a r>b b>e", "s a r(^a | b e)"},
 		{"a step nothing leads to", "s a e lost", "s>a a>e", "s a e lost"},
+		{"one ends in a branch", "s r1 r2 a c d e e2", "s>r1 r1>r2 r1>c r2>a r2>e2 a>d c>d d>e", "s r1(r2(a | e2) | c) d e"},
+		{"past where the ways around meet", "s r1 r2 r3 a b c d e", "s>r1 r1>r2 r1>c r2>r3 r2>b r3>a r3>d a>b b>d c>d d>e", "s r1(r2(r3(a | ^d) | ) b | c) d e"},
+		{"all ways back", "s a r b c", "s>a a>r r>a r>a b>c", "s a r(^a | ^a) b c"},
 		{"a circle alone", "s e a b", "s>e a>b b>a", "s e a b ^a"},
 	} {
 		got, err := Line(lineModel(c.steps, c.flows))
@@ -65,6 +70,67 @@ func TestLineFollowsTheMessage(t *testing.T) {
 		if text := lineText(got[0].Steps); len(got) != 1 || text != c.want {
 			t.Errorf("%s: %q, want %q", c.name, text, c.want)
 		}
+	}
+}
+
+// lineFlows collects which step follows which; next is where the steps go on.
+func lineFlows(steps []LineStep, next string, out map[string]int) {
+	for i, s := range steps {
+		after := next
+		if i+1 < len(steps) {
+			after = steps[i+1].ID
+		}
+		switch {
+		case s.Kind == "goto" || s.Last:
+		case len(s.Branches) > 0:
+			for _, b := range s.Branches {
+				first := after
+				if len(b.Steps) > 0 {
+					first = b.Steps[0].ID
+				}
+				out[s.ID+">"+first]++
+				lineFlows(b.Steps, after, out)
+			}
+		case after != "":
+			out[s.ID+">"+after]++
+		}
+	}
+}
+
+func TestLineShowsEveryConnection(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for range 20000 {
+		n := 3 + rnd.IntN(8)
+		steps, flows, want := []string{"s0"}, []string{}, map[string]int{}
+		for i := 1; i < n; i++ {
+			steps = append(steps, fmt.Sprintf("x%d", i))
+		}
+		for i := range steps {
+			for range []int{0, 1, 1, 1, 2, 2, 3}[rnd.IntN(7)] {
+				to := rnd.IntN(n)
+				if rnd.IntN(4) > 0 { // mostly forwards
+					to = min(n-1, i+1+rnd.IntN(3))
+				}
+				flows = append(flows, steps[i]+">"+steps[to])
+				want[flows[len(flows)-1]]++
+			}
+		}
+		line, err := Line(lineModel(strings.Join(steps, " "), strings.Join(flows, " ")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]int{}
+		lineFlows(line[0].Steps, "", got)
+		if !maps.Equal(got, want) {
+			t.Fatalf("%v: %s\ngot  %v\nwant %v", flows, lineText(line[0].Steps), got, want)
+		}
+	}
+}
+
+func TestLineLeavesOutWhatIsNoStep(t *testing.T) {
+	line, err := Line([]byte(`<definitions><process id="P"><documentation id="d"/><laneSet id="l"/><startEvent id="s"/><textAnnotation id="t"/><association id="a"/></process></definitions>`))
+	if err != nil || lineText(line[0].Steps) != "s" {
+		t.Errorf("%v %v", line, err)
 	}
 }
 
