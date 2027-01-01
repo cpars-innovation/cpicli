@@ -312,9 +312,9 @@ type Tenant struct {
 	// (the last step repeats). Single-message endpoints look up all steps.
 	MessageLogSteps [][]MessageLog
 	// FilterMessageLogs makes MPL queries honour the equality filters
-	// (IntegrationFlowName, ApplicationMessageId, CorrelationId, Status) and
-	// $top/$skip, like the tenant; otherwise every query returns the next
-	// MessageLogSteps entry unfiltered.
+	// (IntegrationFlowName, ApplicationMessageId, CorrelationId, Status), the
+	// time range (LogEnd ge, LogStart le) and $top/$skip, like the tenant;
+	// otherwise every query returns the next MessageLogSteps entry unfiltered.
 	FilterMessageLogs bool
 	// LastMessageLogQuery is the raw query string of the last MPL query.
 	LastMessageLogQuery string
@@ -998,13 +998,12 @@ func liveFilter(logs []MessageLog, filter string) []MessageLog {
 
 var reMPLEq = regexp.MustCompile(`(IntegrationFlowName|ApplicationMessageId|CorrelationId) eq '([^']*)'`)
 
-// filterMessageLogs applies the equality filters and $skip/$top; it returns
+// filterMessageLogs applies the filters of a query and $skip/$top; it returns
 // the page and the number of matches.
 func filterMessageLogs(logs []MessageLog, q url.Values) ([]MessageLog, int) {
 	var out []MessageLog
-	statuses := reMPLStatus.FindAllStringSubmatch(q.Get("$filter"), -1) // joined with or
-	for _, l := range logs {
-		ok := len(statuses) == 0 || slices.ContainsFunc(statuses, func(s []string) bool { return s[1] == l.Status })
+	for _, l := range liveFilter(logs, q.Get("$filter")) { // status, time range, newest first
+		ok := true
 		for _, mm := range reMPLEq.FindAllStringSubmatch(q.Get("$filter"), -1) {
 			v := map[string]string{"IntegrationFlowName": l.Artifact, "ApplicationMessageId": l.ApplicationID, "CorrelationId": l.CorrelationID}[mm[1]]
 			ok = ok && v == mm[2]

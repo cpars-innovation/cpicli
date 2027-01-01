@@ -72,7 +72,7 @@ func TestSearchMessagesByHeaderFallback(t *testing.T) {
 	assert.Equal(t, exitcode.Usage, output.ExitCode(err))
 
 	res, err := SearchMessagesByHeader(ctx, mock.Executer(), HeaderSearchQuery{Header: CustomHeaderFilter{Name: "OrderNo", Value: "4711"},
-		ArtifactIDs: []string{"Billing_In"}, Since: time.Now().Add(-time.Hour)})
+		ArtifactIDs: []string{"Billing_In"}, Since: time.Date(2026, 10, 5, 7, 0, 0, 0, time.UTC)})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"B1"}, guids(res.Logs))
 	assert.Positive(t, res.Scanned)

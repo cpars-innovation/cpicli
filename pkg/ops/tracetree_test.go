@@ -80,7 +80,7 @@ func TestTraceTreeScanFallback(t *testing.T) {
 	mock := cpitest.NewTenant(t, nil)
 	mock.FilterMessageLogs = true
 	mock.MessageLogSteps = [][]cpitest.MessageLog{traceLogs(false)}
-	scope := ScanScope{ArtifactIDs: []string{"Flow_A", "Flow_B", "Flow_C"}, Since: time.Now().Add(-time.Hour)}
+	scope := ScanScope{ArtifactIDs: []string{"Flow_A", "Flow_B", "Flow_C"}, Since: time.Date(2026, 10, 5, 7, 0, 0, 0, time.UTC)}
 
 	tree, err := TraceTreeFor(context.Background(), mock.Executer(), TraceTreeQuery{TraceID: traceA, Scope: scope})
 	require.NoError(t, err)
@@ -107,12 +107,13 @@ func TestQueryMessageLogsByHeader(t *testing.T) {
 	mock := cpitest.NewTenant(t, nil)
 	mock.FilterMessageLogs = true
 	var logs []cpitest.MessageLog
+	at := time.Date(2026, 10, 5, 8, 0, 0, 0, time.UTC)
 	for i := range 30 {
-		logs = append(logs, cpitest.MessageLog{Guid: fmt.Sprintf("M%02d", i), Artifact: "Orders", Status: "COMPLETED",
+		logs = append(logs, cpitest.MessageLog{Guid: fmt.Sprintf("M%02d", i), Artifact: "Orders", Status: "COMPLETED", Start: at, End: at,
 			Headers: map[string]string{"OrderId": fmt.Sprint(i % 3)}})
 	}
 	mock.MessageLogSteps = [][]cpitest.MessageLog{logs}
-	scope := ScanScope{ArtifactIDs: []string{"Orders"}, Since: time.Now().Add(-time.Hour)}
+	scope := ScanScope{ArtifactIDs: []string{"Orders"}, Since: time.Date(2026, 10, 5, 7, 0, 0, 0, time.UTC)}
 
 	list, err := QueryMessageLogsByHeader(context.Background(), mock.Executer(), scope, CustomHeaderFilter{Name: "OrderId", Value: "1"}, 2, false)
 	require.NoError(t, err)
@@ -202,7 +203,7 @@ func TestMessagePath(t *testing.T) {
 	assert.Equal(t, tree.PathKey, fromStart.PathKey, "same route, same key")
 
 	// joined by the key header across correlation IDs
-	scope := ScanScope{ArtifactIDs: []string{"Orders_In", "Billing_In"}, Since: time.Now().Add(-time.Hour)}
+	scope := ScanScope{ArtifactIDs: []string{"Orders_In", "Billing_In"}, Since: time.Date(2026, 10, 5, 7, 0, 0, 0, time.UTC)}
 	tree, err = MessagePathFor(ctx, mock.Executer(), MessagePathQuery{MessageGuid: "O2", KeyHeaders: []string{"OrderNo"}, Scope: scope})
 	require.NoError(t, err)
 	assert.Equal(t, "correlation_id+header", tree.Source)
@@ -235,7 +236,7 @@ func TestMessagePathFromTheReturningRun(t *testing.T) {
 	mock.FilterMessageLogs = true
 	mock.NoCustomHeaderSearch = true
 	mock.MessageLogSteps = [][]cpitest.MessageLog{pathLogs()}
-	scope := ScanScope{ArtifactIDs: []string{"Orders_In", "Billing_In"}, Since: time.Now().Add(-time.Hour)}
+	scope := ScanScope{ArtifactIDs: []string{"Orders_In", "Billing_In"}, Since: time.Date(2026, 10, 5, 7, 0, 0, 0, time.UTC)}
 	tree, err := MessagePathFor(context.Background(), mock.Executer(), MessagePathQuery{MessageGuid: "B2", KeyHeaders: []string{"OrderNo"}, Scope: scope})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Orders_In>Orders_Route predecessor", "Orders_Route>Orders_Audit inferred",
