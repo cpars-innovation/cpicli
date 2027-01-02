@@ -166,6 +166,10 @@ removed, relative to `dir`. Cancelling `ctx` stops starting further packages and
 (`content.TreeHash` of the folder as written), `Derived`, `Draft`. Comparing the states of two
 runs shows what changed on the tenant between them.
 
+**Both sides.** `snapshot.CompareSides(tenantDir, repoDir, version, last)` compares an unpacked
+download with the folder in the repository: `Changed` is `none`, `tenant`, `repo`, `both` or
+`unknown` (no state), `Files` are those that differ. It works on copies, as both are normalized in place.
+
 **Commit.** `snapshot.Commit(dir, snapshot.CommitOptions{...})` commits the changes below `dir`
 (never pushes). `dir` may be a folder inside the working tree: the repository is found above it,
 and only changes below it are staged; staged changes elsewhere in the index make it refuse.

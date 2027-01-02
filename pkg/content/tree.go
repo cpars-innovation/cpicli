@@ -2,8 +2,10 @@ package content
 
 import (
 	"bytes"
+	"crypto/sha1" //nolint:gosec // see BlobID
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"github.com/cpars-innovation/cpicli/pkg/atomicfile"
 	"io/fs"
 	"os"
@@ -136,4 +138,14 @@ func TreeDiff(a, b string, skip func(rel string) bool) ([]string, error) {
 	}
 	sort.Strings(diff)
 	return diff, nil
+}
+
+// BlobID is the name Git gives a file with this content (SHA-1 repositories),
+// so that a list of a repository's files tells which ones are equal without
+// reading them.
+func BlobID(data []byte) string {
+	h := sha1.New() //nolint:gosec // Git's own name of a file, not a protection
+	fmt.Fprintf(h, "blob %d\x00", len(data))
+	h.Write(data)
+	return hex.EncodeToString(h.Sum(nil))
 }
