@@ -170,6 +170,10 @@ runs shows what changed on the tenant between them.
 download with the folder in the repository: `Changed` is `none`, `tenant`, `repo`, `both` or
 `unknown` (no state), `Files` are those that differ. It works on copies, as both are normalized in place.
 
+**One artifact.** `snapshot.TakeArtifact(ctx, exe, dir, packageID, artifact, opts)` writes one
+artifact into `dir` and updates `opts.State`, which the caller loads and saves. Drafts are skipped.
+`secretscan.InFile(name, text)` finds security material in a file before it is committed.
+
 **Commit.** `snapshot.Commit(dir, snapshot.CommitOptions{...})` commits the changes below `dir`
 (never pushes). `dir` may be a folder inside the working tree: the repository is found above it,
 and only changes below it are staged; staged changes elsewhere in the index make it refuse.

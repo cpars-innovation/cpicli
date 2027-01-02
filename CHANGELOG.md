@@ -7,6 +7,9 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 - Go API: `snapshot.CompareSides` compares an unpacked artifact of the tenant with its folder in the repository and says which side changed since
   the last snapshot; `content.BlobID` is the name Git gives a file, to tell equal files from a list.
+- Go API: `snapshot.TakeArtifact` snapshots one artifact, with the same files and state as `snapshot.Take`. `secretscan.InFile` checks a file
+  of an artifact for secrets and names the lines, `secretscan.NewInFile` only what an earlier text did not have. `content.KeepValues` gives
+  the parameters of an artifact that moves to another system: the keys of the source, the values the target has.
 - Go API: `catalog.ParseSchema` reads what the Web UI's editor knows of one version of a step or adapter (settings with type, default,
   allowed values, pattern and the conditions that show them), `ComponentSchema.Check` checks values against it and
   `ops.CheckFlowSettings` the settings of a flow. A tenant gives these only to a signed-in browser, so the caller brings them; cpictl

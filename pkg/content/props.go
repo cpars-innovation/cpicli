@@ -355,3 +355,24 @@ func unescapeProp(s string) string {
 	}
 	return b.String()
 }
+
+// KeepValues is the parameters.prop an artifact gets on another system: the
+// keys of source with the values target has for them. added are the keys only
+// source has, with source's values, sorted.
+func KeepValues(source, target []byte) (merged []byte, added []string) {
+	se, _ := splitProperties(strings.ReplaceAll(string(source), "\r\n", "\n"))
+	te, _ := splitProperties(strings.ReplaceAll(string(target), "\r\n", "\n"))
+	has, keys := map[string]bool{}, map[string]bool{}
+	for _, e := range te {
+		has[e.key] = true
+	}
+	for _, e := range se {
+		if has[e.key] {
+			keys[e.key] = true
+		} else {
+			added = append(added, e.key)
+		}
+	}
+	sort.Strings(added)
+	return RestoreProperties(source, target, keys), added
+}
