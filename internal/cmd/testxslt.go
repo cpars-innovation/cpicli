@@ -15,13 +15,16 @@ import (
 func newTestXSLTCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:         "xslt",
-		Short:       "Run the tests of XSLT mappings stored in the Partner Directory (offline, with Saxon)",
+		Short:       "Run the tests of XSLT mappings of the Partner Directory and of flows (offline, with Saxon)",
 		Annotations: map[string]string{annotationOffline: "!online"},
 		Long: `Run the XSLT cases under <dir>/pd/<PID>/<ID>/<case>.yaml: each transforms its input
 with the stylesheet of the Partner Directory binary parameter <PID>/<ID> (the file
 pd-snapshot wrote to <pd-dir>/<PID>/Binary/<ID>.xsl, or the case's xslt) and
 checks the output (output, output_contains, output_not_contains, output_xpath)
-or the expected error (error_contains). The case's headers and properties are
+or the expected error (error_contains). Cases under
+<dir>/<FlowId>/xslt/<file>/<case>.yaml test the stylesheet
+src/main/resources/mapping/<file> of that flow in the content tree (--content).
+The case's headers and properties are
 passed as stylesheet parameters (xsl:param), as Cloud Integration's XSLT mapping
 does.
 
@@ -37,6 +40,7 @@ production tier unless --allow-production.
 Exit code 5 when a case failed.`,
 		Example: `  cpictl test xslt --saxon-jar ~/lib/saxon-he-12.5.jar
   cpictl test xslt --flow 'SAP_ERP/*' --tag smoke --junit xslt.xml
+  cpictl test xslt --flow Orders_Route --content packages
   cpictl test xslt --command "saxon"
   cpictl test xslt --online --flow 'SAP_ERP/*'`,
 		Args:         cobra.NoArgs,
@@ -61,10 +65,10 @@ Exit code 5 when a case failed.`,
 				return err
 			}
 			if len(cases) == 0 {
-				return output.Usagef("no XSLT case matches (write them as %s/%s/<PID>/<ID>/<case>.yaml)", config.GetString(cmd, "dir"), testrun.XSLTDir)
+				return output.Usagef("no XSLT case matches (write them as %[1]s/%[2]s/<PID>/<ID>/<case>.yaml or %[1]s/<FlowId>/xslt/<file>/<case>.yaml)", config.GetString(cmd, "dir"), testrun.XSLTDir)
 			}
 			ctx := cmd.Context()
-			opts := testrun.XSLTOptions{PDDir: config.GetString(cmd, "pd-dir"), Command: command, Parallel: parallel,
+			opts := testrun.XSLTOptions{PDDir: config.GetString(cmd, "pd-dir"), Content: config.GetString(cmd, "content"), Command: command, Parallel: parallel,
 				Progress: func(c testrun.CaseResult) {
 					output.Emit(ctx, output.EventItem, c)
 					logCase(c)
@@ -97,9 +101,10 @@ Exit code 5 when a case failed.`,
 			return res.Err()
 		},
 	}
-	c.Flags().String("dir", testrun.DefaultDir, "Directory of the test cases (XSLT cases in <dir>/pd/<PID>/<ID>/<case>.yaml)")
+	c.Flags().String("dir", testrun.DefaultDir, "Directory of the test cases (XSLT cases in <dir>/pd/<PID>/<ID>/<case>.yaml and <dir>/<FlowId>/xslt/<file>/<case>.yaml)")
 	c.Flags().String("pd-dir", "partner-directory", "Partner Directory folder of pd-snapshot (the stylesheets)")
-	c.Flags().StringSlice("flow", nil, "Only these parameters (<PID>/<ID>, patterns allowed; repeatable)")
+	c.Flags().String("content", "packages", "Content tree with the flows (the stylesheets of cases in <FlowId>/xslt)")
+	c.Flags().StringSlice("flow", nil, "Only these parameters (<PID>/<ID>), flows (<FlowId>) or stylesheets of a flow (<FlowId>/<file>); patterns allowed, repeatable")
 	c.Flags().StringSlice("case", nil, "Only these cases (file name without .yaml; patterns allowed; repeatable)")
 	c.Flags().StringSlice("tag", nil, "Only cases with one of these tags (repeatable)")
 	c.Flags().String("saxon-jar", "", "Saxon-HE jar, run with java -jar (config: CPICTL_SAXON_JAR)")

@@ -183,7 +183,7 @@ Every flag can also be set with an environment variable (`CPICTL_` + flag name i
 | [`test tools`](#test-tools) | Install the test harness and the receiver stub, or show their state |
 | [`test tools install`](#test-tools-install) | Upload (and deploy) the test harness, the receiver stub and the XSLT test flow |
 | [`test tools status`](#test-tools-status) | Show whether the test harness and the receiver stub are installed and deployed |
-| [`test xslt`](#test-xslt) | Run the tests of XSLT mappings stored in the Partner Directory (offline, with Saxon) |
+| [`test xslt`](#test-xslt) | Run the tests of XSLT mappings of the Partner Directory and of flows (offline, with Saxon) |
 | [`transport`](#transport) | Prepare a transport between tiers: dependencies, pre-checks against the target, copy artifact folders |
 | [`transport check`](#transport-check) | Check a transport against the target tenant (read only) |
 | [`transport copy`](#transport-copy) | Copy artifact folders into another content tree (local files) |
@@ -4487,14 +4487,17 @@ receiver stub, the base URL to give receivers of flows under test
 
 ## test xslt
 
-Run the tests of XSLT mappings stored in the Partner Directory (offline, with Saxon)
+Run the tests of XSLT mappings of the Partner Directory and of flows (offline, with Saxon)
 
 ```
 Run the XSLT cases under <dir>/pd/<PID>/<ID>/<case>.yaml: each transforms its input
 with the stylesheet of the Partner Directory binary parameter <PID>/<ID> (the file
 pd-snapshot wrote to <pd-dir>/<PID>/Binary/<ID>.xsl, or the case's xslt) and
 checks the output (output, output_contains, output_not_contains, output_xpath)
-or the expected error (error_contains). The case's headers and properties are
+or the expected error (error_contains). Cases under
+<dir>/<FlowId>/xslt/<file>/<case>.yaml test the stylesheet
+src/main/resources/mapping/<file> of that flow in the content tree (--content).
+The case's headers and properties are
 passed as stylesheet parameters (xsl:param), as Cloud Integration's XSLT mapping
 does.
 
@@ -4517,8 +4520,9 @@ Exit code 5 when a case failed.
 ```
       --case strings                        Only these cases (file name without .yaml; patterns allowed; repeatable)
       --command string                      XSLT processor command instead of --saxon-jar; Saxon's -s: -xsl: -o: and name=value arguments are appended
-      --dir string                          Directory of the test cases (XSLT cases in <dir>/pd/<PID>/<ID>/<case>.yaml) (default ".cpi/tests")
-      --flow strings                        Only these parameters (<PID>/<ID>, patterns allowed; repeatable)
+      --content string                      Content tree with the flows (the stylesheets of cases in <FlowId>/xslt) (default "packages")
+      --dir string                          Directory of the test cases (XSLT cases in <dir>/pd/<PID>/<ID>/<case>.yaml and <dir>/<FlowId>/xslt/<file>/<case>.yaml) (default ".cpi/tests")
+      --flow strings                        Only these parameters (<PID>/<ID>), flows (<FlowId>) or stylesheets of a flow (<FlowId>/<file>); patterns allowed, repeatable
       --junit string                        Write a JUnit XML report to this file
       --keep-uploads[=true|false]           With --online: keep the uploaded stylesheets in the Partner Directory (PID CPICTL_Test)
       --online[=true|false]                 Run on the tenant's XSLT engine through the XSLT test flow (cpictl test tools install)
@@ -4538,6 +4542,7 @@ Exit code 5 when a case failed.
 ```
   cpictl test xslt --saxon-jar ~/lib/saxon-he-12.5.jar
   cpictl test xslt --flow 'SAP_ERP/*' --tag smoke --junit xslt.xml
+  cpictl test xslt --flow Orders_Route --content packages
   cpictl test xslt --command "saxon"
   cpictl test xslt --online --flow 'SAP_ERP/*'
 ```

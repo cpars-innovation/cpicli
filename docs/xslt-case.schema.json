@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/cpars-innovation/cpicli/blob/main/docs/xslt-case.schema.json",
   "title": "cpictl XSLT test case",
-  "description": "A test of an XSLT mapping stored in the Partner Directory: .cpi/tests/pd/<PID>/<ID>/<case>.yaml tests the binary parameter <PID>/<ID>, run with cpictl test xslt. See docs/testing.md (XSLT mappings).",
+  "description": "A test of an XSLT mapping: .cpi/tests/pd/<PID>/<ID>/<case>.yaml tests the Partner Directory binary parameter <PID>/<ID>, .cpi/tests/<FlowId>/xslt/<file>/<case>.yaml a stylesheet of a flow, run with cpictl test xslt. See docs/testing.md (XSLT mappings).",
   "type": "object",
   "additionalProperties": false,
   "properties": {

@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -33,11 +34,19 @@ import (
 // binary parameter <PID>/<ID>.
 const XSLTDir = "pd"
 
-// XSLTCase is a test of an XSLT mapping stored in the Partner Directory.
+// flowXSLTDir is the folder of a flow's tests with the cases of its own
+// stylesheets: <dir>/<FlowId>/xslt/<file>/<case>.yaml.
+const flowXSLTDir = "xslt"
+
+// XSLTCase is a test of an XSLT mapping stored in the Partner Directory or in
+// an integration flow.
 type XSLTCase struct {
 	// PID and ID name the binary parameter (the folders); Name is the file
 	// name without .yaml.
-	PID  string `yaml:"-" json:"pid"`
+	PID string `yaml:"-" json:"pid,omitempty"`
+	// Flow is set instead of PID for a stylesheet of a flow; ID is then its
+	// file name.
+	Flow string `yaml:"-" json:"flow,omitempty"`
 	ID   string `yaml:"-" json:"id"`
 	Name string `yaml:"-" json:"name"`
 	File string `yaml:"-" json:"file"`
@@ -50,7 +59,8 @@ type XSLTCase struct {
 	Skip        string   `yaml:"skip" json:"skip,omitempty"`
 	Order       int      `yaml:"order" json:"order,omitempty"`
 	// XSLT is the stylesheet, relative to the case file; default the
-	// Partner Directory file <pd dir>/<PID>/Binary/<ID>.xsl (or .xslt).
+	// Partner Directory file <pd dir>/<PID>/Binary/<ID>.xsl (or .xslt), or
+	// the flow's own.
 	XSLT string `yaml:"xslt" json:"xslt,omitempty"`
 	// Input or InputFile (relative to the case file) is the message body.
 	Input     string `yaml:"input" json:"input,omitempty"`
@@ -76,20 +86,34 @@ type XSLTExpect struct {
 	ErrorContains StringList `yaml:"error_contains" json:"errorContains,omitempty"`
 }
 
-// Key is <PID>/<ID>, the parameter under test.
-func (c XSLTCase) Key() string { return c.PID + "/" + c.ID }
+// Key is <PID>/<ID>, the parameter under test, or <FlowId>/<file>.
+func (c XSLTCase) Key() string { return cmp.Or(c.Flow, c.PID) + "/" + c.ID }
 
-// suite is the Flow of the case's CaseResult: pd:<PID>/<ID>.
-func (c XSLTCase) suite() string { return "pd:" + c.Key() }
+// suite is the Flow of the case's CaseResult: pd:<PID>/<ID> or
+// xslt:<FlowId>/<file>.
+func (c XSLTCase) suite() string {
+	if c.Flow != "" {
+		return "xslt:" + c.Key()
+	}
+	return "pd:" + c.Key()
+}
 
-// LoadXSLT reads the XSLT cases below <dir>/pd strictly (unknown keys and
-// invalid YAML are usage errors with file:line). Filter.Flows matches
-// <PID>/<ID>, Cases the case name, Tags the tags. No folder: no cases.
+// LoadXSLT reads the XSLT cases below <dir>/pd and <dir>/<FlowId>/xslt
+// strictly (unknown keys and invalid YAML are usage errors with file:line).
+// Filter.Flows matches <PID>/<ID>, <FlowId>/<file> or <FlowId>, Cases the case name, Tags the tags. No folder: no cases.
 func LoadXSLT(dir string, filter Filter) ([]XSLTCase, error) {
 	root := filepath.Join(dir, XSLTDir)
 	files, _ := filepath.Glob(filepath.Join(root, "*", "*", "*.yaml"))
 	more, _ := filepath.Glob(filepath.Join(root, "*", "*", "*.yml"))
 	files = append(files, more...)
+	for _, ext := range []string{"*.yaml", "*.yml"} {
+		more, _ := filepath.Glob(filepath.Join(dir, "*", flowXSLTDir, "*", ext))
+		for _, f := range more {
+			if owner := ownerOf(f); owner != XSLTDir && owner != ScriptCollectionsDir {
+				files = append(files, f)
+			}
+		}
+	}
 	sort.Strings(files)
 	var cases []XSLTCase
 	var problems []string
@@ -106,12 +130,16 @@ func LoadXSLT(dir string, filter Filter) ([]XSLTCase, error) {
 		c.File = f
 		c.Name = strings.TrimSuffix(strings.TrimSuffix(filepath.Base(f), ".yaml"), ".yml")
 		c.ID = filepath.Base(filepath.Dir(f))
-		c.PID = filepath.Base(filepath.Dir(filepath.Dir(f)))
+		if parent := filepath.Dir(filepath.Dir(f)); filepath.Dir(parent) == root {
+			c.PID = filepath.Base(parent)
+		} else {
+			c.Flow = ownerOf(f)
+		}
 		if err := c.validate(); err != nil {
 			problems = append(problems, fmt.Sprintf("%s: %v", f, err))
 			continue
 		}
-		if matchAny(filter.Flows, c.Key()) && matchAny(filter.Cases, c.Name) && (len(filter.Tags) == 0 || matchAny(filter.Tags, c.Tags...)) {
+		if (matchAny(filter.Flows, c.Key()) || c.Flow != "" && matchAny(filter.Flows, c.Flow)) && matchAny(filter.Cases, c.Name) && (len(filter.Tags) == 0 || matchAny(filter.Tags, c.Tags...)) {
 			cases = append(cases, c)
 		}
 	}
@@ -129,6 +157,11 @@ func LoadXSLT(dir string, filter Filter) ([]XSLTCase, error) {
 		return a.Name < b.Name
 	})
 	return cases, nil
+}
+
+// ownerOf is the flow of a case file <FlowId>/xslt/<file>/<case>.yaml.
+func ownerOf(file string) string {
+	return filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(file))))
 }
 
 func (c *XSLTCase) validate() error {
@@ -162,6 +195,9 @@ type XSLTOptions struct {
 	// PDDir is the Partner Directory folder of pd-snapshot (default
 	// partner-directory): the stylesheet of a case without xslt.
 	PDDir string
+	// Content is the content tree with the flows (default packages): the
+	// stylesheet of a case of a flow.
+	Content string
 	// Command runs Saxon: the arguments -s:<input> -xsl:<stylesheet>
 	// -o:<output> and name=value per parameter are appended (e.g. java -jar
 	// saxon-he.jar).
@@ -188,6 +224,7 @@ type XSLTOptions struct {
 	Keep            bool
 
 	uploads *onlineUploads
+	flows   map[string]string // flow ID -> its folder
 }
 
 // onlineUploads are the stylesheets uploaded in one online run (by
@@ -217,8 +254,8 @@ func OnlineXSLTID(pid, id string) string {
 }
 
 // RunXSLT runs the XSLT cases with Saxon and checks their expectations.
-// The result has one CaseResult per case (Flow pd:<PID>/<ID>, Response the
-// output); Result.Err gives the exit code. Nothing is sent to a tenant.
+// The result has one CaseResult per case (Flow pd:<PID>/<ID> or
+// xslt:<FlowId>/<file>, Response the output); Result.Err gives the exit code. Nothing is sent to a tenant.
 func RunXSLT(ctx context.Context, cases []XSLTCase, o XSLTOptions) (*Result, error) {
 	switch {
 	case o.Online:
@@ -238,6 +275,20 @@ func RunXSLT(ctx context.Context, cases []XSLTCase, o XSLTOptions) (*Result, err
 	}
 	o.PDDir = cmp.Or(o.PDDir, "partner-directory")
 	o.Parallel = max(o.Parallel, 1)
+	if slices.ContainsFunc(cases, func(c XSLTCase) bool { return c.Flow != "" && c.XSLT == "" }) {
+		o.Content = cmp.Or(o.Content, "packages")
+		if info, err := os.Stat(o.Content); err != nil || !info.IsDir() {
+			return nil, output.Usagef("no content tree at %s (the folder with the packages; --content)", o.Content)
+		}
+		o.flows = map[string]string{}
+		if err := ops.WalkLocalArtifacts(ctx, o.Content, func(a ops.LocalArtifact) {
+			if a.Type == "Integration" {
+				o.flows[a.ID] = a.Dir
+			}
+		}, func(error) {}); err != nil {
+			return nil, err
+		}
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -283,9 +334,20 @@ func RunXSLT(ctx context.Context, cases []XSLTCase, o XSLTOptions) (*Result, err
 }
 
 // stylesheet is the case's XSLT file.
-func (c XSLTCase) stylesheet(pdDir string) (string, error) {
+func (c XSLTCase) stylesheet(pdDir string, flows map[string]string) (string, error) {
 	if c.XSLT != "" {
 		return refPath(c.File, c.XSLT, c.Root)
+	}
+	if c.Flow != "" {
+		dir, ok := flows[c.Flow]
+		if !ok {
+			return "", output.Usagef("no stylesheet for %s: the flow %s is not in the content tree", c.Key(), c.Flow)
+		}
+		p := filepath.Join(dir, filepath.FromSlash(ops.ResourcesDir), "mapping", c.ID)
+		if info, err := os.Lstat(p); err != nil || !info.Mode().IsRegular() {
+			return "", output.Usagef("no stylesheet for %s: the flow %s has no mapping/%s", c.Key(), c.Flow, c.ID)
+		}
+		return p, nil
 	}
 	for _, ext := range []string{".xsl", ".xslt"} {
 		p := filepath.Join(pdDir, c.PID, "Binary", c.ID+ext)
@@ -314,7 +376,7 @@ func runXSLTCase(ctx context.Context, c XSLTCase, o XSLTOptions) CaseResult {
 		cr.Status, cr.SkipReason = StatusSkipped, c.Skip
 		return cr
 	}
-	xsl, err := c.stylesheet(o.PDDir)
+	xsl, err := c.stylesheet(o.PDDir, o.flows)
 	if err != nil {
 		return errResult(err)
 	}
@@ -387,7 +449,7 @@ func xsltOutcome(cr CaseResult, c XSLTCase, result []byte, errText string, faile
 // the XSLT test flow. failed is a transformation error (HTTP status >= 300,
 // errText the answer); err a case that could not be run.
 func runOnline(ctx context.Context, c XSLTCase, xsl string, input []byte, o XSLTOptions) (result []byte, errText string, failed bool, guid string, err error) {
-	id := OnlineXSLTID(c.PID, c.ID)
+	id := OnlineXSLTID(cmp.Or(c.Flow, c.PID), c.ID)
 	if err := o.uploads.upload(o.Exe, id, xsl); err != nil {
 		return nil, "", false, "", err
 	}

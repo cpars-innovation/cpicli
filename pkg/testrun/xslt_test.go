@@ -230,3 +230,42 @@ func TestOnlineXSLTID(t *testing.T) {
 	assert.Len(t, long, 60)
 	assert.NotEqual(t, long, OnlineXSLTID(strings.Repeat("P", 50), strings.Repeat("I", 49)+"J"))
 }
+
+// A stylesheet inside a flow: <FlowId>/xslt/<file>/<case>.yaml.
+func TestRunXSLTOfFlow(t *testing.T) {
+	tests, pd := xsltProject(t)
+	content := filepath.Join(t.TempDir(), "packages")
+	flow := filepath.Join(content, "Orders", "Orders_Route")
+	write(t, filepath.Join(flow, "META-INF"), "MANIFEST.MF", "Bundle-SymbolicName: Orders_Route\nSAP-BundleType: IntegrationFlow\n")
+	write(t, filepath.Join(flow, "src", "main", "resources", "mapping"), "Map.xsl", "<xsl:stylesheet/>")
+	c := filepath.Join(tests, "Orders_Route", "xslt")
+	write(t, filepath.Join(c, "Map.xsl"), "maps.yaml", "input: \"<o>1</o>\"\nproperties: {Mode: x}\nexpect: {output: '<out p=\"Mode=x\"><o>1</o></out>'}\n")
+	write(t, filepath.Join(c, "Gone.xsl"), "gone.yaml", "input: \"<o>1</o>\"\n")
+	// a partner named like the folder stays a partner
+	write(t, filepath.Join(tests, "pd", "xslt", "Map"), "other.yaml", "input: \"<o>1</o>\"\nexpect: {output_contains: [\"<o>\"]}\n")
+	write(t, filepath.Join(pd, "xslt", "Binary"), "Map.xsl", "<xsl:stylesheet/>")
+
+	all, err := LoadXSLT(tests, Filter{})
+	require.NoError(t, err)
+	require.Len(t, all, 8)
+	cases, err := LoadXSLT(tests, Filter{Flows: []string{"Orders_Route"}})
+	require.NoError(t, err)
+	require.Len(t, cases, 2)
+	assert.Equal(t, "Orders_Route/Gone.xsl", cases[0].Key())
+	partner, err := LoadXSLT(tests, Filter{Flows: []string{"xslt/Map"}})
+	require.NoError(t, err)
+	require.Len(t, partner, 1)
+	assert.Equal(t, "xslt", partner[0].PID)
+	assert.Empty(t, partner[0].Flow)
+
+	res, err := RunXSLT(context.Background(), append(cases, partner...), XSLTOptions{PDDir: pd, Content: content, Command: fakeSaxon(t)})
+	require.NoError(t, err)
+	assert.Equal(t, StatusError, res.Cases[0].Status)
+	assert.Contains(t, res.Cases[0].Error, "has no mapping/Gone.xsl")
+	assert.Equal(t, StatusPassed, res.Cases[1].Status, "%+v", res.Cases[1])
+	assert.Equal(t, "xslt:Orders_Route/Map.xsl", res.Cases[1].Flow)
+	assert.Equal(t, StatusPassed, res.Cases[2].Status, "%+v", res.Cases[2])
+
+	_, err = RunXSLT(context.Background(), cases, XSLTOptions{PDDir: pd, Content: filepath.Join(content, "none"), Command: fakeSaxon(t)})
+	assert.ErrorContains(t, err, "--content")
+}

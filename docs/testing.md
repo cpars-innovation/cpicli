@@ -221,12 +221,20 @@ cpictl test xslt --saxon-jar ~/lib/saxon-he-12.5.jar    # or CPICTL_SAXON_JAR, o
 cpictl test xslt --flow 'SAP_ERP/*' --junit xslt.xml
 ```
 
+A stylesheet inside a flow is tested the same way: `.cpi/tests/<FlowId>/xslt/<file>/<case>.yaml` runs
+`src/main/resources/mapping/<file>` of that flow in the content tree (`--content`, default
+`packages`), with the same keys:
+
+```bash
+cpictl test xslt --flow Orders_Route                       # or Orders_Route/OrderMap.xsl
+```
+
 - `output` (or `output_file`) is compared as XML: attribute order, whitespace between elements,
   comments, the XML declaration and namespace prefixes do not count. Non-XML output is compared
   as trimmed text.
 - `output_contains`, `output_not_contains`, `output_xpath` (the path subset of `response_xpath`),
   and `error_contains` for a transformation that must fail (Saxon's error text).
-- Results are `testrun` results (`CaseResult` with `Flow` = `pd:<PID>/<ID>`, the output as
+- Results are `testrun` results (`CaseResult` with `Flow` = `pd:<PID>/<ID>` or `xslt:<FlowId>/<file>`, the output as
   `Response` for failed cases), so JUnit and Studio's views treat them like flow cases. Exit code
   5 when a case failed. Go: `testrun.LoadXSLT`, `testrun.RunXSLT`.
 - Saxon runs on this machine (Java required); nothing is sent to a tenant. Use the Saxon version
