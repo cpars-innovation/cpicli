@@ -56,7 +56,9 @@ func TestFlowStatistics(t *testing.T) {
 	assert.Equal(t, "m4", s.Slowest[0].MessageGuid, "the newest of the slowest")
 	require.Len(t, s.Samples, 12)
 	assert.True(t, s.Samples[3].Slow)
-	assert.False(t, s.Samples[4].Slow)
+	for _, m := range s.Samples[4:] {
+		assert.Equal(t, int64(1000), m.DurationMs, "compared with usual messages only")
+	}
 
 	times, err := StepTimes(mock.Executer(), s.Samples)
 	require.NoError(t, err)

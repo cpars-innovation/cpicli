@@ -127,17 +127,18 @@ func slowestFirst(messages []TimedMessage) []TimedMessage {
 // none is called slow.
 func samplesOf(timed, slow []TimedMessage) []TimedMessage {
 	out := []TimedMessage{}
-	marked := map[string]bool{}
+	rest := timed
 	if median := durationsOf(timed).MedianMs; len(timed) > slowSamples*2 {
+		isSlow := func(m TimedMessage) bool { return m.DurationMs > median*3/2 }
 		for _, m := range slow[:slowSamples] {
-			if m.DurationMs > median*3/2 {
+			if isSlow(m) {
 				m.Slow = true
-				marked[m.MessageGuid] = true
 				out = append(out, m)
 			}
 		}
+		// other slow ones would make the usual time look long too
+		rest = slices.DeleteFunc(slices.Clone(timed), isSlow)
 	}
-	rest := slices.DeleteFunc(slices.Clone(timed), func(m TimedMessage) bool { return marked[m.MessageGuid] })
 	n := min(usualSamples, len(rest))
 	for i := range n {
 		out = append(out, rest[i*len(rest)/n])
