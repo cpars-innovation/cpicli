@@ -81,6 +81,10 @@ type Config struct {
 	Names []string `json:"names,omitempty" yaml:"names,omitempty"`
 	// Rules are path and regex rules.
 	Rules []Rule `json:"rules,omitempty" yaml:"rules,omitempty"`
+	// StandIn gives what an e-mail address, a phone number or an IBAN is
+	// replaced with, e.g. Pseudonyms.Token; nil: Dots. Secrets, cards and
+	// what a rule hides are always Dots.
+	StandIn func(detector, value string) string `json:"-" yaml:"-"`
 }
 
 // Stats counts masked values per detector or rule kind. It never holds a
@@ -135,6 +139,7 @@ type Masker struct {
 	names     []*regexp.Regexp
 	paths     [][]string
 	regexes   []*regexp.Regexp
+	standIn   func(detector, value string) string
 	prefixes  []string // each regex's literal prefix: a string without it is skipped
 
 	sensitive sync.Map // name -> bool: names repeat (element and key names)
@@ -156,7 +161,7 @@ func ParsePath(pattern string) []string {
 // regex that matches empty text is an error: a masking rule that silently
 // does nothing would leak.
 func New(c Config) (*Masker, error) {
-	m := &Masker{}
+	m := &Masker{standIn: c.StandIn}
 	want := c.BuiltIns
 	if want == nil {
 		want = BuiltIns
@@ -487,7 +492,7 @@ func (m *Masker) plain(s string, st Stats) string {
 	}
 	for _, d := range m.detectors {
 		if may(d, s, digits) {
-			s = detect(d, s, st)
+			s = m.detect(d, s, st)
 		}
 	}
 	for i, re := range m.regexes {
@@ -574,7 +579,15 @@ func digitRun(s string) int {
 	return best
 }
 
-func detect(d, s string, st Stats) string {
+// other is the stand-in for value, or dots without one.
+func (m *Masker) other(d, value, dots string) string {
+	if m.standIn == nil {
+		return dots
+	}
+	return m.standIn(d, value)
+}
+
+func (m *Masker) detect(d, s string, st Stats) string {
 	switch d {
 	case DetectPrivateKey:
 		return rePEMPrivate.ReplaceAllStringFunc(s, func(x string) string {
@@ -641,12 +654,12 @@ func detect(d, s string, st Stats) string {
 				}
 				st[d]++
 				c := strings.ToUpper(strings.ReplaceAll(cand, " ", ""))
-				return c[:4] + " " + Dots + " " + Dots + " " + Dots + " " + c[len(c)-4:] + x[end:]
+				return m.other(d, cand, c[:4]+" "+Dots+" "+Dots+" "+Dots+" "+c[len(c)-4:]) + x[end:]
 			}
 			return x
 		})
 	case DetectEmail:
-		return emailRE.ReplaceAllStringFunc(s, func(string) string { st[d]++; return Dots + "@" + Dots })
+		return emailRE.ReplaceAllStringFunc(s, func(x string) string { st[d]++; return m.other(d, x, Dots+"@"+Dots) })
 	case DetectPhone:
 		var b strings.Builder
 		last := 0
@@ -663,7 +676,7 @@ func detect(d, s string, st Stats) string {
 			}
 			st[d]++
 			b.WriteString(s[last:loc[0]])
-			b.WriteString("+•• " + Dots + " " + Dots)
+			b.WriteString(m.other(d, s[loc[0]:loc[1]], "+•• "+Dots+" "+Dots))
 			last = loc[1]
 		}
 		if last == 0 {
@@ -1344,7 +1357,7 @@ func (m *Masker) Identifier(s string, st Stats) string {
 	}
 	for _, d := range m.detectors {
 		if slices.Contains(identifierDetectors, d) && may(d, s, digits) {
-			s = detect(d, s, st)
+			s = m.detect(d, s, st)
 		}
 	}
 	// an IBAN only as the whole value or a whole word: hashes and GUIDs hold
@@ -1353,14 +1366,14 @@ func (m *Masker) Identifier(s string, st Stats) string {
 		if ibanValid(strings.TrimSpace(s)) {
 			st[DetectIBAN]++
 			c := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
-			s = c[:4] + " " + Dots + " " + Dots + " " + Dots + " " + c[len(c)-4:]
+			s = m.other(DetectIBAN, s, c[:4]+" "+Dots+" "+Dots+" "+Dots+" "+c[len(c)-4:])
 		} else if strings.Contains(s, " ") {
 			words := strings.Split(s, " ")
 			for i, w := range words {
 				if len(w) >= 15 && ibanValid(w) {
 					st[DetectIBAN]++
 					c := strings.ToUpper(w)
-					words[i] = c[:4] + " " + Dots + " " + Dots + " " + Dots + " " + c[len(c)-4:]
+					words[i] = m.other(DetectIBAN, w, c[:4]+" "+Dots+" "+Dots+" "+Dots+" "+c[len(c)-4:])
 				}
 			}
 			s = strings.Join(words, " ")

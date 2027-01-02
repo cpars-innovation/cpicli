@@ -5,6 +5,9 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Go API: `mask.Pseudonyms` replaces e-mail addresses, phone numbers, IBANs, names of other systems and, when asked, names of artifacts and
+  own words and fields with stand-ins such as `[EMAIL_1]` that stay the same within a conversation, and puts the values back. Secrets stay
+  `••••` without a way back. The CLI and the MCP server mask as before.
 - `test xslt` runs without a tenant configuration, as its description says; only `--online` needs one.
 - Go API: `snapshot.CompareSides` compares an unpacked artifact of the tenant with its folder in the repository and says which side changed since
   the last snapshot; `content.BlobID` is the name Git gives a file, to tell equal files from a list.
