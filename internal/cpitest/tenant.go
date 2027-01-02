@@ -260,7 +260,10 @@ type MessageLog struct {
 
 // Step is a processing step of a message (one run per message).
 type Step struct {
-	StepID, ModelStepID, Activity, Status, Error string
+	StepID, ModelStepID, Activity, Status, Error, BranchID string
+	// From and To are when it ran, since the start of the message; both 0:
+	// as long as the message.
+	From, To time.Duration
 	// Properties are the step's properties (RunStepProperties, $expand only).
 	Properties map[string]string
 	// Traces are the trace messages of the step (log level TRACE).
@@ -1418,8 +1421,12 @@ func (m *Tenant) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		rows := []map[string]any{}
 		for i, st := range l.Steps {
+			start, stop := l.Start, l.End
+			if st.From != 0 || st.To != 0 {
+				start, stop = l.Start.Add(st.From), l.Start.Add(st.To)
+			}
 			row := map[string]any{"StepId": st.StepID, "ModelStepId": st.ModelStepID, "Activity": st.Activity, "ChildCount": i,
-				"Status": st.Status, "Error": st.Error, "StepStart": odataDate(l.Start), "StepStop": odataDate(l.End)}
+				"Status": st.Status, "Error": st.Error, "BranchId": st.BranchID, "StepStart": odataDate(start), "StepStop": odataDate(stop)}
 			if r.URL.Query().Get("$expand") == "RunStepProperties" {
 				props := []map[string]any{}
 				for _, k := range sortedKeys(st.Properties) {

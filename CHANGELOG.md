@@ -5,6 +5,8 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- Go API: `ops.FlowStatisticsOf` (traffic of one flow with median, 95th percentile, times per bucket and the slowest
+  messages, compared with the window before) and `ops.StepTimes` (each step's own time in usual and in slow messages).
 - Go API: `mask.Pseudonyms` replaces e-mail addresses, phone numbers, IBANs, names of other systems and, when asked, names of artifacts and
   own words and fields with stand-ins such as `[EMAIL_1]` that stay the same within a conversation, and puts the values back. Secrets stay
   `••••` without a way back. The CLI and the MCP server mask as before.

@@ -163,11 +163,17 @@ func newestLogs(exe *httpclnt.HTTPExecuter, q cpi.MessageLogQuery, limit int) ([
 // a window that was not read completely, a message that runs across its end
 // counts in both.
 func OverviewMessages(exe *httpclnt.HTTPExecuter, q MessageOverviewQuery) (*MessageOverview, error) {
+	o, _, err := overviewMessages(exe, q)
+	return o, err
+}
+
+// overviewMessages also returns the messages it read, newest first.
+func overviewMessages(exe *httpclnt.HTTPExecuter, q MessageOverviewQuery) (*MessageOverview, []cpi.MessageLog, error) {
 	if q.Until.IsZero() {
 		q.Until = time.Now()
 	}
 	if q.Since.IsZero() || !q.Since.Before(q.Until) {
-		return nil, output.Usagef("since must be before until")
+		return nil, nil, output.Usagef("since must be before until")
 	}
 	for _, v := range []struct {
 		p   *int
@@ -182,11 +188,11 @@ func OverviewMessages(exe *httpclnt.HTTPExecuter, q MessageOverviewQuery) (*Mess
 	bad.Statuses = errorMessageStatuses
 	logs, total, err := newestLogs(exe, window, q.MaxMessages)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	failures, failed, err := newestLogs(exe, bad, q.MaxFailures)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	size := q.Until.Sub(q.Since) / time.Duration(q.Buckets)
 	res := &MessageOverview{Since: q.Since, Until: q.Until, Total: total, Failed: failed, FailedStatuses: FailedStatuses(), Read: len(logs), FailuresRead: len(failures),
@@ -211,10 +217,10 @@ func OverviewMessages(exe *httpclnt.HTTPExecuter, q MessageOverviewQuery) (*Mess
 		})
 	}
 	if err := fill(logs, total <= len(logs), window, func(b *TrafficBucket) *int { return &b.Total }); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := fill(failures, failed <= len(failures), bad, func(b *TrafficBucket) *int { return &b.Failed }); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if q.Previous {
 		counts := make([]int, 2)
@@ -224,12 +230,12 @@ func OverviewMessages(exe *httpclnt.HTTPExecuter, q MessageOverviewQuery) (*Mess
 			_, counts[i], err = cpi.NewMessageLogs(exe).Query(p)
 			return err
 		}); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		res.Previous = &TrafficCount{Total: counts[0], Failed: counts[1]}
 	}
 	res.Failures, err = failureReasons(exe, failures, q.ErrorSamples)
-	return res, err
+	return res, logs, err
 }
 
 func timeOf(t time.Time) *time.Time {
