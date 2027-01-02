@@ -3,6 +3,7 @@ package ops
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cpars-innovation/cpicli/internal/output"
@@ -217,7 +218,7 @@ func StepTimes(exe *httpclnt.HTTPExecuter, messages []TimedMessage) (*FlowStepTi
 			times, inSteps := ownTimes(r.Steps)
 			covered += inSteps
 			for k, s := range r.Steps {
-				id := cmp.Or(s.ModelStepID, s.StepID)
+				id, _, _ := strings.Cut(cmp.Or(s.ModelStepID, s.StepID), "#") // SAP numbers some runs of a step: Step_1#2
 				if steps[id] == nil {
 					steps[id] = &sums{StepTime: StepTime{ID: id, Activity: s.Activity}}
 					order = append(order, id)

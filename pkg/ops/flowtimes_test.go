@@ -30,7 +30,7 @@ func slowTenant(t *testing.T) (*cpitest.Tenant, time.Time) {
 		l.Steps = []cpitest.Step{
 			{StepID: "a", ModelStepID: "Script_1", Activity: "Script", Status: "COMPLETED", From: 0, To: 100 * time.Millisecond},
 			{StepID: "b", ModelStepID: "Process_2", Activity: "Process Call", Status: "COMPLETED", From: 100 * time.Millisecond, To: took - 100*time.Millisecond},
-			{StepID: "c", ModelStepID: "Call_3", Activity: "Request Reply", Status: "COMPLETED", From: 200 * time.Millisecond, To: took - 200*time.Millisecond},
+			{StepID: "c", ModelStepID: "Call_3#7_1", Activity: "Request Reply", Status: "COMPLETED", From: 200 * time.Millisecond, To: took - 200*time.Millisecond},
 		}
 		logs = append(logs, l)
 	}
