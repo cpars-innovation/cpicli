@@ -14,8 +14,9 @@ import (
 
 func newTestXSLTCommand() *cobra.Command {
 	c := &cobra.Command{
-		Use:   "xslt",
-		Short: "Run the tests of XSLT mappings stored in the Partner Directory (offline, with Saxon)",
+		Use:         "xslt",
+		Short:       "Run the tests of XSLT mappings stored in the Partner Directory (offline, with Saxon)",
+		Annotations: map[string]string{annotationOffline: "!online"},
 		Long: `Run the XSLT cases under <dir>/pd/<PID>/<ID>/<case>.yaml: each transforms its input
 with the stylesheet of the Partner Directory binary parameter <PID>/<ID> (the file
 pd-snapshot wrote to <pd-dir>/<PID>/Binary/<ID>.xsl, or the case's xslt) and

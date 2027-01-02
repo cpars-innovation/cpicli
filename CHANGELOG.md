@@ -5,6 +5,7 @@ All notable changes to cpictl. Coming from FlashPipe? See
 
 ## Unreleased
 
+- `test xslt` runs without a tenant configuration, as its description says; only `--online` needs one.
 - Go API: `snapshot.CompareSides` compares an unpacked artifact of the tenant with its folder in the repository and says which side changed since
   the last snapshot; `content.BlobID` is the name Git gives a file, to tell equal files from a list.
 - Go API: `snapshot.TakeArtifact` snapshots one artifact, with the same files and state as `snapshot.Take`. `secretscan.InFile` checks a file
